@@ -1054,17 +1054,19 @@ main.map-home
                 .checkin-photo-placeholder(v-if="checkin.photoCount") ▧ {{ checkin.photoCount }} 張照片
 
         .favorite-detail-panel.comments-panel(v-else)
-          .comment-list(aria-live="polite")
-            .comment-row(v-for="comment in selectedMockComments" :key="comment.id" :class="{ mine: comment.mine }")
-              .comment-avatar(v-if="!comment.mine" aria-hidden="true") {{ comment.avatar }}
-              .comment-content
-                strong(v-if="!comment.mine") {{ comment.author }}
-                p {{ comment.text }}
-                time {{ comment.time }}
-              .comment-avatar(v-if="comment.mine" aria-hidden="true") {{ comment.avatar }}
-          form.comment-composer(@submit.prevent="submitMockComment")
-            input(v-model="mockCommentDraft" type="text" maxlength="300" placeholder="留言討論這個地點…" aria-label="輸入地點留言")
-            button(type="submit" :disabled="!mockCommentDraft.trim()" aria-label="送出留言") ➤
+          .comments-preview-content(inert aria-hidden="true")
+            .comment-list(aria-live="polite")
+              .comment-row(v-for="comment in selectedMockComments" :key="comment.id" :class="{ mine: comment.mine }")
+                .comment-avatar(v-if="!comment.mine" aria-hidden="true") {{ comment.avatar }}
+                .comment-content
+                  strong(v-if="!comment.mine") {{ comment.author }}
+                  p {{ comment.text }}
+                  time {{ comment.time }}
+                .comment-avatar(v-if="comment.mine" aria-hidden="true") {{ comment.avatar }}
+            form.comment-composer(@submit.prevent="submitMockComment")
+              input(v-model="mockCommentDraft" type="text" maxlength="300" placeholder="留言討論這個地點…" aria-label="輸入地點留言")
+              button(type="submit" :disabled="!mockCommentDraft.trim()" aria-label="送出留言") ➤
+          .comments-coming-soon(role="status") 下一版開放功能
 
       article.place-card(v-else-if="hasSelectedPlace" :class="{ 'poi-action-card': selectedMapPoi }")
         button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
@@ -1616,6 +1618,29 @@ main.map-home
   display: grid
   grid-template-rows: minmax(0, 1fr) auto
   gap: 10px
+  position: relative
+  overflow: hidden
+
+.comments-preview-content
+  display: grid
+  grid-template-rows: minmax(0, 1fr) auto
+  gap: 10px
+  min-height: 0
+
+.comments-coming-soon
+  position: absolute
+  inset: 0
+  z-index: 1
+  display: grid
+  place-items: center
+  border-radius: 14px
+  background: rgba(255, 253, 249, .76)
+  color: #31534d
+  font-size: 15px
+  font-weight: 800
+  letter-spacing: .04em
+  text-align: center
+  backdrop-filter: blur(2px)
 
 .comment-list
   display: flex
