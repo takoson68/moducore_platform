@@ -40,7 +40,9 @@ eatGoMap Staging v0.1.17 已發布：功能 Commit `c7f496905ae2115c5da0eb0a23b7
 
 eatGoMap Staging v0.1.18 已發布：功能 Commit `a29f714200ce4dd136bf37dfde83d485241ded6e`、Tag `dep_eatgomap_v0.1.18`、GitHub Actions Run `46598908957` 全部成功；Cloudflare Version ID 為 `5850f6d5-f40b-4562-9000-5f582a256eb2`。Workflow 完成 Worker 82/82、D1 相容／Migration、遠端 Smoke、Release 三資產與 Deployment `8189195535`。部署前以臨時 Place 實測 `food → attraction` PATCH HTTP 200，Place 與 token 均已清理。線上瀏覽器確認五筆收藏均顯示分類，編輯表單正確回填並提供「美食／旅遊」兩選項，Console 無 error／warning；`/api/health` 回傳 database ok。網址：https://eatgomap-staging.takoson68.workers.dev/ 。
 
-收藏分類的前端用語已由「旅遊」調整為「景點」：地圖篩選、圖例、收藏卡片與編輯下拉選單統一顯示「美食／景點」，後端契約值仍維持 `food`／`attraction`；「旅遊日誌」與旅程概念不變。內部篩選 mode 亦由 `travel` 收斂為 `attraction`，避免 UI 名稱被誤送至 API。eatGoMap Cloudflare build 78 modules、API token transport 3/3、`git diff --check` 與本機瀏覽器畫面均通過；尚未 Commit、Push 或部署此文字調整。
+收藏分類的前端用語已由「旅遊」調整為「景點」：地圖篩選、圖例、收藏卡片與編輯下拉選單統一顯示「美食／景點」，後端契約值仍維持 `food`／`attraction`；「旅遊日誌」與旅程概念不變。內部篩選 mode 亦由 `travel` 收斂為 `attraction`，避免 UI 名稱被誤送至 API。eatGoMap Cloudflare build 78 modules、API token transport 3/3、`git diff --check` 與本機瀏覽器畫面均通過；其後已依下段發布 v0.1.19。
+
+eatGoMap Staging v0.1.19 已發布：功能 Commit `45fee97d1b156d7e74552010e9e68b7f4657044c`、Tag `dep_eatgomap_v0.1.19`、GitHub Actions Run `46600540761` 全部成功；Cloudflare Version ID 為 `9fbab502-84de-412a-925d-9cac307e6cf6`，GitHub Deployment 為 `8189406896`。Workflow 完成 Worker 測試、D1 相容／Migration、遠端 Smoke 與 Release 三資產。線上瀏覽器確認地圖篩選、圖例及收藏編輯下拉選單均顯示「景點」，「旅遊日誌」維持原名，Console 無 error／warning；`/api/health` 回傳 database ok。網址：https://eatgomap-staging.takoson68.workers.dev/ 。
 
 ## 2026-12-01 eatGoMap 合作方 API 契約與假資料比對
 
