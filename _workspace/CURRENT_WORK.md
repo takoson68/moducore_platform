@@ -36,6 +36,8 @@ Project 現行文件已完成收斂：新增 accepted 決策 `D009_partner_place
 
 eatGoMap Staging v0.1.17 已發布：功能 Commit `c7f496905ae2115c5da0eb0a23b75da3c9d1cfdf`、Tag `dep_eatgomap_v0.1.17`、GitHub Actions Run `46597197625` 全部成功。Workflow 完成獨立前端建置、API token 傳輸測試、Worker 82/82、D1 Schema 相容檢查與 Migration、Worker／Static Assets 部署、公開 health、舊收藏 API persistence Smoke、不可變 Release 三資產與 Deployment 紀錄；Cloudflare Version ID 為 `bc11dec4-5a57-4241-a565-0113311925ea`。線上 bundle 已確認包含合作方 `https://eat-travel-map-api.onrender.com/api/v1` 與 `/places`；`/api/health` 回傳 database ok。真實瀏覽器以 Tako 登入後成功載入 4 筆共同收藏、Google 地圖與三筆具名地點詳情，日誌未開放畫面保留，Console 無 error／warning。網址：https://eatgomap-staging.takoson68.workers.dev/ 。第四筆既有 Place ID 的 Google 詳情先前已連續失敗兩次，UI 正確顯示停止自動查詢；這是既有資料狀態，不影響合作方收藏清單載入。
 
+收藏卡片已增加分類顯示與編輯選項：點擊名稱後可在「美食／旅遊」間切換，分別以 `food`／`attraction` 連同其他共同欄位送至 `PATCH /places/{id}`；成功回應才更新 Store 與 IndexedDB。前端會拒絕兩者以外的分類值。eatGoMap Cloudflare build 78 modules、前端 API token transport 3/3、`git diff --check` 與本機瀏覽器表單回填／兩選項顯示均通過；使用者已授權發布 v0.1.18。
+
 ## 2026-12-01 eatGoMap 合作方 API 契約與假資料比對
 
 依使用者提供的《Eat Travel Map API v1 契約草案》與目前前端程式完成第一輪盤點，報告位於 [`2026-12-01_eatgomap_partner_api_mock_data_comparison.md`](./_reports/2026-12-01_eatgomap_partner_api_mock_data_comparison.md)，端點測試地圖已補上契約端點清單。契約涵蓋登入、共同收藏／共同 `custom_note`、文字 check-in／個人評分與 comment；獨立留言串、照片及 Trip 不在 MVP。除四個登入端點外，其餘契約端點都尚未實測。撤銷或缺少 token 時 `GET /me` 實際 HTTP 500，草案預期 401。

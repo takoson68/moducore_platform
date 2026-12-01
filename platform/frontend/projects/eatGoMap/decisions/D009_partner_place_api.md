@@ -7,7 +7,7 @@
 - IndexedDB `map-home/places` 以後端整數 Place `id` 的字串形式作為記錄 ID，保存後端 `google_place_id`、`category`、`custom_*`、`latitude`、`longitude`、`created_by`、`check_ins_count` 與 timestamps。`created_by` 寫入前必須正規化為純 JSON 物件，不得保存 Vue reactive Proxy。
 - Google Places 只補入 `google_details`：`name`、`address`、`phone`、`coordinates`、取得時間與更新錯誤狀態。Google 座標不得自行覆蓋後端仍保留的 `latitude`／`longitude`。
 - 收藏判斷使用 `google_place_id`；單筆更新、刪除及 IndexedDB 記錄使用後端 `id`。首次 `POST /places` 實測 HTTP 201；soft-delete 後恢復或重複送出實測 HTTP 200 並保留原 id、category 與自訂資料。
-- `PATCH /places/{id}` 的 `custom_name`、`custom_address`、`custom_phone`、`custom_note`、`custom_rating` 為兩位使用者共用資料；空白表單明確送 `null` 清除。Google rating、共同 `custom_rating` 與未來 Check-in `personal_rating` 不互相覆蓋。
+- `PATCH /places/{id}` 可將收藏分類修改為 `food` 或 `attraction`；`custom_name`、`custom_address`、`custom_phone`、`custom_note`、`custom_rating` 為兩位使用者共用資料，空白表單明確送 `null` 清除。Google rating、共同 `custom_rating` 與未來 Check-in `personal_rating` 不互相覆蓋。
 - `GET /places` 依 `meta.last_page` 逐頁讀取，不跟隨目前回應內錯誤的 `http://` links。合法 category 為 `food`、`attraction`；畫面用語 `travel` 不可直接送到 API。
 - Check-in 契約雖已存在於草案，但 Production `/check-ins` GET／POST 實測仍 HTTP 404。route 上線並完成驗證前，不建立假 Check-in client；留言、照片與 Trip 仍屬後續階段。
 

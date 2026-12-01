@@ -55,6 +55,7 @@ const editFavoriteAddress = ref('')
 const editFavoritePhone = ref('')
 const editFavoriteNote = ref('')
 const editFavoriteRating = ref('')
+const editFavoriteCategory = ref('food')
 function favoritePlaceId(item) {
   const id = item?.google_place_id || item?.googlePlaceId || item?.placeId
   return typeof id === 'string' && id.trim() ? id.trim() : null
@@ -283,6 +284,7 @@ async function refreshExpiredFavoriteDetails() {
 function beginFavoriteEdit(favorite) {
   editingFavoriteId.value = favorite.id
   // Leave the form blank unless the user previously saved their own values.
+  editFavoriteCategory.value = favorite.category === 'attraction' ? 'attraction' : 'food'
   editFavoriteName.value = favorite.custom_name || ''
   editFavoriteAddress.value = favorite.custom_address || ''
   editFavoritePhone.value = favorite.custom_phone || ''
@@ -297,12 +299,14 @@ function cancelFavoriteEdit() {
   editFavoritePhone.value = ''
   editFavoriteNote.value = ''
   editFavoriteRating.value = ''
+  editFavoriteCategory.value = 'food'
 }
 
 async function saveFavoriteLabels(favorite) {
   try {
     await favoriteStore.savePersonalFields({
       placeId: favorite.id,
+      category: editFavoriteCategory.value,
       customName: editFavoriteName.value,
       customAddress: editFavoriteAddress.value,
       customPhone: editFavoritePhone.value,
@@ -1136,17 +1140,21 @@ main.map-home
           .favorite-item-content
             span.favorite-kicker {{ place.kind === 'poi' ? 'Google 地圖地標' : '搜尋地點' }}
             template(v-if="editingFavoriteId === place.id")
+              select.favorite-edit-input(v-model="editFavoriteCategory" aria-label="收藏分類")
+                option(value="food") 美食
+                option(value="attraction") 旅遊
               input.favorite-edit-input(v-model="editFavoriteName" type="text" maxlength="255" placeholder="輸入自訂名稱" aria-label="自訂收藏名稱")
               input.favorite-edit-input(v-model="editFavoriteAddress" type="text" maxlength="1000" placeholder="輸入自訂地址或備註" aria-label="自訂收藏地址或備註")
               input.favorite-edit-input(v-model="editFavoritePhone" type="tel" maxlength="255" placeholder="輸入自訂電話" aria-label="自訂收藏電話")
               input.favorite-edit-input(v-model="editFavoriteRating" type="number" min="1" max="5" step="0.5" placeholder="共同評分 1–5" aria-label="共同收藏評分")
               textarea.favorite-edit-input(v-model="editFavoriteNote" maxlength="5000" placeholder="輸入兩人共用的地點備註" aria-label="共同地點備註")
-              p.favorite-edit-hint 這些欄位會寫入後端，Tako 與 Julie 看到相同內容；清空後儲存會移除該值。
+              p.favorite-edit-hint 分類與這些欄位會寫入後端，Tako 與 Julie 看到相同內容；清空後儲存會移除該值。
               .favorite-edit-actions
                 button.favorite-details-button(type="button" @click="saveFavoriteLabels(place)") 儲存
                 button.favorite-details-button(type="button" @click="cancelFavoriteEdit") 取消
             template(v-else)
               button.favorite-name-button(type="button" title="點擊編輯收藏名稱" @click="beginFavoriteEdit(place)") {{ place.displayName }}
+              p 收藏分類：{{ place.category === 'attraction' ? '旅遊' : '美食' }}
               p(v-if="place.displayAddress") {{ place.displayAddress }}
               p(v-else-if="place.coordinates") {{ place.coordinates.lat.toFixed(5) }}, {{ place.coordinates.lng.toFixed(5) }}
               p(v-else) Google Place ID：{{ place.google_place_id }}

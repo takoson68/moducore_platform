@@ -18,7 +18,7 @@
 - `/me` 回 HTTP 401 時視為 session 已失效，立即清除本機 token 並回到使用者選擇器；撤銷已失效 token 的 401 視同已登出，不阻止重新登入。
 - `GET /places` 依 `{ data, meta, links }` 讀取共同收藏列表，並依 `meta.last_page` 用 HTTPS base URL 自行請求全部頁面，不跟隨回應內目前錯誤的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
 - 前端不再呼叫暫用的 `/api/eatgomap/favorites`；該路徑若仍存在於平台 Worker，只是舊部署／回退相容入口，不是目前 eatGoMap 收藏資料來源。
-- `PATCH /places/{place}` 更新共同 `custom_name`、`custom_address`、`custom_phone`、`custom_note`、`custom_rating`；空白表單值明確送 `null` 清除，成功回應再寫入 IndexedDB，不先做本機假更新。
+- `PATCH /places/{place}` 更新 `category` 與共同 `custom_name`、`custom_address`、`custom_phone`、`custom_note`、`custom_rating`；分類只送 `food` 或 `attraction`，空白自訂欄位明確送 `null` 清除，成功回應再寫入 IndexedDB，不先做本機假更新。
 - Google Places 的名稱、地址、電話與座標存放在 `google_details`，不改名或覆蓋後端 `latitude`／`longitude`。
 - 舊版以 Google Place ID 為 key 的 IndexedDB 紀錄只用來補入 `google_details`，不在讀取新清單時刪除。
 - 後端 Place 清單是收藏事實來源；分頁 metadata 由 API client 保留，不把未載入頁面誤判成完整清單。

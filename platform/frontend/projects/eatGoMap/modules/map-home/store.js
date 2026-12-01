@@ -221,10 +221,11 @@ export function createEatGoMapFavoriteStore() {
         await clearRefreshFailures(placeId)
         return store.persistPlace(normalizePlaceRecord(remote, { ...existing, google_details: details }))
       },
-      async savePersonalFields(store, { placeId, customName, customAddress, customPhone, customNote, customRating }) {
+      async savePersonalFields(store, { placeId, category, customName, customAddress, customPhone, customNote, customRating }) {
         const id = backendPlaceId(placeId)
         const existing = store.get().items.find(item => item.id === id)
         if (!existing) throw new Error('找不到本機收藏資料')
+        if (!['food', 'attraction'].includes(category)) throw new Error('收藏分類必須是美食或旅遊')
         const nullableText = value => typeof value === 'string' && value.trim() ? value.trim() : null
         const rating = customRating === '' || customRating === null || customRating === undefined
           ? null
@@ -233,6 +234,7 @@ export function createEatGoMapFavoriteStore() {
           throw new Error('共同評分必須介於 1 到 5，並以 0.5 為間隔')
         }
         const remote = await updateFavorite(id, {
+          category,
           custom_name: nullableText(customName),
           custom_address: nullableText(customAddress),
           custom_phone: nullableText(customPhone),
