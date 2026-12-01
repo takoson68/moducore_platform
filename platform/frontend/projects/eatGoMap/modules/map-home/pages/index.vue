@@ -168,7 +168,7 @@ const places = [
 ]
 
 const visiblePlaces = computed(() => {
-  if (activeMode.value === 'travel') return places
+  if (activeMode.value === 'attraction') return places
   return places.filter(place => place.kind === 'food')
 })
 
@@ -432,7 +432,7 @@ async function toggleSearchedPlaceSaved() {
     const place = searchedPlace.value
     await favoriteStore.addFavorite({
       placeId: place.id,
-      category: activeMode.value === 'travel' ? 'attraction' : 'food',
+      category: activeMode.value === 'attraction' ? 'attraction' : 'food',
       kind: 'search',
       name: place.name,
       address: place.address,
@@ -464,7 +464,7 @@ async function handlePlacePrimaryAction() {
     try {
       await favoriteStore.addFavorite({
         placeId: selectedPoi.id,
-        category: activeMode.value === 'travel' ? 'attraction' : 'food',
+        category: activeMode.value === 'attraction' ? 'attraction' : 'food',
         kind: 'poi',
         fetchDetails: fetchPlaceDetails
       })
@@ -912,10 +912,10 @@ main.map-home
               | 美食
             button.filter-chip(
               type="button"
-              :class="{ active: activeMode === 'travel' }"
-              @click="selectMode('travel')"
+              :class="{ active: activeMode === 'attraction' }"
+              @click="selectMode('attraction')"
             )
-              | 旅遊
+              | 景點
             button.filter-chip.distance-chip(type="button" @click="cycleDistance")
               | {{ distance }}
               span.chevron(aria-hidden="true")
@@ -992,7 +992,7 @@ main.map-home
           | 已收藏（尚未打卡）
         span
           i.legend-pin.teal
-          | 已打卡／旅遊景點
+          | 已打卡／景點
 
       button.map-marker(
         v-if="mapState !== 'ready'"
@@ -1142,7 +1142,7 @@ main.map-home
             template(v-if="editingFavoriteId === place.id")
               select.favorite-edit-input(v-model="editFavoriteCategory" aria-label="收藏分類")
                 option(value="food") 美食
-                option(value="attraction") 旅遊
+                option(value="attraction") 景點
               input.favorite-edit-input(v-model="editFavoriteName" type="text" maxlength="255" placeholder="輸入自訂名稱" aria-label="自訂收藏名稱")
               input.favorite-edit-input(v-model="editFavoriteAddress" type="text" maxlength="1000" placeholder="輸入自訂地址或備註" aria-label="自訂收藏地址或備註")
               input.favorite-edit-input(v-model="editFavoritePhone" type="tel" maxlength="255" placeholder="輸入自訂電話" aria-label="自訂收藏電話")
@@ -1154,7 +1154,7 @@ main.map-home
                 button.favorite-details-button(type="button" @click="cancelFavoriteEdit") 取消
             template(v-else)
               button.favorite-name-button(type="button" title="點擊編輯收藏名稱" @click="beginFavoriteEdit(place)") {{ place.displayName }}
-              p 收藏分類：{{ place.category === 'attraction' ? '旅遊' : '美食' }}
+              p 收藏分類：{{ place.category === 'attraction' ? '景點' : '美食' }}
               p(v-if="place.displayAddress") {{ place.displayAddress }}
               p(v-else-if="place.coordinates") {{ place.coordinates.lat.toFixed(5) }}, {{ place.coordinates.lng.toFixed(5) }}
               p(v-else) Google Place ID：{{ place.google_place_id }}

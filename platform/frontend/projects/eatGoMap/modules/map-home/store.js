@@ -225,7 +225,7 @@ export function createEatGoMapFavoriteStore() {
         const id = backendPlaceId(placeId)
         const existing = store.get().items.find(item => item.id === id)
         if (!existing) throw new Error('找不到本機收藏資料')
-        if (!['food', 'attraction'].includes(category)) throw new Error('收藏分類必須是美食或旅遊')
+        if (!['food', 'attraction'].includes(category)) throw new Error('收藏分類必須是美食或景點')
         const nullableText = value => typeof value === 'string' && value.trim() ? value.trim() : null
         const rating = customRating === '' || customRating === null || customRating === undefined
           ? null
