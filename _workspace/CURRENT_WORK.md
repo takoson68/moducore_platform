@@ -1,10 +1,48 @@
 ---
 status: active
-updated: 2026-11-18
+updated: 2026-12-01
 authority: work-state
 ---
 
 # 當前工作
+
+## 2026-12-01 eatGoMap 合作方 Place 與 IndexedDB 資料格式
+
+共同收藏本機資料已改為後端 Place 主紀錄：IndexedDB `map-home/places` 以後端整數 `id` 的字串形式作為記錄 key，資料保留 `google_place_id`、`category`、`custom_*`、`latitude`、`longitude`、`created_by`、打卡數及 timestamps。Google Places 取得的名稱、地址、電話、座標與快取狀態集中在 `google_details`，不覆蓋後端欄位；後端尚未定案的 `latitude`／`longitude` 只保存 API 回傳值，不由 Google 座標自行注入。讀取 `GET /places` 時會用 `google_place_id` 尋找舊版 IndexedDB／Storage 快取補入 `google_details`，不刪除舊紀錄。頁面收藏判斷改用 `google_place_id`，清單選取、移除與詳情更新使用後端 `id`。
+
+2026-12-01 已用 Julie 完成合作方 API live smoke：登入與 `/me` 分別 HTTP 201／200；`GET /places` HTTP 200；首次 `POST /places` HTTP 201，相同 `google_place_id` 重複送出 HTTP 200 並回傳同一後端 `id`；`GET /places/{id}` HTTP 200；`DELETE /places/{id}` HTTP 204，刪除後清單不再包含測試資料。接續由 Julie／Tako 驗證 `PATCH /places/{id}`：五個 `custom_*` 均可部分更新，`null` 可清除，兩人可讀寫同一筆；`category: "travel"` 會 HTTP 422，合法後端值為 `food`／`attraction`。前端收藏編輯表單已改為 PATCH 名稱、地址、電話、共同備註與共同評分，成功後才同步 IndexedDB。所有 smoke 測試資料均已清理、token 均已撤銷。另觀察到分頁 envelope 內 URL 使用 `http://`，已記入 `PARTNER_API_TEST_MAP.md`。
+
+同日曾恢復 eatGoMap 本機 HTTPS GPS 測試入口：目前區網 IP 為 `192.168.50.44`，沿用 Mac Keychain 已信任的 eatGoMap 本機 CA 重簽包含該 IP、127.0.0.1 與 localhost 的伺服器憑證。因 `5174` 已被另一個普通 HTTP Vite 服務占用，曾以 `https://192.168.50.44:5175/` 啟動並確認 TLS、首頁與 Project 身分；但 worktree 缺少 Google Maps Key，且使用者的 Key 有網域限制，因此已依指示關閉 5175 HTTPS 服務，`platform/frontend/.env` 恢復為原本的 `chatCore`。憑證保留在 Git 忽略目錄，未修改 Google Cloud 設定。
+
+接續探測 Check-in Production API：Julie 建立臨時 Place 後，以合法 `backfill` payload 呼叫 `POST /check-ins`，以及呼叫 `GET /check-ins`、`GET /check-ins?place_id={id}&page=1`，三者皆 HTTP 404，訊息為 `The route api/v1/check-ins could not be found.`。因無法取得 Check-in id，單筆、PATCH、DELETE 與其他使用者 403 權限尚不能驗證，前端不先建立假 Check-in client。臨時 Place 已刪除，Julie／Tako token 均撤銷，無測試資料殘留。等待後端部署 route 後再續測。
+
+Place API 後續實測亦完成：`category=food|attraction`、`created_by`、`check_in_status=checked|unchecked`、組合條件與 page 1 均 HTTP 200；非法 category、created_by、check_in_status、page 0 皆 HTTP 422 並回欄位 errors；不存在 Place 的 GET／PATCH／DELETE 均 HTTP 404；POST 缺必要欄位為 HTTP 422。兩筆 Julie／Tako 測試 Place 已刪除，token 已撤銷，清單恢復為空。正式前端收藏已完全使用合作方 `/api/v1/places`，不再呼叫 `/api/eatgomap/favorites`；`listFavorites()` 並改為依 `meta.last_page` 自行請求全部頁面，不跟隨後端回應內的 `http://` links。平台 Worker 的舊 route 僅保留舊部署／回退相容，沒有前端引用。
+
+合作方跨網域 CORS 亦完成驗證：eatGoMap Staging 與 `http://localhost:5180` 對登入及 Place GET／POST／PATCH／DELETE 所需 OPTIONS 均 HTTP 204，允許 Authorization 與 Content-Type；實際以 Staging Origin 完成登入 201、受保護清單 200、新增 201、刪除 204、撤銷 204，每個 response 均有 `Access-Control-Allow-Origin: *`。測試 Place 與 token 已清理。前端可直接呼叫 Render `/api/v1`，不需要舊 localhost／Worker proxy；CORS 現況為全來源，不是網域 allowlist。
+
+登入資料流已明確解耦地圖：新登入、切換 Tako／Julie、或重開頁面還原有效 token 後，都先強制呼叫 `GET /places` 載入全部共同收藏頁面，再初始化 Google Map。即使缺少 Maps Key 或地圖載入失敗，收藏清單請求仍會執行；Store 的 force hydrate 會將同步狀態切回 loading，並保留同一時間只執行一組 hydration promise，避免重複請求。
+
+使用者瀏覽器曾仍呼叫舊 `/api/eatgomap/favorites`，查明 `localhost:5180` 當時由 `/Users/zhangyu/Desktop/mytemp/moducore_platform` 的 `world-oop` 舊 checkout 提供，並非目前 Codex worktree；不是瀏覽器 cache。依使用者指示已改由目前 worktree 重新啟動同一個 `http://localhost:5180/`，沿用舊 checkout 本機 `.env.local` 的 Maps 環境變數但未複製或輸出金鑰。現行 PID 60135 的 cwd 為本 worktree `platform/frontend`，Project 確認為 eatGoMap，實際 served `favoritesApi.js` 只包含合作方 `/api/v1/places` 與多頁載入，不含舊收藏 endpoint。
+
+瀏覽器登入後成功取得 4 筆後端 Place，但 Google 詳情初次寫入 IndexedDB 發生 `DataCloneError`：後端 `created_by` 進入 Vue Store 後成為 reactive Proxy，更新 `google_details` 時把該 Proxy 一起傳給 `IDBObjectStore.put()`，無法 structured clone。`normalizePlaceRecord()` 已將 `created_by` 收斂成只含 `id`、`display_name`、`avatar_code` 的純物件；頁面亦改為在手動更新失敗時顯示已遮蔽 API Key 的精確錯因。eatGoMap Cloudflare build 78 modules 通過。瀏覽器完整重載後，4 筆收藏均成功顯示 Google 名稱、地址與可用電話，地圖亦顯示四個具名收藏 Marker，證明 Google Details 已寫入 IndexedDB 並由 UI 讀回；未新增、修改或刪除後端收藏。
+
+前端新增收藏 E2E 亦通過：Tako 於 Google Places 搜尋「台北101」，選取台北101購物中心後按收藏，畫面提示成功、Badge 4→5、地圖新增 Marker，收藏頁立即顯示名稱、地址與電話，確認 `POST /places`、後端 Place id、Google details、IndexedDB 與 UI 串接完整。測試完成後以原四筆 Google Place ID 白名單精確辨識唯一新增 Place id 12 並 HTTP 204 刪除，另撤銷清理 token；瀏覽器重載後清單與 Badge 恢復 4，原收藏完整，Console 無 error／warning。
+
+共同自訂欄位前端 E2E 通過：恢復台北101 Place id 12 後，Tako 由收藏編輯表單 PATCH 自訂名稱、地址、電話、共同評分 4.5 與共同備註，UI 立即顯示；Julie 使用獨立 token GET 同一 Place，五欄逐一相符，確認兩人共享。清理時先由 Julie PATCH 五欄為 `null` 並驗證全部清除，再 DELETE Place、撤銷 token；瀏覽器重載後恢復原四筆且 Console 無錯。另確認 soft-delete 恢復會保留原 category：即使 POST 傳 attraction，id 12 仍回原本 food。
+
+Auth 錯誤流程已於 2026-12-01 複測：無 token、亂碼 token、撤銷後 token 對 `/me` 與 `/places` 均正確回 HTTP 401 `Unauthenticated.`，有效 token 則 HTTP 200；11 月 30 日的 500 問題已由後端修正。前端 `partnerApi` 現在保留 HTTP status：`getPartnerMe()` 收到 401 會清除 localStorage token 並回傳未登入，`revokePartnerToken()` 對 401 視同已登出且仍清除 token，避免失效 session 卡住重新登入；favorites API error 亦保留 status／payload。測試 token 已撤銷，未動收藏資料。
+
+Project 現行文件已完成收斂：新增 accepted 決策 `D009_partner_place_api.md`，明定合作方 Place API、後端 id IndexedDB 主紀錄、`google_details` 與共同 `custom_*` 邊界；`index.md`、`PROJECT_CONTEXT.md`、`docs/index.md`、`PROJECT_BRIEF.md`、`MAP_HOME_PROTOTYPE.md`、Module／API 入口與 `project.config.js` 已同步改為目前實作。D006–D008 與舊 Worker／D1 說明保留為已被取代的歷史紀錄，不再作為現行資料來源。`VITE_PROJECT=eatGoMap npm run build:cloudflare -- --outDir /tmp/eatgomap-doc-reconcile` 成功（78 modules），`git diff --check` 通過；未 Commit、Push 或部署。
+
+## 2026-12-01 eatGoMap 合作方 API 契約與假資料比對
+
+依使用者提供的《Eat Travel Map API v1 契約草案》與目前前端程式完成第一輪盤點，報告位於 [`2026-12-01_eatgomap_partner_api_mock_data_comparison.md`](./_reports/2026-12-01_eatgomap_partner_api_mock_data_comparison.md)，端點測試地圖已補上契約端點清單。契約涵蓋登入、共同收藏／共同 `custom_note`、文字 check-in／個人評分與 comment；獨立留言串、照片及 Trip 不在 MVP。除四個登入端點外，其餘契約端點都尚未實測。撤銷或缺少 token 時 `GET /me` 實際 HTTP 500，草案預期 401。
+
+此段盤點時的「尚未接合作方 API」現況已由上方 2026-12-01 最新紀錄取代：登入 token、Place CRUD、分頁、前端 Place／IndexedDB mapping、Google details、新增收藏與 `PATCH custom_*` 均已完成 live API／瀏覽器驗收；重複收藏實際採 HTTP 200 回傳既有 Place。尚未完成的是未部署的 Check-in route、留言與其他下一階段功能；共享欄位已由 Tako 寫入、Julie token 讀回驗證。
+
+## 2026-11-30 eatGoMap 合作方 API 測試地圖起始紀錄
+
+新增 [`PARTNER_API_TEST_MAP.md`](../platform/frontend/projects/eatGoMap/docs/PARTNER_API_TEST_MAP.md)，以單一 Project 文件累積合作方 API 網址、逐端點測試流程、實際狀態碼及待確認事項，並已登錄於 eatGoMap `docs/index.md`。首輪驗證 `GET /users`、`POST /auth/tokens`、有效 token `GET /me`、`DELETE /auth/token`；建立與查詢成功，撤銷成功。撤銷後與無 token 的 `GET /me` 均回 HTTP 500，非預期 HTTP 401，Render request ID 已記錄，供後端追查。測試 token 已撤銷，文件不保存 token。後續每測完端點就更新此測試地圖，直到完成 API 範圍盤點。
 
 ## 2026-11-19 yi-ly 詳細問事 AI 成篇 Prompt Staging v0.1.10
 

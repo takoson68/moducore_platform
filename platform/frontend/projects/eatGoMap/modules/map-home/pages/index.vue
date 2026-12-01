@@ -14,11 +14,16 @@ function openMemberPicker() {
   memberDialog.value.showModal()
 }
 
-function selectMember(memberId) {
-  const firstSelection = !activeMember.value
-  memberStore.selectMember(memberId)
-  memberDialog.value.close()
-  if (firstSelection) void initializeMap()
+async function selectMember(memberId) {
+  try {
+    if (activeMember.value) await memberStore.switchMember(memberId)
+    else await memberStore.selectMember(memberId)
+    memberDialog.value.close()
+    await favoriteStore.hydrate({ force: true })
+    if (!googleMap) await initializeMap()
+  } catch (error) {
+    showLocationMessage(error?.message || '登入失敗，請稍後再試。')
+  }
 }
 const activeMode = ref('food')
 const activeTab = ref('map')
@@ -47,9 +52,11 @@ const loadingFavoriteIds = ref(new Set())
 const editingFavoriteId = ref(null)
 const editFavoriteName = ref('')
 const editFavoriteAddress = ref('')
+const editFavoritePhone = ref('')
 const editFavoriteNote = ref('')
+const editFavoriteRating = ref('')
 function favoritePlaceId(item) {
-  const id = item?.id || item?.place_id || item?.placeId
+  const id = item?.google_place_id || item?.googlePlaceId || item?.placeId
   return typeof id === 'string' && id.trim() ? id.trim() : null
 }
 
@@ -57,12 +64,18 @@ const savedPlaceIds = computed(() => new Set(favoriteStore.state.items.map(favor
 const savedPlaces = computed(() => favoriteStore.state.items
   .filter(item => favoritePlaceId(item))
   .map(item => {
-    const id = favoritePlaceId(item)
+    const details = item.google_details || {}
     return {
       ...item,
-      id,
-      displayName: item.customName || item.name || `已收藏地點 ${id.slice(0, 8)}`,
-      displayAddress: item.customAddress || item.address
+      displayName: item.custom_name || details.name || `已收藏地點 ${item.google_place_id.slice(0, 8)}`,
+      displayAddress: item.custom_address || details.address,
+      phone: item.custom_phone || details.phone,
+      coordinates: details.coordinates,
+      personalNote: item.custom_note,
+      detailsFetchedAt: details.fetched_at,
+      detailsRefreshFailures: details.refresh_failures,
+      detailsRefreshError: details.refresh_error,
+      kind: item.category === 'attraction' ? 'poi' : 'search'
     }
   }))
 const favoriteApiState = computed(() => favoriteStore.state.syncState)
@@ -230,20 +243,23 @@ async function fetchPlaceDetails(placeId) {
 }
 
 async function refreshFavoriteDetails(favorite, { quiet = false } = {}) {
-  const placeId = favoritePlaceId(favorite)
-  if (!placeId || !Place) return false
+  const placeId = favorite.id
+  if (!favoritePlaceId(favorite) || !Place) return false
   const next = new Set(loadingFavoriteIds.value)
   next.add(placeId)
   loadingFavoriteIds.value = next
   try {
     const updated = await favoriteStore.refreshPlaceDetails({ placeId, fetchDetails: fetchPlaceDetails })
-    return Boolean(updated?.detailsFetchedAt)
-  } catch {
+    return Boolean(updated?.google_details?.fetched_at)
+  } catch (error) {
     if (!quiet) {
-      const latest = favoriteStore.state.items.find(item => favoritePlaceId(item) === placeId)
-      showLocationMessage(latest?.detailsRefreshFailures >= 2
-        ? '這個地點已連續查詢失敗 2 次，已停止再次呼叫。'
-        : '地點資訊查詢失敗；同一地點最多再嘗試一次。')
+      const latest = favoriteStore.state.items.find(item => item.id === placeId)
+      const reason = String(latest?.google_details?.refresh_error || error?.message || error || '未知錯誤')
+        .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[已隱藏 API 金鑰]')
+        .slice(0, 160)
+      showLocationMessage(latest?.google_details?.refresh_failures >= 2
+        ? `地點資訊已連續查詢失敗 2 次：${reason}`
+        : `地點資訊查詢失敗：${reason}；同一地點最多再嘗試一次。`)
     }
     return false
   } finally {
@@ -257,7 +273,8 @@ async function refreshExpiredFavoriteDetails() {
   if (automaticDetailsRefreshStarted) return
   automaticDetailsRefreshStarted = true
   for (const item of favoriteStore.state.items) {
-    if (!item.detailsFetchedAt || Date.now() - item.detailsFetchedAt >= 30 * 24 * 60 * 60 * 1000) {
+    const fetchedAt = Number(item.google_details?.fetched_at || 0)
+    if (!fetchedAt || Date.now() - fetchedAt >= 30 * 24 * 60 * 60 * 1000) {
       await refreshFavoriteDetails(item, { quiet: true })
     }
   }
@@ -266,16 +283,20 @@ async function refreshExpiredFavoriteDetails() {
 function beginFavoriteEdit(favorite) {
   editingFavoriteId.value = favorite.id
   // Leave the form blank unless the user previously saved their own values.
-  editFavoriteName.value = favorite.customName || ''
-  editFavoriteAddress.value = favorite.customAddress || ''
-  editFavoriteNote.value = favorite.personalNote || ''
+  editFavoriteName.value = favorite.custom_name || ''
+  editFavoriteAddress.value = favorite.custom_address || ''
+  editFavoritePhone.value = favorite.custom_phone || ''
+  editFavoriteNote.value = favorite.custom_note || ''
+  editFavoriteRating.value = favorite.custom_rating ?? ''
 }
 
 function cancelFavoriteEdit() {
   editingFavoriteId.value = null
   editFavoriteName.value = ''
   editFavoriteAddress.value = ''
+  editFavoritePhone.value = ''
   editFavoriteNote.value = ''
+  editFavoriteRating.value = ''
 }
 
 async function saveFavoriteLabels(favorite) {
@@ -284,12 +305,14 @@ async function saveFavoriteLabels(favorite) {
       placeId: favorite.id,
       customName: editFavoriteName.value,
       customAddress: editFavoriteAddress.value,
-      personalNote: editFavoriteNote.value
+      customPhone: editFavoritePhone.value,
+      customNote: editFavoriteNote.value,
+      customRating: editFavoriteRating.value
     })
     cancelFavoriteEdit()
-    showLocationMessage('已儲存你輸入的收藏名稱與地址。')
-  } catch {
-    showLocationMessage('無法將自訂名稱或地址儲存至此瀏覽器。')
+    showLocationMessage('已更新兩人共用的地點資料。')
+  } catch (error) {
+    showLocationMessage(error?.message || '無法更新共同地點資料。')
   }
 }
 
@@ -396,7 +419,8 @@ async function toggleSearchedPlaceSaved() {
   }
 
   if (savedPlaceIds.value.has(searchedPlace.value.id)) {
-    await removeSavedPlace(searchedPlace.value.id)
+    const saved = favoriteStore.state.items.find(item => item.google_place_id === searchedPlace.value.id)
+    if (saved) await removeSavedPlace(saved.id)
     return
   }
 
@@ -404,6 +428,7 @@ async function toggleSearchedPlaceSaved() {
     const place = searchedPlace.value
     await favoriteStore.addFavorite({
       placeId: place.id,
+      category: activeMode.value === 'travel' ? 'attraction' : 'food',
       kind: 'search',
       name: place.name,
       address: place.address,
@@ -435,6 +460,7 @@ async function handlePlacePrimaryAction() {
     try {
       await favoriteStore.addFavorite({
         placeId: selectedPoi.id,
+        category: activeMode.value === 'travel' ? 'attraction' : 'food',
         kind: 'poi',
         fetchDetails: fetchPlaceDetails
       })
@@ -760,13 +786,20 @@ watch([visiblePlaces, selectedPlaceId], () => {
   if (place) googleMap.panTo(place.coordinates)
 })
 
-onMounted(() => {
-  if (activeMember.value) void initializeMap()
-  else openMemberPicker()
+onMounted(async () => {
+  try {
+    const user = await memberStore.restoreSession()
+    if (user) {
+      await favoriteStore.hydrate({ force: true })
+      await initializeMap()
+    }
+    else openMemberPicker()
+  } catch {
+    openMemberPicker()
+  }
 })
 
 async function initializeMap() {
-  const favoriteHydration = favoriteStore.hydrate()
   viewportMeta = document.querySelector('meta[name="viewport"]')
   originalViewportContent = viewportMeta?.content
   if (viewportMeta) {
@@ -806,7 +839,6 @@ async function initializeMap() {
       Place = placesLibrary.Place
       googleMap.setOptions({ clickableIcons: true })
       mapPoiClickListener = googleMap.addListener('click', handleGoogleMapClick)
-      await favoriteHydration
       await refreshExpiredFavoriteDetails()
     } catch {
       // Places 不可用時仍保留底圖與既有地圖互動，並停用無法載入卡片的底圖 POI。
@@ -1094,7 +1126,7 @@ main.map-home
             ) {{ isSavingFavorite && selectedMapPoi ? '加入中…' : selectedPlaceAction }}
 
     section.favorites-page(v-if="activeTab === 'favorites'" aria-label="收藏地點列表")
-      p.favorites-notice(v-if="favoriteApiState === 'ready'") 收藏清單由 API 同步；D1 只保存 Place ID。地點名稱、地址、座標、電話與你的自訂名稱／備註保存在此瀏覽器，資料超過 30 天後會在下次使用時重新查詢。
+      p.favorites-notice(v-if="favoriteApiState === 'ready'") 共同收藏以後端 Place 資料為主；名稱、地址、電話與座標由 Google Places 補入此瀏覽器的快取，超過 30 天後重新查詢。
       p.favorites-notice(v-else-if="favoriteApiState === 'loading'") 正在載入收藏清單…
       p.favorites-notice(v-else) 目前顯示此瀏覽器上次快取的收藏；API 無法連線，變更不會成功。
       .favorites-list(v-if="savedPlaces.length")
@@ -1106,8 +1138,10 @@ main.map-home
             template(v-if="editingFavoriteId === place.id")
               input.favorite-edit-input(v-model="editFavoriteName" type="text" maxlength="255" placeholder="輸入自訂名稱" aria-label="自訂收藏名稱")
               input.favorite-edit-input(v-model="editFavoriteAddress" type="text" maxlength="1000" placeholder="輸入自訂地址或備註" aria-label="自訂收藏地址或備註")
-              textarea.favorite-edit-input(v-model="editFavoriteNote" maxlength="5000" placeholder="記下你的心得或日記" aria-label="個人地點日記")
-              p.favorite-edit-hint 自訂名稱與地址只保存於此瀏覽器，不會寫入後端。
+              input.favorite-edit-input(v-model="editFavoritePhone" type="tel" maxlength="255" placeholder="輸入自訂電話" aria-label="自訂收藏電話")
+              input.favorite-edit-input(v-model="editFavoriteRating" type="number" min="1" max="5" step="0.5" placeholder="共同評分 1–5" aria-label="共同收藏評分")
+              textarea.favorite-edit-input(v-model="editFavoriteNote" maxlength="5000" placeholder="輸入兩人共用的地點備註" aria-label="共同地點備註")
+              p.favorite-edit-hint 這些欄位會寫入後端，Tako 與 Julie 看到相同內容；清空後儲存會移除該值。
               .favorite-edit-actions
                 button.favorite-details-button(type="button" @click="saveFavoriteLabels(place)") 儲存
                 button.favorite-details-button(type="button" @click="cancelFavoriteEdit") 取消
@@ -1115,9 +1149,10 @@ main.map-home
               button.favorite-name-button(type="button" title="點擊編輯收藏名稱" @click="beginFavoriteEdit(place)") {{ place.displayName }}
               p(v-if="place.displayAddress") {{ place.displayAddress }}
               p(v-else-if="place.coordinates") {{ place.coordinates.lat.toFixed(5) }}, {{ place.coordinates.lng.toFixed(5) }}
-              p(v-else) Place ID：{{ place.id }}
+              p(v-else) Google Place ID：{{ place.google_place_id }}
               p(v-if="place.phone") 電話：{{ place.phone }}
-              p(v-if="place.personalNote") {{ place.personalNote }}
+              p(v-if="place.custom_rating !== null && place.custom_rating !== undefined") 共同評分：{{ place.custom_rating }} / 5
+              p(v-if="place.personalNote") 共同備註：{{ place.personalNote }}
               p.favorite-refresh-error(v-if="place.detailsRefreshError" :title="place.detailsRefreshError") 查詢錯誤：{{ place.detailsRefreshError }}
               button.favorite-details-button(type="button" :disabled="!Place || loadingFavoriteIds.has(place.id) || place.detailsRefreshFailures >= 2" @click="refreshFavoriteDetails(place)")
                 | {{ loadingFavoriteIds.has(place.id) ? '更新中…' : place.detailsRefreshFailures >= 2 ? '已停止查詢（失敗 2 次）' : '重新查詢地點資料' }}

@@ -14,6 +14,7 @@
 
 ### 單一報告
 
+- [`2026-12-01_eatgomap_partner_api_mock_data_comparison.md`](./2026-12-01_eatgomap_partner_api_mock_data_comparison.md)：依合作方 API v1 契約草案比對目前 eatGoMap 前端暫用 API、示意資料與待實測範圍。
 - [`ModuCore_架構研究報告.md`](./ModuCore_架構研究報告.md)：Repository 架構的研究快照；需以當前原始碼核對。
 - [`2026-10-15_AI工作機制比對與升級報告.md`](./2026-10-15_AI工作機制比對與升級報告.md)：AI 導讀與工作機制形成背景，不取代現行 `AGENTS.md`／`_ai-context/`。
 - [WorldJS World-first 健檢（2026-02-24）](./2026-02-24_worldjs_WorldFirst健檢報告.md)、[VibeCore 健檢（2026-03-02）](./2026-03-02_VibeCore健檢報告.md)：依任務按需讀取，皆為報告當時觀察。

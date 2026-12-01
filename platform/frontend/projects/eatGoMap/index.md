@@ -4,19 +4,19 @@
 
 ## 0. 本專案的角色
 
-本目錄為 `eatGoMap` 的前端 Project 實例入口，目前用於保存專案背景、需求探索、介面草稿與前後端合作邊界。
+本目錄為 `eatGoMap` 的前端 Project 實例入口，包含目前可執行的地圖／共同收藏 Module、專案背景、需求與前後端合作邊界。
 
 本目錄只負責：
 
 - 導引本專案的閱讀順序。
 - 保存本專案的規劃資料與來源。
-- 宣告未來實作所需的 Project 邊界。
+- 記錄目前實作、已驗證能力與後續功能的 Project 邊界。
 
 本目錄不負責：
 
 - 定義或修改平台 World、Engineering 或 API 規則。
-- 代表目前已有可執行的頁面、模組或路由。
-- 定義合作方後端的內部架構。
+- 定義合作方後端的內部實作或資料庫。
+- 修改平台共用 Runtime；若 Project 需求涉及共享能力，須回到平台索引重新裁決。
 
 ## 1. 專案目的
 
@@ -34,7 +34,7 @@
 6. `docs/PROJECT_BRIEF.md`
 7. `docs/SOURCE_REGISTRY.md`
 8. `decisions/`
-9. 未來有實作後，再進入 `layout/`、`modules/` 與 `styles/`
+9. `modules/index.md` 與 `modules/map-home/api/index.md`
 
 ## 3. 專案結構
 
@@ -43,32 +43,32 @@
 - `project.config.js`：Project 最低身分與規劃狀態宣告。
 - `docs/`：需求整理、來源登錄與原始草稿備份。
 - `decisions/`：已知專案邊界與後續取捨紀錄。
-- `layout/`：預留的 Project 視覺殼層目錄，目前沒有實作。
-- `modules/`：預留的業務模組目錄，目前沒有實作。
-- `styles/`：預留的 Project 樣式目錄，目前沒有實作。
+- `layout/`：Project 視覺殼層。
+- `modules/`：業務模組；目前註冊 `map-home`。
+- `styles/`：Project 樣式入口。
 
 ## 4. 入口與啟動點
 
-- 預定專案選擇方式：`VITE_PROJECT=eatGoMap`。
+- 專案選擇方式：`VITE_PROJECT=eatGoMap`。
 - 主要設定來源：`project.config.js`。
 - 目前入口：`/`，由 `map-home` 模組提供地圖首頁視覺原型。
 - 啟動方式：`VITE_PROJECT=eatGoMap`。
-- 首頁已接入 Google Maps JavaScript API、Places 搜尋與瀏覽器定位；收藏使用暫用 Worker/D1 API，合作方正式 API 尚未串接。
+- 首頁已接入 Google Maps JavaScript API、Places 搜尋與瀏覽器定位；登入與共同收藏直接使用合作方 Eat Travel Map API v1。
 
 ## 5. 模組與頁面範圍
 
-- 預定核心能力：地圖探索、共同收藏、地點詳情、個人打卡、美食日誌、旅遊日誌。
-- 預定主要頁面：地圖、收藏、日誌。
-- 預定主要互動：搜尋地點、依距離與分類篩選、收藏、評分、評論、照片、建立旅程與查看足跡。
+- 已完成核心能力：Tako／Julie 登入、地圖探索、Google 地點搜尋、共同收藏清單、新增／移除收藏、共同自訂欄位編輯與地點詳情補入。
+- 目前主要頁面：地圖與收藏；日誌入口保留並以遮罩標示「下一版開啟功能」。
+- 後續能力：個人 Check-in、留言、照片、美食日誌、旅遊日誌、旅程與足跡。
 - `map-home`：提供地圖首頁視覺原型、合成 Marker、分類切換、距離切換與地點卡片互動。
-- 收藏存在與否以 eatGoMap Worker API／D1 為事實來源，D1 僅保存 Place ID；`map-home` Store 經平台 Storage capability 以 Place ID 將地點詳情及個人欄位存入瀏覽器 IndexedDB。缺漏或超過 30 天時，使用 Place ID 重新取得詳情並更新；有效座標用於收藏 Marker。合作方共享 API 尚未串接；日誌頁目前顯示尚未開放提示。
+- 共同收藏以合作方 Place API 為事實來源。IndexedDB 以後端 `id` 保存 Place 主紀錄，Google 名稱、地址、電話與座標補入 `google_details`；`custom_*` 由後端共享。現行資料流見 [`D009_partner_place_api.md`](./decisions/D009_partner_place_api.md)。Check-in Production route 尚未部署，留言與日誌頁維持後續階段提示。
 
 ## 6. 專案限制
 
 - 初期使用者為兩位已知成員，身分驗證不是第一階段阻塞項目。
 - 後端由合作開發者維護並部署在獨立伺服器，前端只透過 API 交換資料。
-- Google Maps Key 的最終網站來源限制、地點搜尋、照片儲存、CORS、API 認證與環境分流尚待確認。
-- 本階段已接入 Google Maps 底圖、Places 搜尋與 eatGoMap 暫用收藏 API；尚未串接合作方後端或照片服務。
+- Google Maps Key 的最終網站來源限制與照片儲存仍待確認；合作方 API 認證及 CORS 已實測，環境分流仍需在部署前確認。
+- 本階段已接入 Google Maps、Places 搜尋、合作方登入及 Place CRUD；Check-in、照片與日誌尚未完成。
 
 ## 7. 文件 Registry
 
@@ -83,6 +83,7 @@
 - `decisions/D001_external_backend_boundary.md`
 - `decisions/D002_identity_scope.md`
 - `decisions/D003_shared_contract_repository.md`
+- `decisions/D009_partner_place_api.md`
 - `layout/index.md`
 - `layout/index.js`
 - `layout/LayoutRoot.vue`

@@ -2,15 +2,23 @@
 
 ## 範圍
 
-本目錄處理 `map-home` 對 eatGoMap Worker 收藏 API 的傳輸呼叫。API/D1 只同步 Place ID 收藏清單；地點詳情與使用者自訂欄位由 `store.js` 經 `world.iDB` 保存於瀏覽器。
+本目錄處理 `map-home` 對合作方 Eat Travel Map API v1 的傳輸呼叫。登入後以 Bearer token 取得共同 Place 清單；Google 地點詳情目前仍由 `store.js` 經 `world.iDB` 保存於瀏覽器。
 
 ## 閱讀順序
 
-1. `favoritesApi.js`：Place ID 清單、建立與刪除請求。
-2. `../store.js`：API 呼叫時機、ID 對應、30 日詳情更新與本機持久化。
+1. `partnerApi.js`：使用者清單、登入、`/me`、token 保存及撤銷。
+2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除請求及分頁回應。
+3. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
 ## 邊界
 
-- 此 API client 不呼叫 Google Places API；Place Details 由頁面按 Place ID 查詢。
-- Worker API 只接收／回傳 Place ID，不接收地點名稱、地址、座標、電話或個人欄位。
-- 後端收藏清單是收藏事實來源；Store 只保存 API 投影與本機逐 ID 地點記錄。
+- Base URL 預設為合作方 Production API；可由 `VITE_EATGOMAP_API_BASE_URL` 覆寫。
+- 所有受保護的收藏請求使用 `Authorization: Bearer <token>`。
+- 登入、切換使用者或還原有效 session 後，頁面會立即強制 hydrate `GET /places`；收藏載入不依賴 Google Maps Key 或地圖初始化是否成功。
+- `/me` 回 HTTP 401 時視為 session 已失效，立即清除本機 token 並回到使用者選擇器；撤銷已失效 token 的 401 視同已登出，不阻止重新登入。
+- `GET /places` 依 `{ data, meta, links }` 讀取共同收藏列表，並依 `meta.last_page` 用 HTTPS base URL 自行請求全部頁面，不跟隨回應內目前錯誤的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
+- 前端不再呼叫暫用的 `/api/eatgomap/favorites`；該路徑若仍存在於平台 Worker，只是舊部署／回退相容入口，不是目前 eatGoMap 收藏資料來源。
+- `PATCH /places/{place}` 更新共同 `custom_name`、`custom_address`、`custom_phone`、`custom_note`、`custom_rating`；空白表單值明確送 `null` 清除，成功回應再寫入 IndexedDB，不先做本機假更新。
+- Google Places 的名稱、地址、電話與座標存放在 `google_details`，不改名或覆蓋後端 `latitude`／`longitude`。
+- 舊版以 Google Place ID 為 key 的 IndexedDB 紀錄只用來補入 `google_details`，不在讀取新清單時刪除。
+- 後端 Place 清單是收藏事實來源；分頁 metadata 由 API client 保留，不把未載入頁面誤判成完整清單。

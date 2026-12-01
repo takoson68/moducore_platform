@@ -1,107 +1,119 @@
 import world from '@/world.js'
-import { createFavorite, deleteFavorite, listFavorites } from './api/favoritesApi.js'
+import { createFavorite, deleteFavorite, listFavorites, updateFavorite } from './api/favoritesApi.js'
+import { getPartnerMe, listPartnerUsers, loginPartnerUser, revokePartnerToken } from './api/partnerApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
-const LEGACY_STORAGE_KEY = 'eatGoMap:favorites'
 const PLACE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
-function favoriteId(item = {}) {
-  const id = item.id || item.place_id || item.placeId
-  if (typeof id !== 'string' || !id.trim()) return null
-  const normalized = id.trim()
-  return normalized === 'undefined' || normalized === 'null' ? null : normalized
+function backendPlaceId(value) {
+  const raw = value?.id ?? value?.place_id ?? value
+  if (Number.isInteger(raw) && raw > 0) return raw
+  if (typeof raw === 'string' && /^\d+$/.test(raw.trim()) && Number(raw) > 0) return Number(raw)
+  return null
 }
 
-function normalizeDetailsPayload(details = {}) {
+function googlePlaceId(value = {}) {
+  const id = value.google_place_id ?? value.googlePlaceId ?? value.placeId ??
+    (typeof value.id === 'string' && !/^\d+$/.test(value.id) ? value.id : null)
+  return typeof id === 'string' && id.trim() && !['undefined', 'null'].includes(id.trim()) ? id.trim() : null
+}
+
+function normalizeGoogleDetails(details = {}) {
   const rawCoordinates = details.coordinates || details.location
   const coordinates = Array.isArray(rawCoordinates)
     ? { lat: Number(rawCoordinates[0]), lng: Number(rawCoordinates[1]) }
     : rawCoordinates?.toJSON?.() || rawCoordinates
+  const lat = Number(coordinates?.lat)
+  const lng = Number(coordinates?.lng)
   return {
     name: String(details.name ?? details.displayName ?? ''),
     address: String(details.address ?? details.formattedAddress ?? ''),
     phone: String(details.phone ?? details.nationalPhoneNumber ?? ''),
-    coordinates: coordinates && Number.isFinite(Number(coordinates.lat)) && Number.isFinite(Number(coordinates.lng))
-      ? { lat: Number(coordinates.lat), lng: Number(coordinates.lng) }
-      : null
+    coordinates: Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180
+      ? { lat, lng }
+      : null,
+    fetched_at: Number(details.fetched_at ?? details.fetchedAt ?? details.detailsFetchedAt ?? 0),
+    refresh_failures: Math.max(0, Math.min(2, Number(details.refresh_failures ?? details.detailsRefreshFailures ?? 0))),
+    refresh_error: typeof (details.refresh_error ?? details.detailsRefreshError) === 'string'
+      ? (details.refresh_error ?? details.detailsRefreshError)
+      : ''
   }
 }
 
-function normalizePlaceRecord(id, record = {}) {
-  if (typeof id !== 'string' || !id.trim()) throw new Error('地點資料缺少有效 Place ID')
-  const details = normalizeDetailsPayload(record.details || record)
-  const coordinates = details.coordinates
-  const lat = Number(coordinates?.lat)
-  const lng = Number(coordinates?.lng)
-  const fetchedAt = Number(record.detailsFetchedAt || record.details?.fetchedAt || 0)
-  const detailsAreFresh = fetchedAt > 0 && Date.now() - fetchedAt < PLACE_CACHE_TTL_MS
-  const validCoordinates = Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180
+function normalizePlaceRecord(remote = {}, cached = {}) {
+  const id = backendPlaceId(remote) ?? backendPlaceId(cached)
+  const placeId = googlePlaceId(remote) ?? googlePlaceId(cached)
+  if (!id || !placeId) throw new Error('合作方地點資料缺少有效 id 或 google_place_id')
+  const field = (name, legacyName, fallback) => Object.hasOwn(remote, name)
+    ? remote[name]
+    : cached[name] ?? (legacyName ? cached[legacyName] : undefined) ?? fallback
+  const createdBy = field('created_by', null, null)
   return {
     id,
-    kind: record.kind === 'search' ? 'search' : 'poi',
-    savedAt: Number(record.savedAt) || Date.now(),
-    name: detailsAreFresh ? details.name : '',
-    address: detailsAreFresh ? details.address : '',
-    coordinates: detailsAreFresh && validCoordinates ? { lat, lng } : null,
-    phone: detailsAreFresh ? details.phone : '',
-    detailsFetchedAt: detailsAreFresh ? fetchedAt : 0,
-    detailsRefreshFailures: Math.max(0, Math.min(2, Number(record.detailsRefreshFailures) || 0)),
-    detailsRefreshError: typeof record.detailsRefreshError === 'string' ? record.detailsRefreshError : '',
-    customName: typeof record.customName === 'string' ? record.customName : '',
-    customAddress: typeof record.customAddress === 'string' ? record.customAddress : '',
-    personalNote: typeof record.personalNote === 'string' ? record.personalNote : ''
+    google_place_id: placeId,
+    category: field('category', null, 'food'),
+    custom_name: field('custom_name', 'customName', null),
+    custom_address: field('custom_address', 'customAddress', null),
+    custom_phone: field('custom_phone', null, null),
+    custom_note: field('custom_note', 'personalNote', null),
+    custom_rating: field('custom_rating', null, null),
+    latitude: field('latitude', null, null),
+    longitude: field('longitude', null, null),
+    created_by: createdBy && typeof createdBy === 'object'
+      ? {
+          id: backendPlaceId(createdBy),
+          display_name: String(createdBy.display_name ?? createdBy.displayName ?? ''),
+          avatar_code: String(createdBy.avatar_code ?? createdBy.avatarCode ?? '')
+        }
+      : null,
+    check_ins_count: field('check_ins_count', null, 0),
+    created_at: field('created_at', null, null),
+    updated_at: field('updated_at', null, null),
+    google_details: normalizeGoogleDetails(cached.google_details || remote.google_details || cached.details || remote.details || cached)
   }
 }
 
 function hasCompleteDetails(details) {
   return Boolean(details?.name && details?.address && details?.coordinates &&
-    Number.isFinite(details.coordinates.lat) && details.coordinates.lat >= -90 && details.coordinates.lat <= 90 &&
-    Number.isFinite(details.coordinates.lng) && details.coordinates.lng >= -180 && details.coordinates.lng <= 180)
+    Number.isFinite(details.coordinates.lat) && Number.isFinite(details.coordinates.lng))
 }
 
 function placeRecord(id) {
-  return { module: 'map-home', category: 'places', id }
+  return { module: 'map-home', category: 'places', id: String(id) }
 }
 
-function refreshFailureRecord(id) {
-  return { module: 'map-home', category: 'place-refresh-failures', id }
+function refreshFailureRecord(placeId) {
+  return { module: 'map-home', category: 'place-refresh-failures', id: placeId }
 }
 
-function legacyPlaceKey(id) {
-  return `${LEGACY_PLACE_PREFIX}:${encodeURIComponent(id)}`
+function legacyPlaceKey(placeId) {
+  return `${LEGACY_PLACE_PREFIX}:${encodeURIComponent(placeId)}`
 }
 
-function legacyRefreshFailureKey(id) {
-  return `eatGoMap:place-refresh-failures:${encodeURIComponent(id)}`
-}
-
-async function readRefreshFailures(id) {
-  const record = refreshFailureRecord(id)
-  const count = await world.iDB.get(record)
-  if (count !== undefined) return count
-
+async function readLegacyGoogleDetails(placeId) {
   const legacyStorage = world.services.storage()
-  const legacyCount = Number(await legacyStorage.get(legacyRefreshFailureKey(id))) || 0
-  if (legacyCount > 0) {
-    await world.iDB.save({ ...record, data: legacyCount })
-    await legacyStorage.remove(legacyRefreshFailureKey(id))
-  }
-  return legacyCount
+  const indexed = await world.iDB.get(placeRecord(placeId))
+  const stored = indexed ?? await legacyStorage.get(legacyPlaceKey(placeId))
+  return stored ? normalizeGoogleDetails(stored.google_details || stored) : null
 }
 
-async function clearRefreshFailures(id) {
-  await world.services.storage().remove(legacyRefreshFailureKey(id))
-  await world.iDB.remove(refreshFailureRecord(id))
+async function readRefreshFailures(placeId) {
+  return Number(await world.iDB.get(refreshFailureRecord(placeId))) || 0
+}
+
+async function clearRefreshFailures(placeId) {
+  await world.iDB.remove(refreshFailureRecord(placeId))
 }
 
 function refreshFailureMessage(error) {
-  const message = error?.message || String(error || '未知錯誤')
-  return String(message).replace(/AIza[0-9A-Za-z_-]{20,}/g, '[已隱藏 API 金鑰]').slice(0, 240)
+  return String(error?.message || error || '未知錯誤')
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[已隱藏 API 金鑰]')
+    .slice(0, 240)
 }
 
 export const eatGoMapMembers = [
-  { id: 'male', label: '男生' },
-  { id: 'female', label: '女生' }
+  { id: 'male', label: 'Tako', avatarCode: 'tako' },
+  { id: 'female', label: 'Julie', avatarCode: 'julie' }
 ]
 
 export function createEatGoMapMemberStore() {
@@ -110,10 +122,26 @@ export function createEatGoMapMemberStore() {
     storageKey: 'eatGoMap:member',
     defaultValue: { memberId: null },
     actions: {
-      selectMember(store, memberId) {
-        if (!eatGoMapMembers.some(member => member.id === memberId)) return
-        store.set({ memberId })
+      async selectMember(store, memberId) {
+        const member = eatGoMapMembers.find(item => item.id === memberId)
+        if (!member) return
+        const users = await listPartnerUsers()
+        if (!users.some(user => user.avatar_code === member.avatarCode)) throw new Error('合作方尚未提供此使用者')
+        const user = await loginPartnerUser(member.avatarCode, `eatgomap-${member.avatarCode}-${navigator.userAgent.slice(0, 40)}`)
+        store.set({ memberId, partnerUser: user })
         store.flushPersist()
+      },
+      async restoreSession(store) {
+        const user = await getPartnerMe()
+        if (!user) return null
+        const member = eatGoMapMembers.find(item => item.avatarCode === user.avatar_code)
+        if (!member) throw new Error('登入使用者不在目前可選清單')
+        store.set({ memberId: member.id, partnerUser: user })
+        return user
+      },
+      async switchMember(store, memberId) {
+        await revokePartnerToken()
+        await store.selectMember(memberId)
       }
     }
   })
@@ -126,64 +154,40 @@ export function createEatGoMapFavoriteStore() {
     name: 'eatGoMapFavoriteStore',
     defaultValue: { items: [], hydrated: false, syncState: 'loading' },
     actions: {
-      async hydrate(store) {
-        if (store.get().hydrated) return
+      async hydrate(store, { force = false } = {}) {
         if (hydrationPromise) return hydrationPromise
+        if (store.get().hydrated && !force) return
+        if (force) store.set({ ...store.get(), hydrated: false, syncState: 'loading', error: '' })
         hydrationPromise = (async () => {
           try {
-            const remoteFavorites = await listFavorites()
-            const legacyStorage = world.services.storage()
-            const legacy = await legacyStorage.get(LEGACY_STORAGE_KEY)
-            const legacyById = new Map((Array.isArray(legacy) ? legacy : [])
-              .map(item => [favoriteId(item), item]).filter(([id]) => id))
+            const { items: remoteFavorites, meta, links } = await listFavorites()
             const items = await Promise.all(remoteFavorites.map(async remote => {
-              const id = favoriteId(remote)
-              if (!id) return null
-              const record = placeRecord(id)
-              const cached = await world.iDB.get(record)
-              const previous = cached ?? await legacyStorage.get(legacyPlaceKey(id)) ?? legacyById.get(id) ?? {}
-              const item = normalizePlaceRecord(id, {
-                ...previous,
-                detailsRefreshFailures: await readRefreshFailures(id),
-                kind: previous.kind || remote.source
+              const id = backendPlaceId(remote)
+              const placeId = googlePlaceId(remote)
+              if (!id || !placeId) return null
+              const cached = await world.iDB.get(placeRecord(id)) || {}
+              const legacyDetails = await readLegacyGoogleDetails(placeId)
+              const item = normalizePlaceRecord(remote, {
+                ...cached,
+                google_details: cached.google_details || legacyDetails || {}
               })
-              if (cached === undefined) await world.iDB.save({ ...record, data: item })
+              await world.iDB.save({ ...placeRecord(id), data: item })
               return item
             }))
-            const normalized = items.filter(Boolean)
-            const activeIds = new Set(normalized.map(item => item.id))
-            const cachedPlaces = await world.iDB.list({ module: 'map-home', category: 'places' })
-            await Promise.all(cachedPlaces.filter(entry => !activeIds.has(entry.id))
-              .map(entry => world.iDB.remove(placeRecord(entry.id))))
-
-            // 所有有效收藏寫入成功後，才清理舊版快取。
-            const legacyPlaces = await legacyStorage.list(LEGACY_PLACE_PREFIX)
-            await Promise.all(legacyPlaces.filter(entry => entry.key.startsWith(`${LEGACY_PLACE_PREFIX}:`))
-              .map(entry => legacyStorage.remove(entry.key)))
-            await legacyStorage.remove(LEGACY_STORAGE_KEY)
-            store.set({ ...store.get(), items: normalized, hydrated: true, syncState: 'ready' })
-          } catch {
-            store.set({ ...store.get(), hydrated: true, syncState: 'error' })
+            store.set({ ...store.get(), items: items.filter(Boolean), meta, links, hydrated: true, syncState: 'ready' })
+          } catch (error) {
+            store.set({ ...store.get(), hydrated: true, syncState: 'error', error: error?.message || '共同收藏載入失敗' })
           }
         })().finally(() => { hydrationPromise = null })
         return hydrationPromise
       },
       async persistPlace(store, place) {
-        if (typeof place?.id !== 'string' || !place.id.trim()) {
-          throw new Error('拒絕保存沒有有效 Place ID 的地點資料')
-        }
-        const item = normalizePlaceRecord(place.id, place)
+        const item = normalizePlaceRecord(place, place)
         const record = placeRecord(item.id)
         await world.iDB.save({ ...record, data: item })
-        const storedValue = await world.iDB.get(record)
-        const persisted = normalizePlaceRecord(item.id, storedValue || {})
-        if (persisted.id !== item.id || persisted.detailsFetchedAt !== item.detailsFetchedAt ||
-          (item.detailsFetchedAt > 0 && (
-            persisted.name !== item.name || persisted.address !== item.address ||
-            persisted.phone !== item.phone || persisted.coordinates?.lat !== item.coordinates?.lat ||
-            persisted.coordinates?.lng !== item.coordinates?.lng
-          ))) {
-          throw new Error('收藏資料寫入瀏覽器儲存後讀回不一致')
+        const persisted = normalizePlaceRecord(await world.iDB.get(record) || {}, {})
+        if (persisted.id !== item.id || persisted.google_place_id !== item.google_place_id) {
+          throw new Error('收藏資料寫入 IndexedDB 後讀回不一致')
         }
         const items = store.get().items.map(existing => existing.id === item.id ? item : existing)
         if (!items.some(existing => existing.id === item.id)) items.unshift(item)
@@ -192,120 +196,88 @@ export function createEatGoMapFavoriteStore() {
       },
       async addFavorite(store, favorite) {
         await store.hydrate()
-        const id = favoriteId(favorite)
-        if (!id) throw new Error('Google 地標沒有提供有效 Place ID，未加入收藏')
-
-        const { fetchDetails, ...favoriteRecord } = favorite
-        const existing = store.get().items.find(item => item.id === id)
-        const failures = await readRefreshFailures(id)
-        let details = normalizeDetailsPayload(favoriteRecord)
-        let detailsFetchedAt = Number(favoriteRecord.detailsFetchedAt || existing?.detailsFetchedAt || 0)
-
-        if (!hasCompleteDetails(details) || !detailsFetchedAt || Date.now() - detailsFetchedAt >= PLACE_CACHE_TTL_MS) {
-          if (typeof fetchDetails !== 'function') {
-            throw new Error('收藏前缺少地點名稱、地址或座標，無法寫入本機資料')
-          }
+        const placeId = googlePlaceId(favorite)
+        if (!placeId) throw new Error('Google 地標沒有提供有效 Place ID，未加入收藏')
+        const existing = store.get().items.find(item => item.google_place_id === placeId)
+        const failures = await readRefreshFailures(placeId)
+        const { fetchDetails, ...input } = favorite
+        let details = normalizeGoogleDetails(input)
+        if (!hasCompleteDetails(details)) {
+          if (typeof fetchDetails !== 'function') throw new Error('收藏前缺少地點名稱、地址或座標')
           if (failures >= 2) throw new Error('此 Place ID 已連續查詢失敗 2 次，已停止再次呼叫')
           try {
-            details = normalizeDetailsPayload(await fetchDetails(id))
+            details = normalizeGoogleDetails(await fetchDetails(placeId))
             if (!hasCompleteDetails(details)) throw new Error('Place Details 未回傳完整名稱、地址與座標')
-            detailsFetchedAt = Date.now()
           } catch (error) {
-            await world.iDB.save({ ...refreshFailureRecord(id), data: Math.min(2, failures + 1) })
+            await world.iDB.save({ ...refreshFailureRecord(placeId), data: Math.min(2, failures + 1) })
             throw error
           }
         }
-
-        await createFavorite({ placeId: id })
-        await clearRefreshFailures(id)
-        const item = await store.persistPlace({
-          ...existing,
-          ...favoriteRecord,
-          ...details,
-          id,
-          kind: favoriteRecord.kind,
-          detailsFetchedAt,
-          detailsRefreshFailures: 0,
-          detailsRefreshError: ''
-        })
-        store.set({ ...store.get(), syncState: 'ready' })
-        return item
+        details.fetched_at = Date.now()
+        details.refresh_failures = 0
+        details.refresh_error = ''
+        const remote = await createFavorite({ googlePlaceId: placeId, category: favorite.category || 'food' })
+        if (!remote) throw new Error('新增收藏回應沒有 Place 資料')
+        await clearRefreshFailures(placeId)
+        return store.persistPlace(normalizePlaceRecord(remote, { ...existing, google_details: details }))
       },
-      async updatePlaceDetails(store, { placeId, details }) {
-        if (typeof placeId !== 'string' || !placeId.trim()) throw new Error('更新地點資料缺少有效 Place ID')
-        const existing = store.get().items.find(item => item.id === placeId) || { id: placeId }
-        const normalized = normalizeDetailsPayload(details)
-        if (!hasCompleteDetails(normalized)) throw new Error('地點資料缺少名稱、地址或有效座標')
-        return store.persistPlace({
-          ...existing,
-          ...normalized,
-          detailsFetchedAt: Date.now()
-        })
-      },
-      async savePersonalFields(store, { placeId, customName, customAddress, personalNote }) {
-        const existing = store.get().items.find(item => item.id === placeId)
+      async savePersonalFields(store, { placeId, customName, customAddress, customPhone, customNote, customRating }) {
+        const id = backendPlaceId(placeId)
+        const existing = store.get().items.find(item => item.id === id)
         if (!existing) throw new Error('找不到本機收藏資料')
-        return store.persistPlace({
-          ...existing,
-          customName: customName ?? existing.customName,
-          customAddress: customAddress ?? existing.customAddress,
-          personalNote: personalNote ?? existing.personalNote
+        const nullableText = value => typeof value === 'string' && value.trim() ? value.trim() : null
+        const rating = customRating === '' || customRating === null || customRating === undefined
+          ? null
+          : Number(customRating)
+        if (rating !== null && (!Number.isFinite(rating) || rating < 1 || rating > 5 || !Number.isInteger(rating * 2))) {
+          throw new Error('共同評分必須介於 1 到 5，並以 0.5 為間隔')
+        }
+        const remote = await updateFavorite(id, {
+          custom_name: nullableText(customName),
+          custom_address: nullableText(customAddress),
+          custom_phone: nullableText(customPhone),
+          custom_note: nullableText(customNote),
+          custom_rating: rating
         })
+        if (!remote) throw new Error('更新收藏回應沒有 Place 資料')
+        return store.persistPlace(normalizePlaceRecord(remote, existing))
       },
       async removeFavorite(store, placeId) {
-        await deleteFavorite(placeId)
-        await world.services.storage().remove(legacyPlaceKey(placeId))
-        await world.iDB.remove(placeRecord(placeId))
-        store.set({ ...store.get(), items: store.get().items.filter(item => item.id !== placeId), syncState: 'ready' })
+        const id = backendPlaceId(placeId)
+        if (!id) throw new Error('移除收藏缺少後端 Place ID')
+        await deleteFavorite(id)
+        await world.iDB.remove(placeRecord(id))
+        store.set({ ...store.get(), items: store.get().items.filter(item => item.id !== id), syncState: 'ready' })
       },
       async refreshPlaceDetails(store, { placeId, fetchDetails }) {
-        if (typeof placeId !== 'string' || !placeId.trim()) throw new Error('更新地點資料缺少有效 Place ID')
-        const existing = store.get().items.find(item => item.id === placeId)
+        const id = backendPlaceId(placeId)
+        const existing = store.get().items.find(item => item.id === id)
         if (!existing) return null
-        const fresh = existing.detailsFetchedAt > 0 && Date.now() - existing.detailsFetchedAt < PLACE_CACHE_TTL_MS
-        if (fresh) return existing
-        if (existing.detailsRefreshFailures >= 2) return existing
-        if (detailsRefreshes.has(placeId)) return detailsRefreshes.get(placeId)
+        const googleId = existing.google_place_id
+        const currentDetails = existing.google_details || {}
+        const fresh = currentDetails.fetched_at > 0 && Date.now() - currentDetails.fetched_at < PLACE_CACHE_TTL_MS
+        if (fresh || currentDetails.refresh_failures >= 2) return existing
+        if (detailsRefreshes.has(googleId)) return detailsRefreshes.get(googleId)
         const refresh = (async () => {
-          let details
           try {
-            details = await fetchDetails(placeId)
+            const details = normalizeGoogleDetails(await fetchDetails(googleId))
+            if (!hasCompleteDetails(details)) throw new Error('地點資料格式不完整：需要名稱、地址與有效座標')
+            await clearRefreshFailures(googleId)
+            return store.persistPlace({
+              ...existing,
+              google_details: { ...details, fetched_at: Date.now(), refresh_failures: 0, refresh_error: '' }
+            })
           } catch (error) {
-            const failures = Math.min(2, await readRefreshFailures(placeId) + 1)
-            await world.iDB.save({ ...refreshFailureRecord(placeId), data: failures })
-            const current = store.get().items.find(item => item.id === placeId)
-            if (current) {
-              await store.persistPlace({
-                ...current,
-                detailsRefreshFailures: failures,
-                detailsRefreshError: refreshFailureMessage(error)
-              })
-            }
-            throw error
-          }
-          details = normalizeDetailsPayload(details)
-          if (!hasCompleteDetails(details)) {
-            const error = new Error('地點資料格式不完整：需要名稱、地址與有效座標')
-            const failures = Math.min(2, await readRefreshFailures(placeId) + 1)
-            await world.iDB.save({ ...refreshFailureRecord(placeId), data: failures })
-            const current = store.get().items.find(item => item.id === placeId)
-            if (current) await store.persistPlace({
-              ...current,
-              detailsRefreshFailures: failures,
-              detailsRefreshError: refreshFailureMessage(error)
+            const failures = Math.min(2, await readRefreshFailures(googleId) + 1)
+            await world.iDB.save({ ...refreshFailureRecord(googleId), data: failures })
+            await store.persistPlace({
+              ...existing,
+              google_details: { ...currentDetails, refresh_failures: failures, refresh_error: refreshFailureMessage(error) }
             })
             throw error
           }
-          await clearRefreshFailures(placeId)
-          return store.persistPlace({
-            ...existing,
-            ...details,
-            detailsFetchedAt: Date.now(),
-            detailsRefreshFailures: 0,
-            detailsRefreshError: ''
-          })
-        })().finally(() => detailsRefreshes.delete(placeId))
-        detailsRefreshes.set(placeId, refresh)
+        })().finally(() => detailsRefreshes.delete(googleId))
+        detailsRefreshes.set(googleId, refresh)
         return refresh
       }
     }
