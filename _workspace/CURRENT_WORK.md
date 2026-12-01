@@ -38,6 +38,8 @@ eatGoMap Staging v0.1.17 已發布：功能 Commit `c7f496905ae2115c5da0eb0a23b7
 
 收藏卡片已增加分類顯示與編輯選項：點擊名稱後可在「美食／旅遊」間切換，分別以 `food`／`attraction` 連同其他共同欄位送至 `PATCH /places/{id}`；成功回應才更新 Store 與 IndexedDB。前端會拒絕兩者以外的分類值。eatGoMap Cloudflare build 78 modules、前端 API token transport 3/3、`git diff --check` 與本機瀏覽器表單回填／兩選項顯示均通過；使用者已授權發布 v0.1.18。
 
+eatGoMap Staging v0.1.18 已發布：功能 Commit `a29f714200ce4dd136bf37dfde83d485241ded6e`、Tag `dep_eatgomap_v0.1.18`、GitHub Actions Run `46598908957` 全部成功；Cloudflare Version ID 為 `5850f6d5-f40b-4562-9000-5f582a256eb2`。Workflow 完成 Worker 82/82、D1 相容／Migration、遠端 Smoke、Release 三資產與 Deployment `8189195535`。部署前以臨時 Place 實測 `food → attraction` PATCH HTTP 200，Place 與 token 均已清理。線上瀏覽器確認五筆收藏均顯示分類，編輯表單正確回填並提供「美食／旅遊」兩選項，Console 無 error／warning；`/api/health` 回傳 database ok。網址：https://eatgomap-staging.takoson68.workers.dev/ 。
+
 ## 2026-12-01 eatGoMap 合作方 API 契約與假資料比對
 
 依使用者提供的《Eat Travel Map API v1 契約草案》與目前前端程式完成第一輪盤點，報告位於 [`2026-12-01_eatgomap_partner_api_mock_data_comparison.md`](./_reports/2026-12-01_eatgomap_partner_api_mock_data_comparison.md)，端點測試地圖已補上契約端點清單。契約涵蓋登入、共同收藏／共同 `custom_note`、文字 check-in／個人評分與 comment；獨立留言串、照片及 Trip 不在 MVP。除四個登入端點外，其餘契約端點都尚未實測。撤銷或缺少 token 時 `GET /me` 實際 HTTP 500，草案預期 401。
