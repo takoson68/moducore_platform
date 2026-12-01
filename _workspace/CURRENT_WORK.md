@@ -32,7 +32,9 @@ Place API 後續實測亦完成：`category=food|attraction`、`created_by`、`c
 
 Auth 錯誤流程已於 2026-12-01 複測：無 token、亂碼 token、撤銷後 token 對 `/me` 與 `/places` 均正確回 HTTP 401 `Unauthenticated.`，有效 token 則 HTTP 200；11 月 30 日的 500 問題已由後端修正。前端 `partnerApi` 現在保留 HTTP status：`getPartnerMe()` 收到 401 會清除 localStorage token 並回傳未登入，`revokePartnerToken()` 對 401 視同已登出且仍清除 token，避免失效 session 卡住重新登入；favorites API error 亦保留 status／payload。測試 token 已撤銷，未動收藏資料。
 
-Project 現行文件已完成收斂：新增 accepted 決策 `D009_partner_place_api.md`，明定合作方 Place API、後端 id IndexedDB 主紀錄、`google_details` 與共同 `custom_*` 邊界；`index.md`、`PROJECT_CONTEXT.md`、`docs/index.md`、`PROJECT_BRIEF.md`、`MAP_HOME_PROTOTYPE.md`、Module／API 入口與 `project.config.js` 已同步改為目前實作。D006–D008 與舊 Worker／D1 說明保留為已被取代的歷史紀錄，不再作為現行資料來源。`VITE_PROJECT=eatGoMap npm run build:cloudflare -- --outDir /tmp/eatgomap-doc-reconcile` 成功（78 modules），`git diff --check` 通過；未 Commit、Push 或部署。
+Project 現行文件已完成收斂：新增 accepted 決策 `D009_partner_place_api.md`，明定合作方 Place API、後端 id IndexedDB 主紀錄、`google_details` 與共同 `custom_*` 邊界；`index.md`、`PROJECT_CONTEXT.md`、`docs/index.md`、`PROJECT_BRIEF.md`、`MAP_HOME_PROTOTYPE.md`、Module／API 入口與 `project.config.js` 已同步改為目前實作。D006–D008 與舊 Worker／D1 說明保留為已被取代的歷史紀錄，不再作為現行資料來源。`VITE_PROJECT=eatGoMap npm run build:cloudflare -- --outDir /tmp/eatgomap-doc-reconcile` 成功（78 modules），`git diff --check` 通過；其後已依下段發布 v0.1.17。
+
+eatGoMap Staging v0.1.17 已發布：功能 Commit `c7f496905ae2115c5da0eb0a23b75da3c9d1cfdf`、Tag `dep_eatgomap_v0.1.17`、GitHub Actions Run `46597197625` 全部成功。Workflow 完成獨立前端建置、API token 傳輸測試、Worker 82/82、D1 Schema 相容檢查與 Migration、Worker／Static Assets 部署、公開 health、舊收藏 API persistence Smoke、不可變 Release 三資產與 Deployment 紀錄；Cloudflare Version ID 為 `bc11dec4-5a57-4241-a565-0113311925ea`。線上 bundle 已確認包含合作方 `https://eat-travel-map-api.onrender.com/api/v1` 與 `/places`；`/api/health` 回傳 database ok。真實瀏覽器以 Tako 登入後成功載入 4 筆共同收藏、Google 地圖與三筆具名地點詳情，日誌未開放畫面保留，Console 無 error／warning。網址：https://eatgomap-staging.takoson68.workers.dev/ 。第四筆既有 Place ID 的 Google 詳情先前已連續失敗兩次，UI 正確顯示停止自動查詢；這是既有資料狀態，不影響合作方收藏清單載入。
 
 ## 2026-12-01 eatGoMap 合作方 API 契約與假資料比對
 
