@@ -1,3 +1,17 @@
+## 2026-11-30
+
+- 新增 `world.iDB.Box` 與整包備份方法，透過 Container Service 取得 Project 範圍資料庫快照、編碼與還原能力。備份狀態由平台 Store 管理。
+- 整包還原保留本機恢復日誌，World 啟動在模組讀取前恢復未完成操作。通用 IndexedDB 與 chatCore Repository 加入 Web Locks 協調，結構升級後可重新開啟資料庫。
+- 新增 Project 共用的 `/api/idb-backups` 與 SQLite Durable Object，固定 16 MiB 上限，保留既有分類及 chatCore 快照 API。
+
+## 2026-11-23
+
+- 新增企劃書、執行書及里程碑的文末合規驗收，分別記錄 World 憲法與工程規範的條款、證據及判定。
+
+- 修正共用模組可見名單與 World Reset 重新註冊，並清理重置時的 UI 插槽。
+
+- 將 World 與 Engineering 合規複查、偏離修正與重驗、工作紀錄列為正式工程結案門檻，並在 AI 入口與操作導引加上對應連結。
+
 ## 2026-11-09
 
 - 新增 `world.iDB.save/get/list/remove/upload` 與對應 Container Service，統一新模組的 IndexedDB 讀寫、刪除及分類備份，平台自動產生寫入版本。

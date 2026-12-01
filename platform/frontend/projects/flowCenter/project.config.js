@@ -2,6 +2,13 @@ export default {
   name: 'flowCenter',
   title: 'Flow Center',
   tenant_id: 'flowCenter',
+  router: {
+    async setup(router) {
+      // Project 將登入後的角色／公司路由政策交由 Router，Layout 僅負責 UI 外殼。
+      const { setupFlowCenterRoutePolicy } = await import('./services/flowCenterRoutePolicy.js')
+      return setupFlowCenterRoutePolicy(router)
+    }
+  },
   modules: ['dashboard', 'leave', 'purchase', 'announcement', 'task', 'approval'],
   description: '企業內部流程中心平台，整合請假、採購、公告、任務與主管審核。',
   scenario: '已完成專案殼層，現階段聚焦模組資料對接、角色隔離與審核流程整合。',

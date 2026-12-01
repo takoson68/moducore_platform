@@ -2,6 +2,12 @@ export default {
   name: 'dineCore',
   title: 'DineCore',
   tenant_id: 'dineCore',
+  router: {
+    async setup(router) {
+      const { setupDineCoreRoutePolicy } = await import('./services/dineCoreRoutePolicy.js')
+      return setupDineCoreRoutePolicy(router)
+    }
+  },
   modules: [
     'entry',
     'menu',

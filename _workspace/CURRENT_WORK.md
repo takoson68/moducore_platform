@@ -54,6 +54,24 @@ eatGoMap Staging v0.1.19 已發布：功能 Commit `45fee97d1b156d7e74552010e9e6
 
 新增 [`PARTNER_API_TEST_MAP.md`](../platform/frontend/projects/eatGoMap/docs/PARTNER_API_TEST_MAP.md)，以單一 Project 文件累積合作方 API 網址、逐端點測試流程、實際狀態碼及待確認事項，並已登錄於 eatGoMap `docs/index.md`。首輪驗證 `GET /users`、`POST /auth/tokens`、有效 token `GET /me`、`DELETE /auth/token`；建立與查詢成功，撤銷成功。撤銷後與無 token 的 `GET /me` 均回 HTTP 500，非預期 HTTP 401，Render request ID 已記錄，供後端追查。測試 token 已撤銷，文件不保存 token。後續每測完端點就更新此測試地圖，直到完成 API 範圍盤點。
 
+## 2026-11-30 world.iDB 整包備份
+
+新增 Project 層級 IndexedDB 整包備份能力：頁面可透過 `world.iDB.Box` 使用共用元件；資料收集、上傳與恢復由 Container Service 及平台 Store 管理。固定 `/api/idb-backups` 經登入驗證後交由 Project 專屬 SQLite Durable Object，備份按 Project 隔離並記錄上傳者；單份上限 16 MiB，分塊完成後才公開。還原具本機日誌、跨資料庫失敗回復及 Object Store 結構處理，chatCore 兩頁已接入，原聊天快照 API 保留。
+
+此能力尚未部署遠端；真實瀏覽器跨庫中斷恢復仍待驗收。Node 測試涵蓋編碼、跨庫覆蓋、回滾、分塊儲存、Project／Session 邊界，chatCore／eatGoMap 建置與 Worker dry-run 已通過。依 World Boundaries 2、3、8 與 API／Engineering 規則複查，服務由 Container 註冊、World 公開，元件由共用入口載入，API 依驗證身分與 Project 隔離。
+
+## 2026-11-30 共用元件入口與 eatGoMap 文件校正
+
+新增 `src/components/index.js` 作為共用元件程式入口，chatCore 備份頁改由該入口引用，並補齊 `LoginButton` Sass 預設色。同步校正 eatGoMap Project 入口與來源登錄，讓 `layout/`、`modules/`、`styles/`、Google Maps／Places、收藏與 IndexedDB 現況對應實際程式；此為 2026-11-30 的歷史校正，現行 API 與資料流以上方 2026-12-01 紀錄及 D009 為準。
+
+## 2026-11-23 World 邊界修復與稽核
+
+完成平台 World 規則稽核及第一、二批修復：Module Discovery／Reset 生命週期、project-b 與 dineCore 的跨模組能力取得、project-b／dineCore／flowCenter 的 Router 權限裁決均回到 World、Container、Module 與 Layout 的既定責任層。詳細證據保存於 [`2026-11-23_world-compliance-audit.md`](./_reports/2026-11-23_world-compliance-audit.md)。相關 Node 測試、Project Auth／API 測試、Cloudflare Build、記憶體 Router 整合與差異檢查通過；真實瀏覽器角色切換與後端整合仍屬待驗證範圍。
+
+## 2026-11-23 AI 工程結案門檻
+
+更新 `AI_WORKFLOW.md`、`AGENTS.md` 與操作導引，明訂每次工程任務的 World 憲法／Engineering 合規複查、偏離修正、重新驗證與停止點紀錄；Engineering Changelog 已登錄。此批變更未修改 World 定義，文件路徑、章節連結與差異檢查通過。
+
 ## 2026-11-19 yi-ly 詳細問事 AI 成篇 Prompt Staging v0.1.10
 
 外部 AI 交接 Prompt 改為要求最終輸出一篇前後連貫、可直接閱讀的完整問事文章：以主問題起筆，依緣起、當下、趨勢建立敘事脈絡，再將三首林辭的延續、轉折、呼應或矛盾與整體梅花易數融入同一條分析線，最後綜合補充變數、注意條件與可行方向。Prompt 明確禁止只做條列摘要或四份互不相連的解釋，也禁止為了成篇而勉強串連資料；結果頁本身維持原始資料呈現。

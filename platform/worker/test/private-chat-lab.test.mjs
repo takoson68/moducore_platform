@@ -10,7 +10,10 @@ const SESSION_SECRET = 'synthetic-chatcore-session-secret-for-tests'
 
 async function createRuntime(memberNames = 'member1,member2,member3') {
   return new Miniflare(convertV4MiniflareOptions({
-    modules: [{ type: 'ESModule', path: 'worker/src/private-chat-lab.js', contents: await readFile(workerPath, 'utf8') }],
+    modules: [
+      { type: 'ESModule', path: 'worker/src/private-chat-lab.js', contents: await readFile(workerPath, 'utf8') },
+      { type: 'ESModule', path: 'worker/src/indexeddb-backups.js', contents: await readFile(new URL('../src/indexeddb-backups.js', import.meta.url), 'utf8') }
+    ],
     compatibilityDate: '2026-10-19',
     bindings: { CHATCORE_SESSION_SECRET: SESSION_SECRET, CHATCORE_MEMBER_USERNAMES: memberNames },
     serviceBindings: {

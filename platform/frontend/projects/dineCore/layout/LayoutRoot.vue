@@ -1,15 +1,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import world from '@/world.js'
 import StaffAuthPanel from '@project/components/StaffAuthPanel.vue'
 import { useDineCoreStaffAuth } from '@project/services/dineCoreStaffAuthService.js'
 import { useDineCoreOrderingFlow } from '@project/services/dineCoreOrderingFlowService.js'
 import {
   buildStaffDevLinks,
-  buildStaffNavItems,
-  canAccessStaffRoute,
-  resolveStaffLandingPath
+  buildStaffNavItems
 } from '@project/services/dineCoreStaffShellService.js'
 
 const route = useRoute()
@@ -23,7 +20,7 @@ const isRevalidatingEntryContext = ref(false)
 const lastEntryRevalidateAt = ref(0)
 
 function hasRoute(path) {
-  return world.router().getRoutes().some(record => record.path === path)
+  return router.getRoutes().some(record => record.path === path)
 }
 
 const guestRouteRegistry = [
@@ -247,30 +244,6 @@ watch(
   () => {
     devMenuOpen.value = false
     staffHeadMenuOpen.value = false
-  }
-)
-
-watch(
-  [() => route.path, () => canTrackOrder.value],
-  ([path, canTrack]) => {
-    if (isStaffRoute.value || canTrack) return
-    if (!/^\/t\/[^/]+\/order\/[^/]+$/.test(String(path || ''))) return
-    if (!hasRoute('/t/:tableCode/cart')) return
-    world.router().replace(`/t/${currentTableCode.value}/cart`)
-  },
-  { immediate: true }
-)
-
-watch(
-  [() => staffAuthStatus.value, () => staffSession.value, () => route.matched.at(-1)?.path || ''],
-  ([status, session, matchedPath]) => {
-    if (!isStaffRoute.value || status !== 'auth' || !session || !matchedPath) return
-    if (canAccessStaffRoute(router, matchedPath, session)) return
-
-    const targetPath = resolveStaffLandingPath(router, session)
-    if (!targetPath || route.path === targetPath) return
-
-    router.replace(targetPath)
   }
 )
 

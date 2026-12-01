@@ -13,3 +13,5 @@
 ## 權限
 
 此目錄文件描述能力契約，不自行授權變更平台生命週期或建立單一 Project 特例。
+
+整包備份實作為 `projectIndexedDbBackup.js`，structured-clone 型別編碼由 `indexedDbArchive.js` 負責，經 `projectIndexedDbBackup` Container Service 提供。公開用法見 IndexedDB 備份文件。

@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
-import { recordVisitorEntry } from '../../visitor-stats/service.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,7 +33,9 @@ function goToMenu() {
 onMounted(() => {
   if (route.path !== '/') return
 
-  recordVisitorEntry({
+  // 使用 dineCoreVisitorStatsStore 記錄訪客，模組缺席時略過。
+  if (!world.hasStore('dineCoreVisitorStatsStore')) return
+  world.store('dineCoreVisitorStatsStore').recordVisitorEntry({
     path: route.path,
     search: typeof window === 'undefined' ? '' : window.location.search
   }).catch(() => {})

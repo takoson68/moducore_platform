@@ -22,5 +22,13 @@
       "database_id": "ca7c6025-e575-4ec1-9b63-780086fa997b",
       "migrations_dir": "migrations"
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {"name": "IDB_BACKUPS", "class_name": "ProjectIndexedDbBackups"}
+    ]
+  },
+  "migrations": [
+    {"tag": "platform-idb-backups-v1", "new_sqlite_classes": ["ProjectIndexedDbBackups"]}
   ]
 }

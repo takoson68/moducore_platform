@@ -1,20 +1,18 @@
 <!-- projects/project-b/layout/LayoutRoot.vue -->
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import world from '@/world.js'
 import ProjectTopbar from '../components/ProjectTopbar.vue'
 import ProjectSidebar from '../components/ProjectSidebar.vue'
 
-const authStore = world.store("auth")
 const route = useRoute()
-const router = useRouter()
 const projectConfig = computed(() => world.projectConfig() || {})
-const isLoggedIn = computed(() => authStore.isLoggedIn())
+const sidebarAvailable = ref(false)
 const mobileSidebarOpen = ref(false)
 
 function toggleMobileSidebar() {
-  if (!isLoggedIn.value) return
+  if (!sidebarAvailable.value) return
   mobileSidebarOpen.value = !mobileSidebarOpen.value
 }
 
@@ -23,20 +21,11 @@ function closeMobileSidebar() {
 }
 
 watch(() => route.fullPath, closeMobileSidebar)
-// 只使用已註冊 Store，不引用模組私有服務。
-watch(() => [authStore.state.user?.tenant_id, authStore.state.user?.id, authStore.state.user?.role].join(':'), () => {
-  try { world.store('employeeStore').resetSession() } catch { /* 模組可缺席 */ }
-}, { immediate: true, flush: 'sync' })
-watch(isLoggedIn, (next) => {
-  if (!next) {
-    closeMobileSidebar()
-    // Session 還原可能在首次 guard 之後完成；失去身份時離開專案受保護頁。
-    const access = route.meta?.access || {}
-    const isPublic = access.public ?? route.meta?.public
-    const requiresAuth = access.auth ?? route.meta?.auth
-    if (isPublic === false && requiresAuth === true) router.replace('/')
-  }
-})
+// 使用 ProjectTopbar 提供的側欄可見狀態，初始先隱藏。
+function updateSidebarAvailability(available) {
+  sidebarAvailable.value = available
+  if (!available) closeMobileSidebar()
+}
 </script>
 
 <template lang="pug">
@@ -44,19 +33,19 @@ watch(isLoggedIn, (next) => {
   .bg-grid
   ProjectTopbar(
     :project-config="projectConfig"
-    :can-open-sidebar="isLoggedIn"
     :sidebar-open="mobileSidebarOpen"
     @toggle-sidebar="toggleMobileSidebar"
+    @sidebar-availability="updateSidebarAvailability"
   )
-  .main(:class="{ 'no-sidebar': !isLoggedIn }")
+  .main(:class="{ 'no-sidebar': !sidebarAvailable }")
     button.sidebar-overlay(
-      v-if="isLoggedIn && mobileSidebarOpen"
+      v-if="sidebarAvailable && mobileSidebarOpen"
       type="button"
       aria-label="關閉側欄"
       @click="closeMobileSidebar"
     )
     .sidebar-drawer(
-      v-if="isLoggedIn"
+      v-if="sidebarAvailable"
       id="project-b-sidebar"
       :class="{ 'is-open': mobileSidebarOpen }"
     )

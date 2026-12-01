@@ -1,23 +1,21 @@
 ﻿<script setup>
 import { computed, onMounted } from "vue";
 import world from '@/world.js'
-import { taskService } from "@project/modules/task/services/taskService.js";
-import { employeeService } from "@project/modules/employee/services/employeeService.js";
-import { voteService } from "@project/modules/vote/services/voteService.js";
 
 const authStore = world.store("auth");
-const taskStore = world.store("taskStore");
-const employeeStore = world.store("employeeStore");
-const voteStore = world.store("voteStore");
+// 使用 taskStore、employeeStore、voteStore 彙整清單；模組缺席時略過載入並顯示空資料。
+const taskStore = world.hasStore("taskStore") ? world.store("taskStore") : null;
+const employeeStore = world.hasStore("employeeStore") ? world.store("employeeStore") : null;
+const voteStore = world.hasStore("voteStore") ? world.store("voteStore") : null;
 
 const userName = computed(() => {
   const user = authStore.state.user || {};
   return user.name || user.username || "夥伴";
 });
 
-const tasks = computed(() => taskStore.state.tasks || []);
-const employees = computed(() => employeeStore.state.list || []);
-const votes = computed(() => voteStore.state.list || []);
+const tasks = computed(() => taskStore?.state.tasks || []);
+const employees = computed(() => employeeStore?.state.list || []);
+const votes = computed(() => voteStore?.state.list || []);
 
 const statusLabels = {
   todo: "待處理",
@@ -251,10 +249,10 @@ const kpiCards = computed(() => [
 
 onMounted(async () => {
   const jobs = [
-    { name: "task", run: () => taskService.fetchList() },
-    { name: "employee", run: () => employeeService.fetchList() },
-    { name: "vote", run: () => voteService.fetchList() },
-  ];
+    taskStore && { name: "task", run: () => taskStore.fetchList() },
+    employeeStore && { name: "employee", run: () => employeeStore.fetchList() },
+    voteStore && { name: "vote", run: () => voteStore.fetchList() },
+  ].filter(Boolean);
   const results = await Promise.allSettled(jobs.map((job) => job.run()));
   results.forEach((result, idx) => {
     if (result.status === "rejected") {

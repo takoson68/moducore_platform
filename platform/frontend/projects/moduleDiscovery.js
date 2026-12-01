@@ -27,6 +27,7 @@ export function discoverModules(projectConfig) {
   // 世界只做一件事：知道有哪些「被宣告的模組」
   return declared.map(entry => ({
     name: entry.name,
+    meta: entry.meta,
     status: 'declared'
   }))
 }

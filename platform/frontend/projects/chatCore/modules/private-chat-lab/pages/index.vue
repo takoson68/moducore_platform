@@ -5,12 +5,13 @@ import { createPrivateChatLabSession } from '../runtime.js'
 import { createPrivateChatMessageRepository } from '../messageRepository.js'
 import { canMarkMessageRead } from '../readEligibility.js'
 import world from '@/world.js'
-import iDB_box from '@/components/iDB_box.vue'
 import { randomId } from '../randomId.js'
+
+const IdbBox = world.iDB.Box
+const platformBackupState = world.iDB.state
 
 const route = useRoute()
 const router = useRouter()
-const backup = world.hasStore('chatCoreBackup') ? world.store('chatCoreBackup') : null
 const chatStore = world.store('chatCorePrivateChatLabStore')
 const messageRepository = createPrivateChatMessageRepository()
 const roomId = ref(String(route.query.roomId || ''))
@@ -77,6 +78,7 @@ function isChatReadable() {
 }
 
 function checkReadEligibility(element, message) {
+  if (platformBackupState.busy) return
   if (message.direction !== 'incoming') return
   if (!canMarkMessageRead({
     pageVisible: document.visibilityState === 'visible',
@@ -142,6 +144,7 @@ function clearRetryTimer(messageId) {
 function startRetryTimer(messageId, delay = 10_000) {
   clearRetryTimer(messageId)
   retryTimers.set(messageId, setTimeout(async () => {
+    if (platformBackupState.busy) { retryTimers.delete(messageId); return }
     try {
       const updated = await messageRepository.markTimedOut(messageId)
       if (updated) Object.assign(messages.value.find(item => item.id === messageId) || {}, updated)
@@ -248,6 +251,7 @@ async function completeOutbox(messageId, recipientPeerIds) {
 }
 
 async function retryOutboxItem(item) {
+  if (platformBackupState.busy) return
   if (!session.value || !item || retriesInFlight.has(item.id)) return
   retriesInFlight.add(item.id)
   try {
@@ -291,7 +295,7 @@ const totalTraffic = computed(() => Object.values(metricsByPeer.value)
   .reduce((total, metric) => total + (metric.candidatePair?.bytesSent || 0) + (metric.candidatePair?.bytesReceived || 0), 0))
 
 async function connect() {
-  if (session.value || isConnecting.value || backup?.state.busy) return
+  if (session.value || isConnecting.value || platformBackupState.busy) return
   if (!isLoggedIn.value) { errorMessage.value = '請先使用 dineCore 會員登入 chatCore 實驗。'; return }
   errorMessage.value = ''
   roomNotice.value = ''
@@ -363,7 +367,6 @@ async function login() {
 }
 
 async function logout() {
-  backup?.closeList()
   if (session.value) disconnect()
   const token = tokenStore.getToken()
   try { await chatApi('/api/logout', { method: 'POST', token }) }
@@ -388,13 +391,6 @@ function disconnect() {
   status.value = { state: 'disconnected', detail: '已中斷連線' }
 }
 
-function restoreBackup(entry) {
-  if (session.value || isConnecting.value || isSending.value || outboxFlushPromise || retriesInFlight.size) return
-  void backup?.requestRestore(entry, () => {
-    for (const timer of retryTimers.values()) clearTimeout(timer)
-    retryTimers.clear()
-  })
-}
 
 function createRoom() {
   roomId.value = `room-${randomId().slice(0, 12)}`
@@ -525,17 +521,12 @@ main.chat-shell(:class="`mode-${viewMode}`")
         button(type="submit" :disabled="authBusy") {{ authBusy ? '登入中' : '會員登入' }}
       .auth-control.auth-user(v-else)
         span {{ authUser?.name || authUser?.username }}
-        iDB_box(
-          v-if="backup"
-          :state="backup.state"
+        IdbBox(
+          v-if="isLoggedIn"
           :restore-disabled="Boolean(session) || isConnecting || isSending"
           restore-disabled-reason="請先離開聊天室再還原。"
-          @upload="backup.requestUpload()"
-          @list="backup.requestList()"
-          @restore="restoreBackup"
-          @close="backup.closeList()"
         )
-        button(type="button" :disabled="backup?.state.busy" @click="logout") 登出
+        button(type="button" :disabled="platformBackupState.busy" @click="logout") 登出
       span.auth-error(v-if="authError" role="alert") {{ authError }}
       span.avatar(v-if="!isLoggedIn") 訪客
 

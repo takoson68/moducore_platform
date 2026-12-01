@@ -7,6 +7,60 @@
 是否影響 world：Yes / No
 備註：
 
+## [ISSUE-20261123-001]
+狀態：Mitigated
+
+描述：空可見白名單仍安裝模組。
+影響範圍：平台共用 Boot、Module Runtime。
+目前決策：本機修正，隔離回歸與代表性 Build 已通過，瀏覽器整合驗收待執行。
+是否影響 world：Yes
+備註：見 [World 稽核 W1](../../_workspace/_reports/2026-11-23_world-compliance-audit.md#已確認的違規與落差)。
+
+## [ISSUE-20261123-002]
+狀態：Mitigated
+
+描述：Reset 後 Registry 安裝快取阻止重新註冊。
+影響範圍：平台共用 World Reset、Module Runtime。
+目前決策：本機修正，隔離回歸與代表性 Build 已通過，瀏覽器整合驗收待執行。
+是否影響 world：Yes
+備註：見 [World 稽核 W2](../../_workspace/_reports/2026-11-23_world-compliance-audit.md#已確認的違規與落差)。
+
+## [ISSUE-20261123-003]
+狀態：Mitigated
+
+描述：13 處直接跨模組匯入。
+影響範圍：dineCore、project-b。
+目前決策：project-b 9 處、dineCore 4 處已本機修正，Build 與代表性缺席回退驗證通過，瀏覽器流程待驗。
+是否影響 world：Yes
+備註：見 [World 稽核 W3](../../_workspace/_reports/2026-11-23_world-compliance-audit.md#已確認的違規與落差)。
+
+## [ISSUE-20261123-004]
+狀態：Mitigated
+
+描述：Project Layout 解析 Store 或判斷路由權限。
+影響範圍：project-b、dineCore、flowCenter、project-a、_proTemp。
+目前決策：project-b、dineCore 已本機修正並通過記憶體 Router 驗證；flowCenter 已將存取守衛移至 Project Router 策略並通過 Cloudflare Build。project-a、_proTemp 待處理；flowCenter 瀏覽器側角色切換驗收待補。
+是否影響 world：Yes
+備註：見 [World 稽核 W4](../../_workspace/_reports/2026-11-23_world-compliance-audit.md#已確認的違規與落差)。
+
+## [ISSUE-20261123-005]
+狀態：Open
+
+描述：共用聊天室管理元件依賴 dineCore 私有登入服務。
+影響範圍：平台共用 Chat、dineCore。
+目前決策：已確認並登錄，待獨立修正。
+是否影響 world：Yes
+備註：見 [World 稽核 W5](../../_workspace/_reports/2026-11-23_world-compliance-audit.md#已確認的違規與落差)。
+
+## [ISSUE-20261123-006]
+狀態：Open
+
+描述：共用 Boot 未執行模組 init。
+影響範圍：平台共用生命週期。
+目前決策：已確認並登錄，待獨立修正。
+是否影響 world：Yes
+備註：見 [World 稽核 W6](../../_workspace/_reports/2026-11-23_world-compliance-audit.md#已確認的違規與落差)。
+
 ## [ISSUE-20261029-001]
 狀態：Closed
 

@@ -18,3 +18,7 @@
 - 不把 Secrets 寫入文件、命令輸出、Snapshot 或 Git。
 - Production 資源不在目前興趣專案 Staging 發布授權內；任何 Production／資料操作必須重新確認範圍與權限。
 - 任何部署需由根 `AGENTS.md` 的部署路由與正式 Engineering 流程進入，不直接以 `wrangler deploy` 繞過 Gate。
+
+## 平台 IndexedDB 整包備份
+
+`src/indexeddb-backups.js` 提供 `ProjectIndexedDbBackups` SQLite Durable Object 與共用 handler。`/api/idb-backups` 由一般 Worker 或 chatCore Worker 驗證登入後呼叫，以 Project 隔離、專案內共用。每份上限 16 MiB，分塊持久化完成後才公開清單 metadata。舊 chatCore `/api/backups` 維持既有契約。

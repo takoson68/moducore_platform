@@ -20,7 +20,7 @@ export function createPrivateChatMessageRepository(indexedDBFactory = globalThis
         return
       }
 
-      const request = indexedDBFactory.open(DATABASE_NAME, DATABASE_VERSION)
+      const request = indexedDBFactory.open(DATABASE_NAME)
       request.onupgradeneeded = () => {
         const database = request.result
         if (!database.objectStoreNames.contains(MESSAGE_STORE)) {
@@ -38,7 +38,7 @@ export function createPrivateChatMessageRepository(indexedDBFactory = globalThis
           return
         }
         settled = true
-        request.result.onversionchange = () => request.result.close()
+        request.result.onversionchange = () => { request.result.close(); databasePromise = null }
         resolve(request.result)
       }
       request.onerror = () => fail(request.error || new Error('無法開啟聊天室 IndexedDB。'))
@@ -50,7 +50,7 @@ export function createPrivateChatMessageRepository(indexedDBFactory = globalThis
     return databasePromise
   }
 
-  async function transact(stores, mode, action) {
+  async function executeTransaction(stores, mode, action) {
     const database = await openDatabase()
     return new Promise((resolve, reject) => {
       let result
@@ -66,6 +66,13 @@ export function createPrivateChatMessageRepository(indexedDBFactory = globalThis
         reject(error)
       }
     })
+  }
+
+  function transact(stores, mode, action) {
+    if (globalThis.navigator?.locks) {
+      return navigator.locks.request('moducore-idb:chatCore', { mode: 'shared' }, () => executeTransaction(stores, mode, action))
+    }
+    return executeTransaction(stores, mode, action)
   }
 
   function listByRoom(storeName, roomId) {

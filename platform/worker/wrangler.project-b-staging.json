@@ -18,5 +18,13 @@
     "database_name": "project-b-staging-db",
     "database_id": "d446407c-6c4b-4746-b0fb-7368d850986c",
     "migrations_dir": "migrations"
-  }]
+  }],
+  "durable_objects": {
+    "bindings": [
+      {"name": "IDB_BACKUPS", "class_name": "ProjectIndexedDbBackups"}
+    ]
+  },
+  "migrations": [
+    {"tag": "platform-idb-backups-v1", "new_sqlite_classes": ["ProjectIndexedDbBackups"]}
+  ]
 }

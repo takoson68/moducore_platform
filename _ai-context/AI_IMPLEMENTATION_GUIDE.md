@@ -56,10 +56,13 @@ World 憲法優先於使用者需求、操作導引、Project 決策與既有實
 - 驗證已執行並記錄。
 - 工作樹每項變更都能說明。
 - 正式文件與索引已同步。
-- `CURRENT_WORK.md` 已更新。
+- 已依[正式工程流程 §5](../_VibeCore/engineering/AI_WORKFLOW.md#5-完成條件) 完成合規複查，必要時修正並重驗。
+- `CURRENT_WORK.md` 已更新，並附上合規檢查證據與結果。
 - 未驗證項目與剩餘風險已揭露。
 
 ## 任務結案
+
+企劃書、執行書與里程碑等文件，依[正式工程流程 §5.1](../_VibeCore/engineering/AI_WORKFLOW.md#51-企劃執行與里程碑的合規驗收)在文末記錄 World 與工程規範的驗收結果。
 
 1. 更新 `CURRENT_WORK.md`。
 2. 將一次性分析放入 `_workspace/_reports/`。

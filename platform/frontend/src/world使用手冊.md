@@ -117,12 +117,28 @@ const entries = await world.iDB.list({ module: 'notes', category: 'history' })
 await world.iDB.remove(record)
 ```
 
-### 共用備份元件
+### 整包備份元件
+
+```vue
+<script setup>
+import world from '@/world.js'
+
+const IdbBox = world.iDB.Box
+</script>
+
+<template lang="pug">
+IdbBox
+</template>
+```
+
+自動取得目前 Project、登入憑證及平台備份 API，提供完整上傳、共用清單與覆蓋還原。新模組的標準命名資料庫自動納入，舊名稱需在 Project 設定 `indexedDB.databases` 登錄。詳細範圍、還原恢復及環境條件見 [IndexedDB 備份契約](./app/container/services/indexed-db-backup.md)。
+
+### 分類備份元件
 
 匯入 [IndexedDbBackupButton](./components/IndexedDbBackupButton.vue) 後，傳入模組、分類及上傳方法即可使用。傳一個分類會提供單一分類入口，傳多個分類可讓使用者從視窗選擇。下例的 `/api/notes/backup` 是專案自行實作並授權的端點。
 
 ```js
-import IndexedDbBackupButton from '@/components/IndexedDbBackupButton.vue'
+import { IndexedDbBackupButton } from '@/components/index.js'
 
 const backupCategories = [
   { id: 'history', label: '筆記歷史', allowCleanup: true },

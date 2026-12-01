@@ -18,5 +18,13 @@
     "database_name": "eatgomap-staging-db",
     "database_id": "2ee1ccf9-2f66-4a80-ada5-64a3c0fc78ae",
     "migrations_dir": "migrations/eatgomap"
-  }]
+  }],
+  "durable_objects": {
+    "bindings": [
+      {"name": "IDB_BACKUPS", "class_name": "ProjectIndexedDbBackups"}
+    ]
+  },
+  "migrations": [
+    {"tag": "platform-idb-backups-v1", "new_sqlite_classes": ["ProjectIndexedDbBackups"]}
+  ]
 }

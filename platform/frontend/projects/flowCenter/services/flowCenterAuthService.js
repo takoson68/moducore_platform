@@ -59,6 +59,7 @@ export async function logoutFlowCenter() {
 }
 
 export function useFlowCenterAuth() {
+  // 提供 FlowCenter Router 與導覽元件使用的 Project 身分投影，不取代後端 Auth 事實。
   const user = computed(() => authStore().state.user)
 
   return {

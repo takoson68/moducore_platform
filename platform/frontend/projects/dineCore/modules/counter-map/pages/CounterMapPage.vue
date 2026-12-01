@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import world from '@/world.js'
 import { useDineCoreStaffAuth } from '@project/services/dineCoreStaffAuthService.js'
-import { updateCounterPaymentStatus } from '../../counter/service.js'
 
 const staffAuth = useDineCoreStaffAuth()
 const maps = ref([])
@@ -286,7 +285,12 @@ async function settleOrder(orderId) {
   errorMessage.value = ''
 
   try {
-    await updateCounterPaymentStatus(normalizedOrderId, 'paid')
+    // 使用 dineCoreCounterStore 付款能力，模組缺席時顯示操作不可用。
+    if (!world.hasStore('dineCoreCounterStore')) {
+      errorMessage.value = '櫃台付款功能目前無法使用'
+      return
+    }
+    await world.store('dineCoreCounterStore').updateCounterPaymentStatus(normalizedOrderId, 'paid')
     await refreshTableStatuses(false)
     if (activeTableCode.value) {
       await loadTableOrders(activeTableCode.value)

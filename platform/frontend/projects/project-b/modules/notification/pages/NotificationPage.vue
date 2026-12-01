@@ -1,9 +1,6 @@
 ﻿<script setup>
 import { computed, onMounted } from "vue";
 import world from '@/world.js'
-import { taskService } from "@project/modules/task/services/taskService.js";
-import { employeeService } from "@project/modules/employee/services/employeeService.js";
-import { voteService } from "@project/modules/vote/services/voteService.js";
 import { notificationService } from "../services/notificationService.js";
 
 const hasTask = world.hasStore("taskStore");
@@ -12,6 +9,7 @@ const hasVote = world.hasStore("voteStore");
 const hasNotification = world.hasStore("notificationStore");
 
 const notificationStore = hasNotification ? world.store("notificationStore") : null;
+// 使用 taskStore、employeeStore、voteStore 彙整清單；模組缺席時略過載入並顯示空資料。
 const taskStore = hasTask ? world.store("taskStore") : null;
 const employeeStore = hasEmployee ? world.store("employeeStore") : null;
 const voteStore = hasVote ? world.store("voteStore") : null;
@@ -205,9 +203,9 @@ function sendTest(type) {
 onMounted(async () => {
   const jobs = [];
   if (hasNotification) jobs.push({ name: "notification", run: () => notificationService.fetchList() });
-  if (hasTask) jobs.push({ name: "task", run: () => taskService.fetchList() });
-  if (hasEmployee) jobs.push({ name: "employee", run: () => employeeService.fetchList() });
-  if (hasVote) jobs.push({ name: "vote", run: () => voteService.fetchList() });
+  if (hasTask) jobs.push({ name: "task", run: () => taskStore.fetchList() });
+  if (hasEmployee) jobs.push({ name: "employee", run: () => employeeStore.fetchList() });
+  if (hasVote) jobs.push({ name: "vote", run: () => voteStore.fetchList() });
   const results = await Promise.allSettled(jobs.map((job) => job.run()));
   results.forEach((result, idx) => {
     if (result.status === "rejected") {

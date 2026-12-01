@@ -1,10 +1,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import world from '@/world.js'
-import iDB_box from '@/components/iDB_box.vue'
 import { createPrivateChatLabSession } from '../runtime.js'
 import { createPrivateChatMessageRepository } from '../messageRepository.js'
 import { randomId } from '../randomId.js'
+
+const IdbBox = world.iDB.Box
+const platformBackupState = world.iDB.state
 
 // 僅供開發測試：使用另一位合成會員，完成測試後移除預填密碼。
 const TEST_USERNAME = 'admin2'
@@ -12,7 +14,6 @@ const TEST_PASSWORD = import.meta.env.DEV ? 'chatcore-test-2-2026' : ''
 const authStore = world.store('auth')
 const tokenStore = world.store('token')
 const chatStore = world.store('chatCorePrivateChatLabStore')
-const backupStore = world.hasStore('chatCoreBackup') ? world.store('chatCoreBackup') : null
 const repository = createPrivateChatMessageRepository()
 
 const loggedIn = computed(() => authStore.isLoggedIn())
@@ -34,7 +35,6 @@ const error = ref('')
 const authError = ref('')
 const busy = ref(false)
 const authBusy = ref(false)
-const backupState = computed(() => backupStore?.state || {})
 const origin = typeof window === 'undefined' ? '' : window.location.origin
 const session = shallowRef(null)
 const currentRoom = ref('')
@@ -98,7 +98,7 @@ function rememberRoom(id) {
 }
 
 async function connect(id = roomCode.value) {
-  if (busy.value || backupState.value.busy) return
+  if (busy.value || platformBackupState.busy) return
   const target = String(id || '').trim()
   if (!target) { error.value = '請輸入房間號碼。'; return }
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(target)) { error.value = '房間號碼限 1–64 個英數字、底線或連字號。'; return }
@@ -195,10 +195,6 @@ async function sendMessage() {
   }
 }
 
-function restoreBackup(entry) {
-  if (session.value || busy.value) return
-  void backupStore?.requestRestore(entry)
-}
 
 function formatTime(value) {
   return new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit' }).format(value)
@@ -265,15 +261,10 @@ main.ip-test
         div.account(v-else)
           span.account-dot.offline
           span 尚未登入
-        iDB_box(
-          v-if="loggedIn && backupStore"
-          :state="backupState"
+        IdbBox(
+          v-if="loggedIn"
           :restore-disabled="Boolean(session) || busy"
           restore-disabled-reason="請先離開聊天室再還原。"
-          @upload="backupStore.requestUpload()"
-          @list="backupStore.requestList()"
-          @restore="restoreBackup"
-          @close="backupStore.closeList()"
         )
     section.chat-panel
       template(v-if="loggedIn")

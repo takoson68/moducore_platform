@@ -6,7 +6,7 @@ const runtime = createModuleRuntime(modules)
 
 export const { moduleLoaders, listModules, installModules } = runtime
 
-export function loadModules(allowList = []) {
+export function loadModules(allowList) {
   return runtime.loadModules(allowList)
 }
 

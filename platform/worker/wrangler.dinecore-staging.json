@@ -18,5 +18,13 @@
     "database_name": "dinecore-staging-db",
     "database_id": "10230112-5e9d-4ed7-ad17-d836896e64b1",
     "migrations_dir": "migrations"
-  }]
+  }],
+  "durable_objects": {
+    "bindings": [
+      {"name": "IDB_BACKUPS", "class_name": "ProjectIndexedDbBackups"}
+    ]
+  },
+  "migrations": [
+    {"tag": "platform-idb-backups-v1", "new_sqlite_classes": ["ProjectIndexedDbBackups"]}
+  ]
 }

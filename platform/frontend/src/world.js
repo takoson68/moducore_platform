@@ -1,7 +1,7 @@
 import { container, registerStore, resolveStore, resolveService, listStores, listRegistry } from './app/container/index.js'
 import { coreStoreFactories } from './app/stores/index.js'
 import { createStore as createCoreStore } from './app/stores/_storeFactory.js'
-import { registerUISlot } from './app/uiRegistry.js'
+import { clearUISlots, registerUISlot } from './app/uiRegistry.js'
 import { loadProjectConfig } from '../projects/loadProject.js'
 import { initApi, http, authApi } from './app/api/index.js'
 import { getApiMode } from './app/api/apiMode.js'
@@ -13,6 +13,7 @@ class World {
   constructor() {
     this.started = false
     this._startPromise = null
+    this._resetPromise = null
     this._coreRegistered = false
 
     this._http = null
@@ -50,12 +51,45 @@ class World {
 
   // 語法糖從目前 Project 取得租戶，實際操作仍經 Container Service。
   get iDB() {
+    const config = this.projectConfig()
+    const archive = () => this.services.projectIndexedDbBackup({
+      project: config?.tenant_id,
+      aliases: config?.indexedDB?.databases || []
+    })
+    const request = async (query = '', body) => {
+      const token = this.store('token').getToken()
+      if (!token) throw new Error('請先登入後使用備份。')
+      const base = config?.indexedDB?.apiBase || ''
+      const result = await http[body === undefined ? 'get' : 'post'](
+        `${base}/api/idb-backups${query}`,
+        ...(body === undefined ? [] : [body])
+      )
+      if (!result.ok || result.data?.success === false) throw new Error(result.data?.error?.message || '備份服務暫時無法使用。')
+      return result.data
+    }
     const scoped = module => this.services.indexedDb({
       tenantId: this.projectConfig()?.tenant_id,
       module
     })
 
     return {
+      Box: this.services.indexedDbBox(),
+      state: this.store('indexedDbBackup').state,
+      captureAll: () => archive().capture(),
+      inspectArchive: snapshot => archive().validate(snapshot),
+      restoreAll: snapshot => archive().restore(snapshot),
+      recoverBackup: () => archive().recover(),
+      uploadAll: async snapshot => {
+        const data = snapshot ?? await archive().capture()
+        archive().validate(data)
+        return request('', data)
+      },
+      listBackups: async () => {
+        const result = await request()
+        if (!Array.isArray(result.backups)) throw new Error('備份清單格式無效。')
+        return result.backups
+      },
+      downloadBackup: id => request(`?${new URLSearchParams({ id })}`),
       save: ({ module, category, id, data }) => scoped(module).set(category, id, data),
       get: ({ module, category, id }) => scoped(module).get(category, id),
       list: ({ module, category }) => scoped(module).list(category),
@@ -72,6 +106,12 @@ class World {
       this._registerCoreStores()
 
       const projectConfig = await loadProjectConfig()
+      if (typeof window !== 'undefined' && typeof globalThis.indexedDB?.databases === 'function') {
+        await this.services.projectIndexedDbBackup({
+          project: projectConfig.tenant_id,
+          aliases: projectConfig.indexedDB?.databases || []
+        }).recover()
+      }
       const hasWindow = typeof window !== 'undefined'
       const locationLike = hasWindow ? window.location : null
       this._context = {
@@ -90,7 +130,7 @@ class World {
       })
 
       const { appProps } = await boot({ projectConfig })
-      const { router, cleanup } = await createAppRouter()
+      const { router, cleanup } = await createAppRouter(projectConfig?.router)
       setRouter(router, cleanup)
 
       this._http = http
@@ -125,7 +165,18 @@ class World {
 
   async reset() {
     this._ensureStarted()
+    if (this._resetPromise) return this._resetPromise
 
+    this._resetPromise = this._reset()
+    try {
+      await this._resetPromise
+    } finally {
+      this._resetPromise = null
+    }
+  }
+
+  async _reset() {
+    if (this._startPromise) await this._startPromise
     const lifecycleStore = resolveStore('lifecycle')
     lifecycleStore.setPhase('booting')
 
@@ -151,6 +202,7 @@ class World {
     }
 
     container.reset()
+    clearUISlots()
 
     const { appProps } = await boot({ projectConfig: this._projectConfig })
     this._appProps = appProps
@@ -158,6 +210,7 @@ class World {
 
   dispose() {
     container.destroy()
+    clearUISlots()
     setRouter(null)
 
     this.started = false

@@ -375,8 +375,9 @@ export function createCartStore() {
         })
         store.persist({ tableCode })
       },
-      getCheckoutSummary(store) {
-        return buildCheckoutSummaryFromLocalCart(store.get())
+      // 提供 dineCoreCartStore.getCheckoutSummary 給結帳，使用呼叫端傳入的購物車快照。
+      getCheckoutSummary(store, snapshot = store.get()) {
+        return buildCheckoutSummaryFromLocalCart(snapshot)
       },
       clearForSubmittedOrder(store, { tableCode, orderingSessionToken, nextBatchId = '', nextBatchNo = 0 } = {}) {
         const state = store.get()

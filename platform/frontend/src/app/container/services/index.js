@@ -17,19 +17,24 @@
  */
 
 import { resolveNavProjection } from './resolveNavProjection.js'
+import { defineAsyncComponent } from 'vue'
 import { createEventBus } from './eventBus.js'
 import { createIndexedDbService } from './indexedDbService.js'
 import { createIndexedDbBackup } from './indexedDbBackup.js'
+import { createProjectIndexedDbBackup } from './projectIndexedDbBackup.js'
 import { createStorageService } from './storageService.js'
 
 const eventBus = createEventBus()
 const storageService = createStorageService()
 const indexedDbBackup = createIndexedDbBackup()
+const indexedDbBox = defineAsyncComponent(() => import('../../../components/index.js').then(components => components.ProjectIndexedDbBox))
 
 export const services = {
   resolveNavProjection,
   eventBus,
   storage: () => storageService,
   indexedDbBackup: () => indexedDbBackup,
+  projectIndexedDbBackup: createProjectIndexedDbBackup(),
+  indexedDbBox: () => indexedDbBox,
   indexedDb: createIndexedDbService(indexedDbBackup)
 }

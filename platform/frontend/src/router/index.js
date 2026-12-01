@@ -9,7 +9,7 @@ import { subscribeContainer } from "@/app/container/index.js";
 import { buildRoutes } from "./routes.js";
 import { setupAuthGuard } from "./guards.js";
 
-export async function createAppRouter() {
+export async function createAppRouter(options) {
   const routes = await buildRoutes();
 
   const router = createRouter({
@@ -25,7 +25,8 @@ export async function createAppRouter() {
     },
   });
 
-  setupAuthGuard(router);
+  const cleanupAuthGuard = setupAuthGuard(router, options);
+  const cleanupProjectPolicy = await options?.setup?.(router);
 
   const routeKeys = new Set(
     router.getRoutes().map((route) => createRouteKey(route))
@@ -61,6 +62,8 @@ export async function createAppRouter() {
   return {
     router,
     cleanup() {
+      cleanupProjectPolicy?.();
+      cleanupAuthGuard();
       unsubscribeRoutesUpdated();
       unsubscribeRoutesReset();
     },

@@ -1,7 +1,6 @@
 // modules/task/api/taskApi.js
 import world from '@/world.js'
 import { mockTasks } from "./mockTasks.js";
-import { mockEmployees } from "../../employee/api/mockEmployees.js";
 
 function clone(data) {
   try {
@@ -54,7 +53,9 @@ export const taskApi = {
       return http.get("/api/tasks/list");
     }
     await delay();
-    const employees = buildMockEmployees(mockDB, mockEmployees);
+    // 使用 employeeStore 的 Mock 名單；模組缺席時由任務資料推導成員。
+    const baseEmployees = world.hasStore("employeeStore") ? world.store("employeeStore").getMockEmployees() : [];
+    const employees = buildMockEmployees(mockDB, baseEmployees);
     const summaries = mockDB.map((task) => ({
       id: task.id,
       title: task.title,

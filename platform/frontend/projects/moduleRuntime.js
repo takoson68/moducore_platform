@@ -1,6 +1,6 @@
 import world from '@/world.js'
 
-export function createModuleRuntime(modules, { isModuleEnabled = () => true, beforeInstall = null } = {}) {
+export function createModuleRuntime(modules, { isModuleEnabled = () => true, beforeInstall = null, moduleMeta = {} } = {}) {
   const moduleLoaders = Object.fromEntries(
     Object.entries(modules)
       .filter(([modulePath]) => !modulePath.includes('/_archive/'))
@@ -11,12 +11,9 @@ export function createModuleRuntime(modules, { isModuleEnabled = () => true, bef
   )
 
   const loadedModules = new Map()
-  const installedModules = new Set()
 
-  function resolveAllowedNames(allowList = []) {
-    const allowSet = Array.isArray(allowList) && allowList.length > 0
-      ? new Set(allowList)
-      : null
+  function resolveAllowedNames(allowList) {
+    const allowSet = allowList === undefined ? null : new Set(Array.isArray(allowList) ? allowList : [])
 
     return Object.keys(moduleLoaders).filter((name) => {
       if (!isModuleEnabled(name)) return false
@@ -41,7 +38,7 @@ export function createModuleRuntime(modules, { isModuleEnabled = () => true, bef
     return moduleDefinition
   }
 
-  async function loadModules(allowList = []) {
+  async function loadModules(allowList) {
     const allowedNames = resolveAllowedNames(allowList)
     const modulesMap = new Map()
 
@@ -55,10 +52,12 @@ export function createModuleRuntime(modules, { isModuleEnabled = () => true, bef
   function listModules() {
     return Object.keys(moduleLoaders)
       .filter((name) => isModuleEnabled(name))
-      .map((name) => ({ name }))
+      .map((name) => ({ name, meta: moduleMeta[name] }))
   }
 
   async function installModules({ register }, { allowList = [] } = {}) {
+    if (!Array.isArray(allowList) || allowList.length === 0) return
+
     if (typeof beforeInstall === 'function') {
       await beforeInstall({ register, allowList })
     }
@@ -66,7 +65,7 @@ export function createModuleRuntime(modules, { isModuleEnabled = () => true, bef
     const modulesMap = await loadModules(allowList)
 
     for (const [name, mod] of modulesMap.entries()) {
-      if (!mod || installedModules.has(name)) continue
+      if (!mod) continue
 
       const setup = mod.setup || {}
       const { stores, routes, ui } = setup
@@ -91,8 +90,6 @@ export function createModuleRuntime(modules, { isModuleEnabled = () => true, bef
           }
         }
       }
-
-      installedModules.add(name)
     }
   }
 

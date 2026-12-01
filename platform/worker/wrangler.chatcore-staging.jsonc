@@ -19,14 +19,16 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "PRIVATE_CHAT_LAB", "class_name": "PrivateChatLabRoom" },
-      { "name": "CHATCORE_AUTH", "class_name": "ChatCoreAuth" },
-      { "name": "CHATCORE_BACKUP", "class_name": "ChatCoreBackup" }
+      {"name": "PRIVATE_CHAT_LAB", "class_name": "PrivateChatLabRoom"},
+      {"name": "CHATCORE_AUTH", "class_name": "ChatCoreAuth"},
+      {"name": "CHATCORE_BACKUP", "class_name": "ChatCoreBackup"},
+      {"name": "IDB_BACKUPS", "class_name": "ProjectIndexedDbBackups"}
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["PrivateChatLabRoom"] },
-    { "tag": "v2", "new_sqlite_classes": ["ChatCoreAuth"] },
-    { "tag": "v3", "new_sqlite_classes": ["ChatCoreBackup"] }
+    {"tag": "v1", "new_sqlite_classes": ["PrivateChatLabRoom"]},
+    {"tag": "v2", "new_sqlite_classes": ["ChatCoreAuth"]},
+    {"tag": "v3", "new_sqlite_classes": ["ChatCoreBackup"]},
+    {"tag": "platform-idb-backups-v1", "new_sqlite_classes": ["ProjectIndexedDbBackups"]}
   ]
 }

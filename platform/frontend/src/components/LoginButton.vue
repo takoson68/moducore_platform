@@ -1,7 +1,7 @@
 <!-- // src/components/LoginButton.vue -->
 <script setup>
 import { ref, computed } from "vue";
-import LoginModal from "@/components/LoginModal.vue";
+import LoginModal from "./LoginModal.vue";
 import world from '@/world.js'
 import { useRouter } from "vue-router";
 
@@ -49,6 +49,9 @@ function logout() {
 </template>
 
 <style lang="sass" scoped>
+$sys_3: #2563eb !default
+$sys_2: #334155 !default
+
 .login-btn-wrapper
   display: inline-flex
   align-items: center

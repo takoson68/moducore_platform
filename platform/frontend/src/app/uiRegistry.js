@@ -17,3 +17,9 @@ export function registerUISlot(slotName, descriptor) {
 export function getUISlots(slotName) {
   return slotMap.get(slotName) || []
 }
+
+export function clearUISlots() {
+  if (slotMap.size === 0) return
+  slotMap.clear()
+  uiRegistryVersion.value += 1
+}

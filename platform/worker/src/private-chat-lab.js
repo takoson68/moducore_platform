@@ -1,4 +1,6 @@
 const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+import { handleIndexedDbBackups } from './indexeddb-backups.js'
+export { ProjectIndexedDbBackups } from './indexeddb-backups.js'
 const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MAX_BACKUP_BYTES = 1024 * 1024
 const MAX_SIGNAL_BYTES = 48 * 1024
@@ -368,6 +370,11 @@ async function routeApi(request, env) {
     return json({ success: true, authenticated: true, user: { id: Number(userId), tenant_id: 'chatCore', username: identity.username, name: identity.name, role: 'member' }, token })
   }
   const bearer = /^Bearer (.+)$/.exec(request.headers.get('Authorization') || '')?.[1]
+  if (url.pathname === '/api/idb-backups' && ['GET', 'POST'].includes(request.method)) {
+    const identity = await authorize(request, env)
+    if (!identity) return err('UNAUTHORIZED', '請先登入。', 401)
+    return handleIndexedDbBackups(request, env, { project: 'chatCore', username: identity.username })
+  }
   if (url.pathname === '/api/session' && request.method === 'GET') {
     const identity = bearer ? await verifySession(bearer, env.CHATCORE_SESSION_SECRET) : null
     if (!identity || !isExperimentMember(env, identity.username)) return json({ success: true, authenticated: false, user: null, token: null })

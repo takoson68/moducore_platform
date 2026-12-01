@@ -26,9 +26,9 @@ export function createIndexedDbService(backup) {
     const database = `moducore:${tenantId}:${module}`
 
     // 每筆操作等待交易提交，並在完成後關閉連線。
-    async function transact(mode, action) {
+    async function executeTransaction(mode, action) {
       const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(database, 1)
+        const request = indexedDB.open(database)
         request.onupgradeneeded = () => request.result.createObjectStore(RECORDS)
         request.onsuccess = () => resolve(request.result)
         request.onerror = () => reject(request.error)
@@ -44,6 +44,13 @@ export function createIndexedDbService(backup) {
       } finally {
         db.close()
       }
+    }
+
+    function transact(mode, action) {
+      if (globalThis.navigator?.locks) {
+        return navigator.locks.request(`moducore-idb:${tenantId}`, { mode: 'shared' }, () => executeTransaction(mode, action))
+      }
+      return executeTransaction(mode, action)
     }
 
     // 保留分類分隔符，避免掃描到名稱相似的其他分類。

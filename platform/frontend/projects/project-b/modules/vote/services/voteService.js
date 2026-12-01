@@ -1,6 +1,5 @@
 import world from '@/world.js'
 import { voteApi } from "../api/voteApi.js";
-import { notificationService } from "@project/modules/notification/services/notificationService.js";
 
 function unwrap(res) {
   if (res && typeof res === "object" && "data" in res) return res.data;
@@ -24,10 +23,10 @@ export const voteService = {
     const vote = created?.vote ?? created;
     getStore().addVote(vote);
     try {
-      world.store("notificationStore");
-      await notificationService.fetchList();
+      // 使用 notificationStore 更新通知；未安裝時略過。
+      if (world.hasStore("notificationStore")) await world.store("notificationStore").fetchList();
     } catch {
-      // notification module not available
+      // 通知更新失敗可由通知中心重試，已建立的資料仍保留。
     }
     return vote;
   },

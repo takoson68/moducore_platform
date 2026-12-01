@@ -119,34 +119,35 @@ test('登出只在 API 確認成功後導回首頁，HTTP 與網路失敗可見�
   }
 })
 
-test('project-b Layout 失去登入時離開受保護頁，公開頁不跳轉', async () => {
-  const layout = await readFile(new URL('../projects/project-b/layout/LayoutRoot.vue', import.meta.url), 'utf8')
-  const layoutScript = layout.match(/<script setup>([\s\S]*?)<\/script>/)[1]
-  for (const access of [{ public: false, auth: true }, { public: true, auth: true }]) {
-    const watchers = [], routes = []
+test('Router 在登入失效時離開受保護頁，公開頁不跳轉，清理時取消監聽', async () => {
+  const source = await readFile(new URL('../src/router/guards.js', import.meta.url), 'utf8')
+  for (const [enabled, access, expected] of [
+    [true, { public: false, auth: true }, ['/']],
+    [true, { public: true, auth: true }, []],
+    [false, { public: false, auth: true }, []],
+  ]) {
+    const routes = []
+    let notifyLogout, stopped = false, removed = false
     const context = vm.createContext({})
-    const entry = new vm.SourceTextModule(layoutScript, { context })
+    const entry = new vm.SourceTextModule(source, { context })
     await entry.link(specifier => {
-      let values
-      if (specifier === 'vue') values = {
-        ref: value => ({ value }), computed: fn => ({ get value() { return fn() } }),
-        watch: (_source, callback) => watchers.push(callback),
-      }
-      else if (specifier === 'vue-router') values = {
-        useRoute: () => ({ fullPath: '/employee', meta: { access } }),
-        useRouter: () => ({ replace: path => { routes.push(path) } }),
-      }
-      else if (specifier === '@/world.js') values = { default: {
-        store: () => ({ isLoggedIn: () => true }), projectConfig: () => ({}),
-      } }
-      else if (specifier.endsWith('.vue')) values = { default: {} }
-      else throw new Error('未預期的 Layout 依賴')
+      const values = specifier === 'vue'
+        ? { watch: (_source, callback) => { notifyLogout = callback; return () => { stopped = true } } }
+        : { default: { store: () => ({ isLoggedIn: () => true }) } }
       return new vm.SyntheticModule(Object.keys(values), function () {
         for (const [key, value] of Object.entries(values)) this.setExport(key, value)
       }, { context })
     })
     await entry.evaluate()
-    watchers.at(-1)(false)
-    assert.deepEqual(routes, access.public ? [] : ['/'])
+    const cleanup = entry.namespace.setupAuthGuard({
+      currentRoute: { value: { meta: { access } } },
+      beforeEach: () => () => { removed = true },
+      replace: async path => { routes.push(path) },
+    }, { recheckOnLogout: enabled })
+    notifyLogout?.(false)
+    assert.deepEqual(routes, expected)
+    cleanup()
+    assert.equal(stopped, enabled)
+    assert.equal(removed, true)
   }
 })

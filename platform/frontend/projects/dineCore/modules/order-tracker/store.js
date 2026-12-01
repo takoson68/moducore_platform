@@ -1,6 +1,5 @@
 import world from '@/world.js'
 import { loadOrderTrackerPayload, mapOrderTrackerError } from './service.js'
-import { loadCheckoutSuccessSummary } from '../checkout/service.js'
 
 function normalizePerson(person) {
   return {
@@ -59,14 +58,16 @@ export function createOrderTrackerStore() {
           apiError = error
         }
 
-        // Fallback: if tracker endpoint fails, still show latest submitted data.
+        // 使用 dineCoreCheckoutStore 查詢送單摘要，模組缺席時保留追蹤 API 的錯誤。
         try {
-          const fallback = await loadCheckoutSuccessSummary(
+          const checkout = world.hasStore('dineCoreCheckoutStore') ? world.store('dineCoreCheckoutStore') : null
+          const fallback = await checkout?.loadCheckoutSuccessSummary(
             tableCode,
             orderId,
             0,
             orderingSessionToken
           )
+          if (!fallback) throw apiError
           store.set({
             ...store.get(),
             errorMessage: '',

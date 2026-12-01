@@ -1,5 +1,4 @@
 import world from '@/world.js'
-import { buildCheckoutSummaryFromLocalCart } from '../cart/localCart.js'
 import { mapCheckoutError, submitCheckoutOrder } from './service.js'
 
 function createClientSubmissionId() {
@@ -52,7 +51,10 @@ export function createCheckoutStore() {
     actions: {
       load(store, input = {}) {
         const cartState = input?.cartState || {}
-        const summary = buildCheckoutSummaryFromLocalCart(cartState)
+        // 使用 dineCoreCartStore 投影結帳摘要，購物車缺席時顯示空摘要。
+        const summary = world.hasStore('dineCoreCartStore')
+          ? world.store('dineCoreCartStore').getCheckoutSummary(cartState)
+          : {}
         const orderingSessionToken =
           String(input?.orderingSessionToken || cartState.orderingSessionToken || '')
 

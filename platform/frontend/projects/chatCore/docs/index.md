@@ -21,7 +21,13 @@
 
 私人聊天模組優先使用原本的 `crypto.randomUUID()`；區網 HTTP 網址沒有此函式時，才使用 `crypto.getRandomValues()` 產生符合相同格式的 UUID。兩條路徑並行，區網測試頁已驗證入房，完整多人訊息與備份流程仍待驗收。
 
-## 手動聊天備份
+## 平台整包備份
+
+`/console` 與 `/ip-test` 現在以 `world.iDB.Box` 提供備份入口。平台自動收集 chatCore 的標準命名資料庫與 Project 設定已登錄的 `chatCore_private_chat`，透過 `/api/idb-backups` 上傳整包快照、列出共用版本並還原。所有會員共用清單，上傳者只作備註。使用方式、恢復日誌與限制依 [平台 IndexedDB 文件](../../../src/app/container/services/indexed-db-backup.md)。
+
+以下舊版單一聊天快照 API 仍保留，可供既有 `chatCoreBackup` 呼叫使用。
+
+## 舊版手動聊天備份
 
 登入後點「IndexedDB 備份」，再選「上傳 IndexedDB 備份」。確認後，模組在單一 IndexedDB 讀取交易中收集全部房間的 `messages` 與 `outbox`。來源依瀏覽器 Origin 分區，未依登入會員分區。
 

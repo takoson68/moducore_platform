@@ -91,6 +91,8 @@ ModuCore 是多 Project 前端平台：Vue + Vite 前端依 `VITE_PROJECT` 一�
 
 ## 憲法優先 Gate（每次工程任務必須執行）
 
+完工合規複查、偏離修正與重驗、工作紀錄依 [正式工程流程 §5](_VibeCore/engineering/AI_WORKFLOW.md#5-完成條件) 執行，通過後才可回報完成。
+
 開始形成架構結論或修改任何內容前，必須依 `_VibeCore/RootIndex.md` 完成 World 主鏈 00–09 的導讀，再讀適用的 Engineering Contract 與目標目錄 `index.md`，並列出本次檢查點。任何使用者需求、操作導引、Project 文件、既有程式碼、測試結果或便利性，都不得推翻 World 憲法。若 World 入口或導讀內容相互矛盾、缺漏或無法確認，依 `STARTUP_DECLARATION.md` 停止受影響工作並說明具體衝突。
 
 完成修改後，必須依同一組邊界檢查資料流、責任層、Container／Module 註冊、Store／Storage 與 API 邊界。若既有程式或文件違反規則，不得拿現況當先例；應在授權範圍內修正，否則明確記錄未解項目，不得宣稱符合憲法。不得藉由更新 AGENTS／AI 導引降低、改寫或取代 `_VibeCore/world/`；世界規則變更只能依 World Change Protocol 提出與處理。

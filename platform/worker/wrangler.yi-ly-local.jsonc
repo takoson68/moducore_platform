@@ -10,5 +10,13 @@
     "database_name": "yi-ly-local-db",
     "database_id": "00000000-0000-4000-8000-000000000064",
     "migrations_dir": "migrations/yi-ly"
-  }]
+  }],
+  "durable_objects": {
+    "bindings": [
+      {"name": "IDB_BACKUPS", "class_name": "ProjectIndexedDbBackups"}
+    ]
+  },
+  "migrations": [
+    {"tag": "platform-idb-backups-v1", "new_sqlite_classes": ["ProjectIndexedDbBackups"]}
+  ]
 }

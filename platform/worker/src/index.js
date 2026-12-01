@@ -3,8 +3,12 @@ import { listEmployees, createEmployee, updateEmployee, deleteEmployee } from '.
 import { listEatGoMapFavorites, createEatGoMapFavorite, deleteEatGoMapFavorite } from './eatgomap-favorites.js'
 import { errorResponse, HttpError, json } from './response.js'
 import { getYiLyReading } from './yi-ly-corpus.js'
+import { requireSession, projectForRequest } from './auth.js'
+import { handleIndexedDbBackups } from './indexeddb-backups.js'
+export { ProjectIndexedDbBackups } from './indexeddb-backups.js'
 
 const routes = new Map([
+  ['/api/idb-backups', { GET: projectBackups, POST: projectBackups }],
   ['/api/employees/list', { GET: listEmployees }],
   ['/api/employees/create', { POST: createEmployee }],
   ['/api/employees/update', { POST: updateEmployee }],
@@ -17,6 +21,11 @@ const routes = new Map([
   ['/api/session', { GET: session }],
   ['/api/restore-session', { GET: session }],
 ])
+
+async function projectBackups(request, env) {
+  const user = await requireSession(request, env)
+  return handleIndexedDbBackups(request, env, { project: projectForRequest(request, env), username: user.username })
+}
 
 export default {
   async fetch(request, env) {

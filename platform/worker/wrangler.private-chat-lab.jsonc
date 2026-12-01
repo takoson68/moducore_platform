@@ -7,10 +7,12 @@
   "preview_urls": false,
   "durable_objects": {
     "bindings": [
-      { "name": "PRIVATE_CHAT_LAB", "class_name": "PrivateChatLabRoom" }
+      {"name": "PRIVATE_CHAT_LAB", "class_name": "PrivateChatLabRoom"},
+      {"name": "IDB_BACKUPS", "class_name": "ProjectIndexedDbBackups"}
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["PrivateChatLabRoom"] }
+    {"tag": "v1", "new_sqlite_classes": ["PrivateChatLabRoom"]},
+    {"tag": "platform-idb-backups-v1", "new_sqlite_classes": ["ProjectIndexedDbBackups"]}
   ]
 }

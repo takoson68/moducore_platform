@@ -24,11 +24,7 @@ async function assertPlatformBoundary() {
 }
 
 async function resolveBootVisibility(projectConfig) {
-  let discoveredModules = discoverModules(projectConfig)
-  if (!Array.isArray(discoveredModules) || discoveredModules.length === 0) {
-    const declared = Array.isArray(projectConfig?.modules) ? projectConfig.modules : []
-    discoveredModules = declared.map((name) => ({ name, status: 'declared' }))
-  }
+  const discoveredModules = discoverModules(projectConfig)
 
   const authStore = container.resolve('auth')
   const userContext = typeof authStore.getUserContext === 'function'

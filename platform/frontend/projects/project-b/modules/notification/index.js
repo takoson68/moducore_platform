@@ -8,7 +8,13 @@ export default {
   name: "notification",
   setup: {
     stores: {
-      notificationStore: createNotificationStore,
+      // 提供 notificationStore 給任務、投票，由使用方處理模組缺席。
+      notificationStore: () => Object.assign(createNotificationStore(), {
+        async fetchList() {
+          const { notificationService } = await import("./services/notificationService.js");
+          return notificationService.fetchList();
+        },
+      }),
     },
     routes,
     ui: {

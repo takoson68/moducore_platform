@@ -1,6 +1,6 @@
 <!-- projects/project-b/components/ProjectTopbar.vue -->
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import world from '@/world.js'
 import { listRoutes } from '@/app/container/index.js'
@@ -9,20 +9,19 @@ import UiSlot from '@/components/UiSlot.vue'
 
 defineProps({
   projectConfig: Object,
-  canOpenSidebar: {
-    type: Boolean,
-    default: false,
-  },
   sidebarOpen: {
     type: Boolean,
     default: false,
   },
 })
 
-defineEmits(['toggle-sidebar'])
+const emit = defineEmits(['toggle-sidebar', 'sidebar-availability'])
 
 const route = useRoute()
 const authStore = world.store("auth")
+const canOpenSidebar = computed(() => authStore.isLoggedIn())
+// 提供 LayoutRoot 側欄可見狀態，Layout 只處理顯示。
+watch(canOpenSidebar, available => emit('sidebar-availability', available), { immediate: true })
 const resolveNavProjection = world.service('resolveNavProjection')
 const navProjection = computed(() => resolveNavProjection(listRoutes()))
 
