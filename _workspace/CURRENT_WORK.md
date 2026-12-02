@@ -32,6 +32,10 @@ eatGoMap 收藏頁的 `IdbBox` 在本機開發使用 eatGoMap Worker `http://loc
 
 驗證：`node --test scripts/test-indexeddb-archive.mjs` 3/3 通過；chatCore 與 eatGoMap Cloudflare Build 分別成功（106／93 modules transformed）；本次檔案範圍的 `git diff --check` 通過。全工作樹檢查另被 eatGoMap 頁面三行既有行尾空白阻擋，本次未覆蓋該使用者修改。合規複查：URL 只控制元件的 API transport endpoint，外部 class 只控制最外層觸發按鈕；備份資料仍由 Project／tenant 範圍的 Container Service 收集，Bearer Token 與 `X-Project` 仍由平台 HTTP 能力附加，未改變 Module、Store、Storage 或後端資料隔離責任。未執行真實跨網域瀏覽器上傳，目標 Worker 仍須配置 CORS、有效 Session 驗證及 `IDB_BACKUPS` binding；本次未部署、未 Commit／Push。
 
+後續部署 Gate 已清除 eatGoMap 頁面行尾空白，並補上 Staging 同源端點及合作方 token 驗證，取代上一段「尚未部署」狀態。最終驗證為 Worker 87/87、前端 API 4/4、project-b Auth 11/11、IndexedDB archive 4/4，eatGoMap／chatCore Cloudflare Build 與 eatGoMap Wrangler dry-run 均成功；`git diff --check` 通過。依 World Boundaries 2、3、8 與 API Rules 複查，備份仍按 `PROJECT_ID`／`X-Project` 隔離，資料經 Container Service 與 API 交換，公開 eatGoMap Worker 只接受合作方 `/me` 驗證成功的 Bearer Token，本機匿名例外不適用公開網域。
+
+eatGoMap Staging v0.1.20 已發布：功能 Commit `0b9ebb8c325a8e3d292cb7a95a5ec102059d2366`、Tag `dep_eatgomap_v0.1.20`、GitHub Actions Run `46811069358` 全部成功；Cloudflare Version ID 為 `5be241fd-6a13-4e08-bb5f-f7e537410650`，GitHub Deployment 為 `8216752852`。Workflow 完成 Build、Worker 測試、D1 相容／Migration、Worker／Static Assets 部署、公開 health、收藏 API Smoke、Release ZIP／manifest／checksum 與 Deployment 紀錄。線上 `/api/health` 回報 database ok；未帶 token 的 `/api/idb-backups` HTTP 401，Julie 臨時合作方 token 可 HTTP 200 讀取備份清單且測試後已撤銷，未寫入遠端備份資料。Staging：https://eatgomap-staging.takoson68.workers.dev/ 。
+
 ## 2026-12-01 eatGoMap 今日收尾摘要與後續
 
 今日已完成合作方 Auth 與共同收藏主流程：Tako／Julie 登入、登入狀態恢復與登出已接上 `/users`、`/auth/tokens`、`/me`、`/auth/token`；登入後會先取得全部 `/places` 分頁，再初始化地圖。共同收藏的查詢、新增、單筆讀取、編輯與刪除均改走合作方 Place API，前端不再引用舊 `/api/eatgomap/favorites`。401 失效登入、CORS、分類與篩選、重複收藏及不存在資源等主要成功／錯誤流程均已實測，測試資料與 token 已清理。
