@@ -34,10 +34,13 @@ entry.namespace.initApi({ projectName: 'project-b' })
 await entry.namespace.authApi.session()
 await entry.namespace.authApi.restoreSession()
 await entry.namespace.apiRequest('/api/example?filter=test', { tokenQuery: true })
-for (const request of requests) {
+await entry.namespace.apiRequest('/api/partner', { headers: { Authorization: 'Bearer partner-token' } })
+for (const request of requests.slice(0, 3)) {
   assert.ok(!request.url.includes('token='))
   assert.equal(request.options.headers.Authorization, `Bearer ${token}`)
   assert.equal(request.options.headers['X-Project'], 'project-b')
 }
-assert.equal(requests.length, 3)
-console.log('Session、還原 Session 與舊 tokenQuery 呼叫均只以 Header 傳遞 Token：3/3 通過')
+assert.equal(requests[3].options.headers.Authorization, 'Bearer partner-token')
+assert.equal(requests[3].options.headers['X-Project'], 'project-b')
+assert.equal(requests.length, 4)
+console.log('Session、還原 Session、舊 tokenQuery 與明確外部 Token 均只以 Header 傳遞：4/4 通過')

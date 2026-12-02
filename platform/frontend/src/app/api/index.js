@@ -41,7 +41,7 @@ export async function apiRequest(path, options = {}) {
     requestHeaders['X-Project'] = projectName
   }
 
-  if (token) {
+  if (token && !requestHeaders.Authorization && !requestHeaders.authorization) {
     requestHeaders.Authorization = `Bearer ${token}`
   }
 

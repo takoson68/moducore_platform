@@ -4,6 +4,8 @@ import world from '@/world.js'
 import iDB_box from './iDB_box.vue'
 
 const props = defineProps({
+  url: { type: String, default: '' },
+  authorizationToken: { type: String, default: '' },
   restoreDisabled: { type: Boolean, default: false },
   restoreDisabledReason: { type: String, default: '請先完成目前操作再還原。' }
 })
@@ -25,20 +27,20 @@ function upload() {
     const size = new Blob([JSON.stringify(snapshot)]).size
     if (size > 16 * 1024 * 1024) throw new Error('整包備份超過 16 MiB 上限。')
     if (!window.confirm(`上傳本專案 ${details.databases.length} 個資料庫，共 ${Math.ceil(size / 1024)} KB？此專案的會員均可下載。`)) return
-    await backup.uploadAll(snapshot)
+    await backup.uploadAll(snapshot, props.url, props.authorizationToken)
     state.status = '全部 IndexedDB 資料已上傳。'
   })
 }
 
 function list() {
   state.backups = null
-  return run(async () => { state.backups = await backup.listBackups() })
+  return run(async () => { state.backups = await backup.listBackups(props.url, props.authorizationToken) })
 }
 
 function restore(entry) {
   if (props.restoreDisabled) return
   return run(async () => {
-    const snapshot = await backup.downloadBackup(entry.id)
+    const snapshot = await backup.downloadBackup(entry.id, props.url, props.authorizationToken)
     backup.inspectArchive(snapshot)
     if (!window.confirm('將完整覆蓋本專案的 IndexedDB 資料。請先關閉同一網址的其他分頁並停止即時操作。確定還原？')) return
     await backup.restoreAll(snapshot)

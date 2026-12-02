@@ -56,13 +56,31 @@ class World {
       project: config?.tenant_id,
       aliases: config?.indexedDB?.databases || []
     })
-    const request = async (query = '', body) => {
-      const token = this.store('token').getToken()
-      if (!token) throw new Error('請先登入後使用備份。')
-      const base = config?.indexedDB?.apiBase || ''
+    const resolveBackupUrl = url => {
+      const explicitUrl = typeof url === 'string' ? url.trim() : ''
+      if (explicitUrl) return explicitUrl
+      return `${config?.indexedDB?.apiBase || ''}/api/idb-backups`
+    }
+    const isLocalBackupUrl = url => {
+      try {
+        const hostname = new URL(url, globalThis.location?.origin || 'http://localhost').hostname.toLowerCase()
+        if (hostname === 'localhost' || hostname === '0.0.0.0' || hostname === '::1' || hostname === '[::1]') return true
+        if (/^127\./.test(hostname) || /^10\./.test(hostname) || /^192\.168\./.test(hostname)) return true
+        const match = /^172\.(\d+)\./.exec(hostname)
+        return Boolean(match && Number(match[1]) >= 16 && Number(match[1]) <= 31)
+      } catch {
+        return false
+      }
+    }
+    const request = async (url, query = '', body, authorizationToken = '') => {
+      const token = authorizationToken || this.store('token').getToken()
+      const endpoint = resolveBackupUrl(url)
+      if (!token && !isLocalBackupUrl(endpoint)) throw new Error('請先登入後使用備份。')
+      const suffix = query && endpoint.includes('?') ? `&${query.replace(/^\?/, '')}` : query
+      const options = token ? { headers: { Authorization: `Bearer ${token}` } } : {}
       const result = await http[body === undefined ? 'get' : 'post'](
-        `${base}/api/idb-backups${query}`,
-        ...(body === undefined ? [] : [body])
+        `${endpoint}${suffix}`,
+        ...(body === undefined ? [options] : [body, options])
       )
       if (!result.ok || result.data?.success === false) throw new Error(result.data?.error?.message || '備份服務暫時無法使用。')
       return result.data
@@ -79,17 +97,17 @@ class World {
       inspectArchive: snapshot => archive().validate(snapshot),
       restoreAll: snapshot => archive().restore(snapshot),
       recoverBackup: () => archive().recover(),
-      uploadAll: async snapshot => {
+      uploadAll: async (snapshot, url, authorizationToken) => {
         const data = snapshot ?? await archive().capture()
         archive().validate(data)
-        return request('', data)
+        return request(url, '', data, authorizationToken)
       },
-      listBackups: async () => {
-        const result = await request()
+      listBackups: async (url, authorizationToken) => {
+        const result = await request(url, '', undefined, authorizationToken)
         if (!Array.isArray(result.backups)) throw new Error('備份清單格式無效。')
         return result.backups
       },
-      downloadBackup: id => request(`?${new URLSearchParams({ id })}`),
+      downloadBackup: (id, url, authorizationToken) => request(url, `?${new URLSearchParams({ id })}`, undefined, authorizationToken),
       save: ({ module, category, id, data }) => scoped(module).set(category, id, data),
       get: ({ module, category, id }) => scoped(module).get(category, id),
       list: ({ module, category }) => scoped(module).list(category),

@@ -4,7 +4,7 @@ import { listEatGoMapFavorites, createEatGoMapFavorite, deleteEatGoMapFavorite }
 import { errorResponse, HttpError, json } from './response.js'
 import { getYiLyReading } from './yi-ly-corpus.js'
 import { requireSession, projectForRequest } from './auth.js'
-import { handleIndexedDbBackups } from './indexeddb-backups.js'
+import { handleIndexedDbBackups, isLocalBackupRequest } from './indexeddb-backups.js'
 export { ProjectIndexedDbBackups } from './indexeddb-backups.js'
 
 const routes = new Map([
@@ -22,9 +22,46 @@ const routes = new Map([
   ['/api/restore-session', { GET: session }],
 ])
 
+function applyCors(response, request) {
+  response.headers.set('Access-Control-Allow-Origin', request.headers.get('Origin') || '*')
+  response.headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Project')
+  response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+  response.headers.set('Vary', 'Origin')
+  return response
+}
+
+export async function authenticateEatGoMapPartner(request, env, fetchImpl = fetch) {
+  const authorization = request.headers.get('Authorization') || ''
+  if (!/^Bearer \S+$/.test(authorization)) {
+    throw new HttpError(401, 'PARTNER_AUTH_REQUIRED', '請先登入 EatGoMap。')
+  }
+  const base = (env.EATGOMAP_PARTNER_API_BASE_URL || 'https://eat-travel-map-api.onrender.com/api/v1').replace(/\/$/, '')
+  let response
+  try {
+    response = await fetchImpl(`${base}/me`, {
+      headers: { accept: 'application/json', authorization },
+      signal: AbortSignal.timeout(10_000)
+    })
+  } catch {
+    throw new HttpError(503, 'PARTNER_AUTH_UNAVAILABLE', 'EatGoMap 登入驗證暫時無法使用。')
+  }
+  if (response.status === 401) throw new HttpError(401, 'PARTNER_AUTH_INVALID', 'EatGoMap 登入已失效。')
+  if (!response.ok) throw new HttpError(502, 'PARTNER_AUTH_FAILED', 'EatGoMap 登入驗證失敗。')
+  const payload = await response.json().catch(() => null)
+  const user = payload?.data
+  const username = user?.display_name || user?.avatar_code || (Number.isSafeInteger(Number(user?.id)) ? String(user.id) : '')
+  if (!username) throw new HttpError(502, 'PARTNER_AUTH_INVALID_RESPONSE', 'EatGoMap 登入驗證回應無效。')
+  return { username }
+}
+
 async function projectBackups(request, env) {
-  const user = await requireSession(request, env)
-  return handleIndexedDbBackups(request, env, { project: projectForRequest(request, env), username: user.username })
+  const project = projectForRequest(request, env)
+  const user = isLocalBackupRequest(request)
+    ? { username: 'local-anonymous' }
+    : project === 'eatGoMap'
+      ? await authenticateEatGoMapPartner(request, env)
+      : await requireSession(request, env)
+  return handleIndexedDbBackups(request, env, { project, username: user.username })
 }
 
 export default {
@@ -32,6 +69,12 @@ export default {
     const url = new URL(request.url)
 
     if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+    if (request.method === 'OPTIONS') {
+      return applyCors(new Response(null, {
+        status: 204,
+        headers: { 'Access-Control-Max-Age': '600', 'Cache-Control': 'no-store' }
+      }), request)
+    }
     const traceId = crypto.randomUUID()
     try {
       if (url.pathname.startsWith('/api/eatgomap/') && env.PROJECT_ID !== 'eatGoMap') {
@@ -46,14 +89,15 @@ export default {
         response.headers.set('x-trace-id', traceId)
         return response
       }
-      const response = await handler(request, env)
+      const routedResponse = await handler(request, env)
+      const response = new Response(routedResponse.body, routedResponse)
       response.headers.set('x-trace-id', traceId)
-      return response
+      return applyCors(response, request)
     } catch (error) {
       if (!(error instanceof HttpError)) console.error({ traceId, code: 'INTERNAL_ERROR' })
       const response = errorResponse(error, traceId)
       response.headers.set('x-trace-id', traceId)
-      return response
+      return applyCors(response, request)
     }
   },
 }

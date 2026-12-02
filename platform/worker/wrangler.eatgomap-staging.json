@@ -6,7 +6,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "vars": { "PROJECT_ID": "eatGoMap", "SERVICE_NAME": "eatgomap-staging" },
+  "vars": {
+    "PROJECT_ID": "eatGoMap",
+    "SERVICE_NAME": "eatgomap-staging",
+    "EATGOMAP_PARTNER_API_BASE_URL": "https://eat-travel-map-api.onrender.com/api/v1"
+  },
   "assets": {
     "directory": ".assets/eatgomap-staging",
     "binding": "ASSETS",

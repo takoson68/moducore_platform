@@ -1,5 +1,5 @@
 const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
-import { handleIndexedDbBackups } from './indexeddb-backups.js'
+import { handleIndexedDbBackups, isLocalBackupRequest } from './indexeddb-backups.js'
 export { ProjectIndexedDbBackups } from './indexeddb-backups.js'
 const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MAX_BACKUP_BYTES = 1024 * 1024
@@ -371,7 +371,9 @@ async function routeApi(request, env) {
   }
   const bearer = /^Bearer (.+)$/.exec(request.headers.get('Authorization') || '')?.[1]
   if (url.pathname === '/api/idb-backups' && ['GET', 'POST'].includes(request.method)) {
-    const identity = await authorize(request, env)
+    const identity = isLocalBackupRequest(request)
+      ? { username: 'local-anonymous' }
+      : await authorize(request, env)
     if (!identity) return err('UNAUTHORIZED', '請先登入。', 401)
     return handleIndexedDbBackups(request, env, { project: 'chatCore', username: identity.username })
   }
@@ -445,7 +447,8 @@ export default {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': request.headers.get('Origin') || '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Project', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '600', 'Cache-Control': 'no-store', 'Vary': 'Origin' } })
-      const response = await routeApi(request, env)
+      const routedResponse = await routeApi(request, env)
+      const response = new Response(routedResponse.body, routedResponse)
       response.headers.set('Access-Control-Allow-Origin', request.headers.get('Origin') || '*')
       response.headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Project')
       response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')

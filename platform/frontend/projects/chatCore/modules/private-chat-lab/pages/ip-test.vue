@@ -7,6 +7,7 @@ import { randomId } from '../randomId.js'
 
 const IdbBox = world.iDB.Box
 const platformBackupState = world.iDB.state
+const backupUrl = `${world.projectConfig()?.indexedDB?.apiBase || ''}/api/idb-backups`
 
 // 僅供開發測試：使用另一位合成會員，完成測試後移除預填密碼。
 const TEST_USERNAME = 'admin2'
@@ -263,6 +264,7 @@ main.ip-test
           span 尚未登入
         IdbBox(
           v-if="loggedIn"
+          :url="backupUrl"
           :restore-disabled="Boolean(session) || busy"
           restore-disabled-reason="請先離開聊天室再還原。"
         )

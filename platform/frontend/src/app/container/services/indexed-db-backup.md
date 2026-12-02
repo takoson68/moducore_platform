@@ -16,20 +16,54 @@ IdbBox
 </template>
 ```
 
-點「IndexedDB 備份」後選擇上傳或下載。下載會列出本專案的共用版本，附上上傳者。選取後完整下載、確認並覆蓋本機資料。單份上限 16 MiB，使用者需登入。
+備份 API 位於其他網域時，直接把完整端點傳給元件。此 `url` 同時用於上傳、清單、下載與還原：
+
+```vue
+<script setup>
+import world from '@/world.js'
+
+const IdbBox = world.iDB.Box
+</script>
+
+<template lang="pug">
+IdbBox(url="https://chatcore-backup.example.com/api/idb-backups")
+</template>
+```
+
+未提供 `url` 時使用同源 `/api/idb-backups`；若 Project 已設定 `indexedDB.apiBase`，則使用該基址加上 `/api/idb-backups`。跨網域端點必須允許目前頁面的 Origin、`Authorization`、`Content-Type` 與 `X-Project`，並處理 CORS 預檢。Bearer Token 與 Project 標頭仍由平台 HTTP 能力附加。
+
+最外層的「IndexedDB 備份」按鈕可直接用 `class` 融入 Project 樣式；class 只套用在觸發按鈕，不改變 Teleport 對話框：
+
+```pug
+IdbBox(
+  class="chat-backup-button"
+  url="https://chatcore-backup.example.com/api/idb-backups"
+)
+```
+
+```sass
+.chat-backup-button
+  border: 1px solid currentColor
+  border-radius: 999px
+  background: transparent
+```
+
+不傳自訂 class 時，按鈕仍保有穩定的 `.idb-box__trigger` class，供各 Project 的全域 Sass 覆寫。點開後的 `.idb-box` 對話框維持平台共用預設樣式。
+
+點「IndexedDB 備份」後選擇上傳或下載。下載會列出本專案的共用版本，附上上傳者。選取後完整下載、確認並覆蓋本機資料。單份上限 16 MiB。公開網域需要登入；元件可用 `authorization-token` 傳入 Project 已取得的外部 Bearer Token，後端仍必須依該 Project 的正式身分來源驗證。`localhost`、loopback 與 RFC 1918 私有網段端點可在本機測試時匿名使用，後端上傳者記為 `local-anonymous`。
 
 - 自動收集 `moducore:<tenant_id>:` 開頭的資料庫。舊名稱由 Project 的 `indexedDB.databases` 陣列明確登錄，例如 chatCore 的 `chatCore_private_chat`。
-- 快照包含資料庫版本、Object Store、主鍵、索引與紀錄，編碼保留 Date、Blob/File、ArrayBuffer、TypedArray、Map/Set、BigInt 與循環引用。未支援的型別會拒絕備份。
+- 快照 v2 是可直接閱讀的單一 JSON，依 `project → databases → stores → records` 排列；一般資料保留原本物件結構，只有 Date、Blob/File、ArrayBuffer、TypedArray、Map/Set、BigInt 與循環／共享引用使用局部 `$moducore` 型別標記。還原端仍相容舊 `codec: 1` 備份，未支援的型別會拒絕備份。
 - 還原前請停止資料操作並關閉同一 Origin 的其他分頁。多資料庫各有交易，平台先保存本機恢復快照。失敗時回復原資料，中斷後於下次 World 啟動或備份操作恢復。若恢復仍受阻，保留恢復快照並顯示錯誤。
 - 相同結構在同一交易內清空並寫入。結構不同時以版本升級重建，IndexedDB 版本保持遞增。備份中不存在的本機專案資料庫會清空所有 Object Store，留下空資料庫殼。自動編號的歷史計數器可能保持較高值，現存紀錄主鍵保留。
 - Web Locks 可用時，平台讀寫與整包備份共用鎖。區網 HTTP 無 Web Locks 時，只保證目前頁面備份操作串行，需人工停止其他分頁和即時寫入。
 - 恢復日誌使用獨立的 `moducore-backup-journal:<tenant_id>` 資料庫，排除於上傳快照。
 
-平台固定使用 `/api/idb-backups`。API 依登入身分驗證、依 Project 分開保存。後端保存原始檔案及上傳者，不解析業務紀錄。一般開發透過 Vite 同源代理連接 Worker，特殊來源可於 Project 設定 `indexedDB.apiBase`。本機與 Staging Worker 設定已加入 `IDB_BACKUPS` SQLite Durable Object binding；需啟動新 Worker 程式才可使用。遠端尚未部署。
+平台預設使用 `/api/idb-backups`，也可由 `IdbBox` 的 `url` 傳入完整跨網域端點。API 依登入身分驗證、依 Project 分開保存。後端保存原始檔案及上傳者，不解析業務紀錄。一般開發可透過 Vite 同源代理連接 Worker；Project 預設基址可由 `indexedDB.apiBase` 設定，單一元件的 `url` 優先。已設定 `IDB_BACKUPS` SQLite Durable Object binding 的 Worker 才可使用。遠端是否可用仍以實際部署為準。
 
 原本 chatCore 單一聊天快照仍可透過舊的 `chatCoreBackup` Store 與 `/api/backups` 讀取。整包備份採新的格式與清單。
 
-直接呼叫能力可使用 `world.iDB.captureAll()`、`uploadAll()`、`listBackups()`、`downloadBackup(id)`、`restoreAll(snapshot)` 與 `recoverBackup()`。元件已處理確認、狀態與錯誤提示。即時聊天室可選擇傳入 `restore-disabled` 與說明，阻止連線中還原。
+直接呼叫能力可使用 `world.iDB.captureAll()`、`uploadAll(snapshot, url, authorizationToken)`、`listBackups(url, authorizationToken)`、`downloadBackup(id, url, authorizationToken)`、`restoreAll(snapshot)` 與 `recoverBackup()`；`url` 與外部 token 省略時沿用平台預設端點及 Session。元件已處理確認、狀態與錯誤提示。即時聊天室可選擇傳入 `restore-disabled` 與說明，阻止連線中還原。
 
 指定模組或分類的部分備份列為後續討論，現有分類上傳入口見下節。
 

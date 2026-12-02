@@ -25,6 +25,22 @@
 
 `/console` 與 `/ip-test` 現在以 `world.iDB.Box` 提供備份入口。平台自動收集 chatCore 的標準命名資料庫與 Project 設定已登錄的 `chatCore_private_chat`，透過 `/api/idb-backups` 上傳整包快照、列出共用版本並還原。所有會員共用清單，上傳者只作備註。使用方式、恢復日誌與限制依 [平台 IndexedDB 文件](../../../src/app/container/services/indexed-db-backup.md)。
 
+跨網域備份端點直接由 `IdbBox` 的 `url` prop 指定；該 URL 同時套用於上傳、清單、下載與還原。chatCore 目前依 `project.config.js` 的 `indexedDB.apiBase` 組成完整端點，正式引用格式如下：
+
+```vue
+<script setup>
+import world from '@/world.js'
+
+const IdbBox = world.iDB.Box
+</script>
+
+<template lang="pug">
+IdbBox(url="https://chatcore-backup.example.com/api/idb-backups")
+</template>
+```
+
+範例網域僅示意引用格式，不代表已部署端點。實際跨網域 Worker 必須允許 chatCore Origin、CORS 預檢及 `Authorization`、`Content-Type`、`X-Project` 標頭。
+
 以下舊版單一聊天快照 API 仍保留，可供既有 `chatCoreBackup` 呼叫使用。
 
 ## 舊版手動聊天備份

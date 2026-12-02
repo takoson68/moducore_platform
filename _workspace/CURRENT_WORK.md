@@ -1,10 +1,54 @@
 ---
 status: active
-updated: 2026-12-01
+updated: 2026-12-02
 authority: work-state
 ---
 
 # 當前工作
+
+## 2026-12-02 IdbBox 跨網域備份端點
+
+`world.iDB.Box` 已支援 `url` prop，頁面可用 `IdbBox(url="https://example.com/api/idb-backups")` 指定完整跨網域端點；上傳、清單、下載與還原共用該 URL。省略時維持 Project `indexedDB.apiBase` 加 `/api/idb-backups`，或同源 `/api/idb-backups`。chatCore `/console` 與 `/ip-test` 已改為明確傳入由 Project 設定組成的完整端點，正式引用方式已同步至平台備份文件、World 使用手冊、共用元件索引及 chatCore 文件。
+
+外觀介面依使用者決定只開放最外層：`IdbBox(class="project-backup-button")` 的 class 會明確落在 `.idb-box__trigger` 觸發按鈕；點開後 Teleport 至 body 的對話框維持平台共用樣式，不新增 dialog class API。
+
+依本機測試需求，備份 API 與前端 Token Gate 已允許 localhost、loopback 及 RFC 1918 私有網段匿名使用，上傳者記為 `local-anonymous`；公開 Worker 網域仍走原本登入驗證。此例外只以實際 API URL hostname 判斷，不由客戶端參數自行宣告環境。
+
+eatGoMap 收藏頁的 `IdbBox` 在本機開發使用 eatGoMap Worker `http://localhost:8790/api/idb-backups`，不再誤送 chatCore 專用 8787；Staging 建置則使用同源 `/api/idb-backups`，避免 HTTPS 頁面誤打使用者 localhost 或觸發 Mixed Content。另移除未採用的 `dialog-class`，並修正 chatCore Worker 對 Durable Object 回應直接修改不可變 headers 所造成的 HTTP 500：先複製 Response 再加入 CORS headers。
+
+部署前 Gate 發現 eatGoMap 使用合作方 token，而平台備份原先只讀 ModuCore Session；若直接發布，Staging 入口會固定被判定未登入。現已讓 `IdbBox` 可明確傳入 Project 外部 Bearer Token，平台 HTTP 能力保留該 Authorization，不寫入共用 Token Store；eatGoMap Worker 在公開網域以合作方 `/me` 驗證 token 後才允許備份，本機私有網段仍走既有匿名測試例外。Staging 使用同源備份 API，不開放公開匿名備份。
+
+共用 Worker 同樣先複製 Durable Object Response，再加入 `x-trace-id`，避免 eatGoMap 8790 的 `/api/idb-backups` 雖已進入 handler 卻因不可變 headers 回 HTTP 500。
+
+本機 eatGoMap 8790 已以未登入、`X-Project: eatGoMap` 實測 POST 成功，回傳備份 ID、時間、39 bytes、1 chunk 與 `local-anonymous`；隨後 GET 清單可讀回。診斷過程共寫入兩份 39 bytes 的本機 smoke 備份。IndexedDB／Private Chat 相關測試 9/9 通過，eatGoMap Cloudflare Build 93 modules 成功，本次檔案範圍 `git diff --check` 通過。
+
+瀏覽器從 `http://localhost:5180` 呼叫 eatGoMap 8790 時發現共用 Worker 未處理 CORS OPTIONS，正式 POST 尚未進入後端。共用 API Worker 已補上預檢及成功／錯誤回應的 `Access-Control-Allow-Origin`、允許標頭、方法與 `Vary: Origin`；chatCore 專用 Worker 原有 CORS 流程不變。
+
+以 `Origin: http://localhost:5180` 實測 OPTIONS 回 HTTP 204，允許 `Content-Type` 與 `X-Project`；匿名 POST 回 HTTP 200 並保存第三份 40 bytes 的 CORS smoke 備份。Worker 相關測試再次 9/9 通過。
+
+整包備份格式依使用者決定升級為可讀 v2 單一 JSON：頂層直接呈現 `format`、`version`、`project`、`exportedAt`、`databases`，一般 Object／Array 與紀錄值保持原樣，只有特殊 structured-clone 型別和共享／循環引用使用局部 `$moducore` 標記。還原端自動辨識並相容既有 `codec: 1` v1 備份。
+
+驗證：legacy codec、v2 可讀格式、特殊型別／共享與循環引用、跨資料庫覆蓋及失敗回滾共 4/4 Node 測試通過；eatGoMap Cloudflare Build 93 modules 成功，本次檔案範圍 `git diff --check` 通過。既有已上傳 v1 檔案不改寫，新上傳才使用 v2。
+
+驗證：`node --test scripts/test-indexeddb-archive.mjs` 3/3 通過；chatCore 與 eatGoMap Cloudflare Build 分別成功（106／93 modules transformed）；本次檔案範圍的 `git diff --check` 通過。全工作樹檢查另被 eatGoMap 頁面三行既有行尾空白阻擋，本次未覆蓋該使用者修改。合規複查：URL 只控制元件的 API transport endpoint，外部 class 只控制最外層觸發按鈕；備份資料仍由 Project／tenant 範圍的 Container Service 收集，Bearer Token 與 `X-Project` 仍由平台 HTTP 能力附加，未改變 Module、Store、Storage 或後端資料隔離責任。未執行真實跨網域瀏覽器上傳，目標 Worker 仍須配置 CORS、有效 Session 驗證及 `IDB_BACKUPS` binding；本次未部署、未 Commit／Push。
+
+## 2026-12-01 eatGoMap 今日收尾摘要與後續
+
+今日已完成合作方 Auth 與共同收藏主流程：Tako／Julie 登入、登入狀態恢復與登出已接上 `/users`、`/auth/tokens`、`/me`、`/auth/token`；登入後會先取得全部 `/places` 分頁，再初始化地圖。共同收藏的查詢、新增、單筆讀取、編輯與刪除均改走合作方 Place API，前端不再引用舊 `/api/eatgomap/favorites`。401 失效登入、CORS、分類與篩選、重複收藏及不存在資源等主要成功／錯誤流程均已實測，測試資料與 token 已清理。
+
+IndexedDB 已改成後端 Place 主紀錄：以後端 `id` 作為本機 key，保存 `google_place_id`、`category`、`custom_*`、`latitude`、`longitude`、`created_by` 與 timestamps；Google Places 取得的名稱、地址、電話、座標及快取狀態只放入 `google_details`。已修正 reactive Proxy 導致的 `DataCloneError`，並完成登入載入四筆收藏、新增台北 101 收藏、Tako 編輯共同欄位、Julie 讀回及清理資料的瀏覽器 E2E。
+
+收藏卡片已支援共同自訂名稱、地址、電話、備註、評分及分類編輯；分類畫面統一為「美食／景點」，後端值維持 `food`／`attraction`。「旅遊日誌」名稱維持不變，留言／日誌區保留畫面並以半透明遮罩顯示「下一版開啟功能」。功能已依序發布 eatGoMap Staging v0.1.17、v0.1.18、v0.1.19，線上畫面、health 與 Console 驗證通過。
+
+同日已整理平台全部待提交變更，與最新 `origin/world-oop` rebase 後以 Commit `51754d5cae87942c824d15bdb7316d6e0f8cdd7a`（`feat - 整合跨專案平台能力與文件`）推送至 `world-oop`。推送前修正 Worker Miniflare 模組清單，Worker 85/85、前端 API 3/3、project-b Auth 11/11、IndexedDB archive 3/3 通過；project-b、dineCore、flowCenter、chatCore、eatGoMap Cloudflare Build 均成功。推送完成時本機與遠端 SHA 一致且工作樹乾淨。
+
+後續依優先順序處理：
+
+1. 等合作方部署 Check-in route；目前 `GET／POST /check-ins` 為 HTTP 404。部署後續測清單、單筆、新增、PATCH、DELETE、`place_id` 篩選及兩位使用者的 403 權限，確認契約後再建立前端 client。
+2. 等後端確認 `latitude`／`longitude` 契約，再決定是否把 Google 座標注入後端欄位；定案前只保存 API 回傳值，Google 座標留在 `google_details`。
+3. 規劃下一版留言、照片與日誌資料模型及 API；在後端契約可用前，維持目前遮罩，不建立假持久化流程。
+4. 補強 Google Place 詳情失敗處理，包括手動重查、無效 Place ID 修正與清楚的失敗狀態；目前已有一筆既有 Place ID 連續查詢失敗。
+5. `world.iDB` 整包備份尚未部署；後續需做真實瀏覽器的跨資料庫備份／還原、中斷回復及多分頁驗收。project-b、dineCore、flowCenter 的 World／Router 修復亦待補實際瀏覽器角色切換驗收。
 
 ## 2026-12-01 eatGoMap 合作方 Place 與 IndexedDB 資料格式
 

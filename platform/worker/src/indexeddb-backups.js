@@ -1,6 +1,14 @@
 const MAX_BYTES = 16 * 1024 * 1024
 const CHUNK_BYTES = 96 * 1024
 
+export function isLocalBackupRequest(request) {
+  const hostname = new URL(request.url).hostname.toLowerCase()
+  if (hostname === 'localhost' || hostname === '0.0.0.0' || hostname === '::1' || hostname === '[::1]') return true
+  if (/^127\./.test(hostname) || /^10\./.test(hostname) || /^192\.168\./.test(hostname)) return true
+  const match = /^172\.(\d+)\./.exec(hostname)
+  return Boolean(match && Number(match[1]) >= 16 && Number(match[1]) <= 31)
+}
+
 function json(value, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
 }

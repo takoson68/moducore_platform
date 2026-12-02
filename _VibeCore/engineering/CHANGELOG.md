@@ -1,3 +1,11 @@
+## 2026-12-02
+
+- `world.iDB.Box` 新增實例級 `url` prop，可用完整跨網域端點執行整包上傳、清單、下載與還原；未傳入時維持 Project `indexedDB.apiBase` 或同源 `/api/idb-backups`。Bearer Token 與 Project 標頭仍由既有平台 HTTP 能力附加。
+- `IdbBox` 的外部 `class` 明確轉交最外層 `.idb-box__trigger` 按鈕，Project 可自訂入口外觀；Teleport 後的備份對話框維持平台共用樣式。
+- IndexedDB 整包備份允許 localhost、loopback 與 RFC 1918 私有網段端點匿名測試；遠端網域仍要求既有 Session，避免本機便利擴張成公開匿名備份。
+- IndexedDB 整包備份升級為可讀 v2 單一 JSON，一般紀錄維持 `project → databases → stores → records` 原始結構，特殊 structured-clone 型別及循環引用才使用局部標記；還原端向後相容既有 `codec: 1`。
+- `IdbBox` 可傳入 Project 外部 Bearer Token；eatGoMap 公開備份會以合作方 `/me` 驗證使用者，Token 不寫入共用平台 Session Store，且公開 Worker 不套用本機匿名例外。
+
 ## 2026-11-30
 
 - 新增 `world.iDB.Box` 與整包備份方法，透過 Container Service 取得 Project 範圍資料庫快照、編碼與還原能力。備份狀態由平台 Store 管理。

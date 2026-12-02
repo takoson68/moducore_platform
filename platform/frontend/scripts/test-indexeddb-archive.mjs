@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { encodeArchive, decodeArchive } from '../src/app/container/services/indexedDbArchive.js'
+import { encodeArchive, decodeArchive, encodeReadableArchive, decodeReadableArchive } from '../src/app/container/services/indexedDbArchive.js'
 
 test('備份 JSON 往返保留循環引用、日期、Blob、二進位與 Map/Set', async () => {
   const buffer = new Uint8Array([1, 2, 3, 4]).buffer
@@ -31,6 +31,27 @@ test('備份 JSON 往返保留循環引用、日期、Blob、二進位與 Map/Se
 test('拒絕無效引用與未知二進位型別', () => {
   assert.throws(() => decodeArchive({ codec: 1, root: { ref: 2 }, nodes: [] }))
   assert.throws(() => decodeArchive({ codec: 1, root: { ref: 0 }, nodes: [{ type: 'View', name: 'Function' }] }))
+})
+
+test('可讀格式保持一般 JSON 結構並無損往返特殊型別與循環引用', async () => {
+  const shared = { label: '共用' }
+  const cycle = { label: '循環' }
+  cycle.self = cycle
+  const source = {
+    format: 'moducore-indexeddb', version: 2, project: 'example',
+    databases: [{ name: 'moducore:example:notes', version: 1, stores: [{
+      name: 'records', keyPath: 'id', autoIncrement: false, indexes: [],
+      records: [{ key: '1', value: { id: '1', text: '可直接閱讀', createdAt: new Date('2026-12-02T00:00:00Z'), shared } }]
+    }]}], shared, cycle
+  }
+  const archive = await encodeReadableArchive(source)
+  assert.equal(archive.format, 'moducore-indexeddb')
+  assert.equal(archive.databases[0].stores[0].records[0].value.text, '可直接閱讀')
+  assert.equal(archive.codec, undefined)
+  const restored = decodeReadableArchive(JSON.parse(JSON.stringify(archive)))
+  assert.equal(restored.cycle.self, restored.cycle)
+  assert.equal(restored.shared, restored.databases[0].stores[0].records[0].value.shared)
+  assert.equal(restored.databases[0].stores[0].records[0].value.createdAt.getTime(), new Date('2026-12-02T00:00:00Z').getTime())
 })
 
 // 以可回滾交易測試跨資料庫協調，瀏覽器 IndexedDB 行為另需端到端驗收。
@@ -139,18 +160,18 @@ test('整包還原覆蓋兩個資料庫並移除多餘 Store；寫入失敗回�
       }))
     })
     await backup.restore(await encodeArchive(snapshot('原始')))
-    const before = decodeArchive(await backup.capture())
+    const before = decodeReadableArchive(await backup.capture())
     memory.rejectOnce('失敗')
     const invalid = snapshot('新資料')
     invalid.databases[1].stores[0].records[0].value.text = '失敗'
     await assert.rejects(backup.restore(await encodeArchive(invalid)), /已恢復原資料/)
-    assert.deepEqual(decodeArchive(await backup.capture()), before)
+    assert.deepEqual(decodeReadableArchive(await backup.capture()).databases, before.databases)
     await backup.restore(await encodeArchive(snapshot('還原')))
-    assert.equal(decodeArchive(await backup.capture()).databases[0].stores[0].records[0].value.text, '還原')
+    assert.equal(decodeReadableArchive(await backup.capture()).databases[0].stores[0].records[0].value.text, '還原')
     const empty = snapshot('空白')
     empty.databases[0].stores = []
     await backup.restore(await encodeArchive(empty))
-    assert.equal(decodeArchive(await backup.capture()).databases[0].stores.length, 0)
+    assert.equal(decodeReadableArchive(await backup.capture()).databases[0].stores.length, 0)
     const wrongProject = { ...snapshot('錯誤'), project: 'other' }
     await assert.rejects(backup.restore(await encodeArchive(wrongProject)), /專案不符/)
   } finally { globalThis.indexedDB = original }

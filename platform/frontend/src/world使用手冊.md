@@ -131,6 +131,33 @@ IdbBox
 </template>
 ```
 
+上傳位置是其他網域時，傳入完整 API 端點；同一個 URL 會用於上傳、清單、下載及還原：
+
+```vue
+<script setup>
+import world from '@/world.js'
+
+const IdbBox = world.iDB.Box
+</script>
+
+<template lang="pug">
+IdbBox(url="https://chatcore-backup.example.com/api/idb-backups")
+</template>
+```
+
+未傳入 `url` 時預設使用同源 `/api/idb-backups`，或使用 Project `indexedDB.apiBase` 指定的基址。跨網域 API 必須允許目前 Origin 與平台送出的 `Authorization`、`Content-Type`、`X-Project` 標頭。
+
+外層觸發按鈕可直接傳入 Project class；該 class 不會套用到點開後的共用對話框：
+
+```pug
+IdbBox(
+  class="project-backup-button"
+  url="https://chatcore-backup.example.com/api/idb-backups"
+)
+```
+
+Project 也可直接覆寫穩定的 `.idb-box__trigger` class。對話框維持平台預設樣式。
+
 自動取得目前 Project、登入憑證及平台備份 API，提供完整上傳、共用清單與覆蓋還原。新模組的標準命名資料庫自動納入，舊名稱需在 Project 設定 `indexedDB.databases` 登錄。詳細範圍、還原恢復及環境條件見 [IndexedDB 備份契約](./app/container/services/indexed-db-backup.md)。
 
 ### 分類備份元件

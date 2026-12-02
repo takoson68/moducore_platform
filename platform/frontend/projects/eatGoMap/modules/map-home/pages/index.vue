@@ -4,11 +4,18 @@ import world from '@/world.js'
 import { loadGoogleMaps } from '../googleMaps.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import { eatGoMapMembers } from '../store.js'
+import { getPartnerToken } from '../api/partnerApi.js'
 
 const favoriteStore = world.store('eatGoMapFavoriteStore')
 const memberStore = world.store('eatGoMapMemberStore')
 const memberDialog = ref(null)
 const activeMember = computed(() => eatGoMapMembers.find(member => member.id === memberStore.state.memberId))
+
+const IdbBox = world.iDB.Box
+const indexedDbBackupUrl = import.meta.env.DEV
+  ? 'http://localhost:8790/api/idb-backups'
+  : '/api/idb-backups'
+const indexedDbBackupToken = computed(() => activeMember.value ? getPartnerToken() : '')
 
 function openMemberPicker() {
   memberDialog.value.showModal()
@@ -965,7 +972,11 @@ main.map-home
       .page-header(v-else)
         h1 {{ activeTab === 'favorites' ? '我的最愛' : '旅遊日誌' }}
         span(v-if="activeTab === 'favorites'") {{ savedPlaceCount }} 個收藏地點
-
+        IdbBox(
+          class="eatgomap-backup-button"
+          :url="indexedDbBackupUrl"
+          :authorization-token="indexedDbBackupToken"
+        )
     section.map-canvas(v-show="activeTab === 'map'" aria-label="大阪難波地圖")
       .google-map(ref="mapElement" aria-label="Google 地圖")
       .map-status(v-if="mapState !== 'ready'" :class="`map-status-${mapState}`" role="status")
@@ -2691,4 +2702,12 @@ main.map-home
 
   .place-thumb
     min-height: 96px
+
+
+
+.eatgomap-backup-button
+  border: 1px solid #8b5e3c
+  border-radius: 999px
+  background: #fff
+  color: #8b5e3c
 </style>

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ProjectIndexedDbBackups, handleIndexedDbBackups } from '../src/indexeddb-backups.js'
+import { ProjectIndexedDbBackups, handleIndexedDbBackups, isLocalBackupRequest } from '../src/indexeddb-backups.js'
+import { authenticateEatGoMapPartner } from '../src/index.js'
 
 function runtime(failChunk = false) {
   const objects = new Map()
@@ -57,6 +58,28 @@ test('寫入中途失敗不公開不完整備份；缺少 binding 回傳 503', a
   assert.equal((await request({}, identity)).status, 503)
 })
 
+test('只有本機與私有網段端點可略過會員登入', () => {
+  for (const url of ['http://localhost:8787/api/idb-backups', 'http://127.0.0.1:8787/api/idb-backups', 'http://192.168.50.44:8787/api/idb-backups', 'http://10.0.0.2/api/idb-backups', 'http://172.16.0.2/api/idb-backups']) {
+    assert.equal(isLocalBackupRequest(new Request(url)), true)
+  }
+  assert.equal(isLocalBackupRequest(new Request('https://chatcore.example.com/api/idb-backups')), false)
+})
+
+test('eatGoMap 公開備份以合作方 me 驗證 Bearer Token', async () => {
+  const request = new Request('https://eatgomap.example.com/api/idb-backups', {
+    headers: { Authorization: 'Bearer partner-token' }
+  })
+  let forwarded
+  const identity = await authenticateEatGoMapPartner(request, {}, async (_url, options) => {
+    forwarded = options.headers.authorization
+    return Response.json({ data: { id: 9, display_name: 'Julie', avatar_code: 'julie' } })
+  })
+  assert.equal(forwarded, 'Bearer partner-token')
+  assert.deepEqual(identity, { username: 'Julie' })
+  await assert.rejects(authenticateEatGoMapPartner(new Request(request.url), {}, async () => Response.json({})), error => error.status === 401)
+  await assert.rejects(authenticateEatGoMapPartner(request, {}, async () => Response.json({ message: 'Unauthenticated.' }, { status: 401 })), error => error.status === 401)
+})
+
 import chatWorker, { ChatCoreAuth } from '../src/private-chat-lab.js'
 
 test('ChatCore 端點要求有效 Session 並由登入會員取得共用檔案', async () => {
@@ -90,4 +113,10 @@ test('ChatCore 端點要求有效 Session 並由登入會員取得共用檔案',
   const { id } = await upload.json()
   assert.equal((await (await call('/api/idb-backups', second)).json()).backups[0].uploader, 'member1')
   assert.deepEqual(await (await call('/api/idb-backups?id=' + id, second)).json(), body)
+
+  const anonymousUpload = await chatWorker.fetch(new Request('http://localhost:8787/api/idb-backups', {
+    method: 'POST', body: JSON.stringify(body), headers: { 'X-Project': 'chatCore', 'Content-Type': 'application/json' }
+  }), env)
+  assert.equal(anonymousUpload.status, 200)
+  assert.equal((await anonymousUpload.json()).uploader, 'local-anonymous')
 })

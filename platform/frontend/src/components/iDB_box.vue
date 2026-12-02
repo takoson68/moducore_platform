@@ -1,5 +1,7 @@
 <script setup>
-import { ref, useId } from 'vue'
+import { ref, useAttrs, useId } from 'vue'
+
+defineOptions({ inheritAttrs: false })
 
 defineProps({
   state: { type: Object, required: true },
@@ -8,6 +10,7 @@ defineProps({
 })
 
 const emit = defineEmits(['upload', 'list', 'restore', 'close'])
+const attrs = useAttrs()
 const dialog = ref(null)
 const showingList = ref(false)
 const titleId = useId()
@@ -25,7 +28,7 @@ function onClose() {
 </script>
 
 <template lang="pug">
-button(type="button" aria-haspopup="dialog" :disabled="state.busy" @click="dialog?.showModal()") IndexedDB 備份
+button.idb-box__trigger(v-bind="attrs" type="button" aria-haspopup="dialog" :disabled="state.busy" @click="dialog?.showModal()") IndexedDB 備份
 Teleport(to="body")
   dialog.idb-box(ref="dialog" :aria-labelledby="titleId" @close="onClose" @cancel="state.busy && $event.preventDefault()")
     header.idb-box__header

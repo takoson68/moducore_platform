@@ -9,6 +9,7 @@ import { randomId } from '../randomId.js'
 
 const IdbBox = world.iDB.Box
 const platformBackupState = world.iDB.state
+const backupUrl = `${world.projectConfig()?.indexedDB?.apiBase || ''}/api/idb-backups`
 
 const route = useRoute()
 const router = useRouter()
@@ -523,6 +524,7 @@ main.chat-shell(:class="`mode-${viewMode}`")
         span {{ authUser?.name || authUser?.username }}
         IdbBox(
           v-if="isLoggedIn"
+          :url="backupUrl"
           :restore-disabled="Boolean(session) || isConnecting || isSending"
           restore-disabled-reason="請先離開聊天室再還原。"
         )

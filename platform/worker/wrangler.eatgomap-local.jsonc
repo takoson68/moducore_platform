@@ -4,7 +4,11 @@
   "main": "src/index.js",
   "compatibility_date": "2026-10-19",
   "workers_dev": false,
-  "vars": { "PROJECT_ID": "eatGoMap", "SERVICE_NAME": "eatgomap-local-api" },
+  "vars": {
+    "PROJECT_ID": "eatGoMap",
+    "SERVICE_NAME": "eatgomap-local-api",
+    "EATGOMAP_PARTNER_API_BASE_URL": "https://eat-travel-map-api.onrender.com/api/v1"
+  },
   "d1_databases": [{
     "binding": "DB",
     "database_name": "eatgomap-local-db",

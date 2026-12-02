@@ -1,4 +1,8 @@
-import { encodeArchive, decodeArchive } from './indexedDbArchive.js'
+import { decodeArchive, decodeReadableArchive, encodeReadableArchive } from './indexedDbArchive.js'
+
+function decodeBackup(archive) {
+  return archive?.codec === 1 ? decodeArchive(archive) : decodeReadableArchive(archive)
+}
 
 function requestResult(request) {
   return new Promise((resolve, reject) => {
@@ -146,7 +150,7 @@ export function createProjectIndexedDbBackup() {
     function validate(snapshot) {
       const validKeyPath = keyPath => typeof keyPath === 'string' ||
         (Array.isArray(keyPath) && keyPath.length > 0 && keyPath.every(key => typeof key === 'string'))
-      if (snapshot?.format !== 'moducore-indexeddb' || snapshot.version !== 1 || snapshot.project !== project || !Array.isArray(snapshot.databases)) throw new Error('備份版本或專案不符。')
+      if (snapshot?.format !== 'moducore-indexeddb' || ![1, 2].includes(snapshot.version) || snapshot.project !== project || !Array.isArray(snapshot.databases)) throw new Error('備份版本或專案不符。')
       const seen = new Set()
       for (const db of snapshot.databases) {
         if (typeof db.name !== 'string' || !owned(db.name) || seen.has(db.name) || !Number.isSafeInteger(db.version) || db.version < 1 || !Array.isArray(db.stores)) throw new Error('備份資料庫結構無效。')
@@ -183,10 +187,10 @@ export function createProjectIndexedDbBackup() {
         await recover()
         const databases = []
         for (const name of await names()) databases.push(await readDatabase(name))
-        return encodeArchive({ format: 'moducore-indexeddb', version: 1, project, databases })
+        return encodeReadableArchive({ format: 'moducore-indexeddb', version: 2, project, exportedAt: new Date().toISOString(), databases })
       }),
       restore: archive => exclusive(async () => {
-        const snapshot = validate(decodeArchive(archive))
+        const snapshot = validate(decodeBackup(archive))
         await recover()
         const before = []
         const existing = await names()
@@ -203,7 +207,7 @@ export function createProjectIndexedDbBackup() {
           throw new Error(`還原失敗，已恢復原資料：${error.message}`)
         }
       }),
-      validate: archive => validate(decodeArchive(archive)),
+      validate: archive => validate(decodeBackup(archive)),
       recover: () => exclusive(recover)
     }
   }
