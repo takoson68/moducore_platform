@@ -42,6 +42,8 @@ eatGoMap 收藏頁的 `IdbBox` 在本機開發使用 eatGoMap Worker `http://loc
 
 eatGoMap Staging v0.1.20 已發布：功能 Commit `0b9ebb8c325a8e3d292cb7a95a5ec102059d2366`、Tag `dep_eatgomap_v0.1.20`、GitHub Actions Run `46811069358` 全部成功；Cloudflare Version ID 為 `5be241fd-6a13-4e08-bb5f-f7e537410650`，GitHub Deployment 為 `8216752852`。Workflow 完成 Build、Worker 測試、D1 相容／Migration、Worker／Static Assets 部署、公開 health、收藏 API Smoke、Release ZIP／manifest／checksum 與 Deployment 紀錄。線上 `/api/health` 回報 database ok；未帶 token 的 `/api/idb-backups` HTTP 401，Julie 臨時合作方 token 可 HTTP 200 讀取備份清單且測試後已撤銷，未寫入遠端備份資料。Staging：https://eatgomap-staging.takoson68.workers.dev/ 。
 
+eatGoMap Staging v0.1.21 已發布：功能 Commit `c8a20ad9c6841beaadfc31bf162d5d558bbd48ae`、Tag `dep_eatgomap_v0.1.21`、GitHub Actions Run `46832249061` 全部成功；Cloudflare Version ID 為 `7841fd35-169e-4337-9a13-855296ec0b14`，GitHub Deployment 為 `8219416674`。Workflow 完成 Build、前端 API 與 Worker 測試、D1 相容／Migration、Worker／Static Assets 部署、公開 health、收藏 API Smoke、Release ZIP／manifest／checksum 與 Deployment 紀錄。線上首頁 HTTP 200、`/api/health` 回報 database ok、bundle 包含 `mode="data"` 精簡上傳；帶 `X-Project: eatGoMap` 但未登入的 `/api/idb-backups` 正確回 HTTP 401，本次未建立遠端備份資料。Staging：https://eatgomap-staging.takoson68.workers.dev/ 。
+
 ## 2026-12-01 eatGoMap 今日收尾摘要與後續
 
 今日已完成合作方 Auth 與共同收藏主流程：Tako／Julie 登入、登入狀態恢復與登出已接上 `/users`、`/auth/tokens`、`/me`、`/auth/token`；登入後會先取得全部 `/places` 分頁，再初始化地圖。共同收藏的查詢、新增、單筆讀取、編輯與刪除均改走合作方 Place API，前端不再引用舊 `/api/eatgomap/favorites`。401 失效登入、CORS、分類與篩選、重複收藏及不存在資源等主要成功／錯誤流程均已實測，測試資料與 token 已清理。
