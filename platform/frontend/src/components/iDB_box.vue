@@ -5,6 +5,7 @@ defineOptions({ inheritAttrs: false })
 
 defineProps({
   state: { type: Object, required: true },
+  uploadOnly: { type: Boolean, default: false },
   restoreDisabled: { type: Boolean, default: false },
   restoreDisabledReason: { type: String, default: '目前無法還原備份。' }
 })
@@ -36,7 +37,7 @@ Teleport(to="body")
       button.idb-box__close(type="button" :disabled="state.busy" @click="dialog?.close()") 關閉
     .idb-box__actions(v-if="!showingList")
       button.idb-box__option(type="button" :disabled="state.busy" @click="emit('upload')") 上傳 IndexedDB 備份
-      button.idb-box__option(type="button" :disabled="state.busy" @click="openList") 下載備份檔案
+      button.idb-box__option(v-if="!uploadOnly" type="button" :disabled="state.busy" @click="openList") 下載備份檔案
     template(v-else)
       p(v-if="restoreDisabled") {{ restoreDisabledReason }}
       p(v-if="state.backups?.length === 0") 目前沒有備份檔案。

@@ -50,6 +50,17 @@ IdbBox(
 
 不傳自訂 class 時，按鈕仍保有穩定的 `.idb-box__trigger` class，供各 Project 的全域 Sass 覆寫。點開後的 `.idb-box` 對話框維持平台共用預設樣式。
 
+只需整理後的業務資料時使用 `mode="data"`。Project 以 `indexedDB.dataExports` 宣告 module、category、必要欄位與可選 mapping；平台會移除資料庫結構及 key／revision 包裝，並由 Project mapping 決定固定欄位、舊名稱 fallback、預設值及輸出是否直接使用根層陣列。此模式只提供上傳，不提供完整資料庫還原：
+
+```pug
+IdbBox(
+  mode="data"
+  url="https://example.com/api/idb-backups"
+)
+```
+
+`mode="backup"`（預設）維持完整可還原備份。
+
 點「IndexedDB 備份」後選擇上傳或下載。下載會列出本專案的共用版本，附上上傳者。選取後完整下載、確認並覆蓋本機資料。單份上限 16 MiB。公開網域需要登入；元件可用 `authorization-token` 傳入 Project 已取得的外部 Bearer Token，後端仍必須依該 Project 的正式身分來源驗證。`localhost`、loopback 與 RFC 1918 私有網段端點可在本機測試時匿名使用，後端上傳者記為 `local-anonymous`。
 
 - 自動收集 `moducore:<tenant_id>:` 開頭的資料庫。舊名稱由 Project 的 `indexedDB.databases` 陣列明確登錄，例如 chatCore 的 `chatCore_private_chat`。
@@ -63,7 +74,7 @@ IdbBox(
 
 原本 chatCore 單一聊天快照仍可透過舊的 `chatCoreBackup` Store 與 `/api/backups` 讀取。整包備份採新的格式與清單。
 
-直接呼叫能力可使用 `world.iDB.captureAll()`、`uploadAll(snapshot, url, authorizationToken)`、`listBackups(url, authorizationToken)`、`downloadBackup(id, url, authorizationToken)`、`restoreAll(snapshot)` 與 `recoverBackup()`；`url` 與外部 token 省略時沿用平台預設端點及 Session。元件已處理確認、狀態與錯誤提示。即時聊天室可選擇傳入 `restore-disabled` 與說明，阻止連線中還原。
+直接呼叫能力可使用 `world.iDB.captureData()`、`uploadData(snapshot, url, authorizationToken)`、`captureAll()`、`uploadAll(snapshot, url, authorizationToken)`、`listBackups(url, authorizationToken)`、`downloadBackup(id, url, authorizationToken)`、`restoreAll(snapshot)` 與 `recoverBackup()`；`url` 與外部 token 省略時沿用平台預設端點及 Session。元件已處理確認、狀態與錯誤提示。即時聊天室可選擇傳入 `restore-disabled` 與說明，阻止連線中還原。
 
 指定模組或分類的部分備份列為後續討論，現有分類上傳入口見下節。
 

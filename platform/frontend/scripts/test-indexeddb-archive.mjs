@@ -145,6 +145,26 @@ function memoryIndexedDB() {
 }
 
 import { createProjectIndexedDbBackup } from '../src/app/container/services/projectIndexedDbBackup.js'
+import { createProjectIndexedDbDataExport } from '../src/app/container/services/projectIndexedDbDataExport.js'
+import { mapEatGoMapPlaceForExport } from '../projects/eatGoMap/projectDataExport.js'
+
+test('精簡資料匯出固定欄位、移除平台包裝並排除舊紀錄', async () => {
+  const output = await createProjectIndexedDbDataExport({
+    project: 'eatGoMap',
+    exports: [{ module: 'map-home', category: 'places', as: 'places', requiredFields: ['id', 'google_place_id', 'category'], map: mapEatGoMapPlaceForExport, outputRoot: true }],
+    read: async () => [
+      { id: '10', data: { id: 10, google_place_id: 'google-10', category: 'food', custom_name: null, google_details: { name: '店家', address: '地址', phone: '02-1234', coordinates: { lat: 25.1, lng: 121.5 } } } },
+      { id: 'legacy', data: { id: 'legacy', kind: 'poi', name: '舊資料' } }
+    ]
+  })
+  assert.deepEqual(output, [{
+    id: 10, google_place_id: 'google-10', category: 'food', custom_name: '店家',
+    custom_address: '地址', custom_phone: '02-1234', custom_note: null, custom_rating: null,
+    latitude: 25.1, longitude: 121.5, created_by: null, check_ins_count: 0,
+    created_at: null, updated_at: null, is_archived: false,
+    map_details: { name: '店家', address: '地址', phone: '02-1234', coordinates: { lat: 25.1, lng: 121.5 }, fetched_at: null, refresh_failures: 0, refresh_error: '' }
+  }])
+})
 
 test('整包還原覆蓋兩個資料庫並移除多餘 Store；寫入失敗回復原快照', async () => {
   const original = globalThis.indexedDB

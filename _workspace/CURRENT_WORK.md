@@ -30,6 +30,12 @@ eatGoMap 收藏頁的 `IdbBox` 在本機開發使用 eatGoMap Worker `http://loc
 
 驗證：legacy codec、v2 可讀格式、特殊型別／共享與循環引用、跨資料庫覆蓋及失敗回滾共 4/4 Node 測試通過；eatGoMap Cloudflare Build 93 modules 成功，本次檔案範圍 `git diff --check` 通過。既有已上傳 v1 檔案不改寫，新上傳才使用 v2。
 
+依使用者進一步要求新增 `IdbBox mode="data"`：eatGoMap 由 Project 設定宣告 `map-home / places`，只保留具有有效後端數字 `id`、`google_place_id`、`category` 的新版紀錄，直接輸出 Place 物件根層陣列；平台的 database/store/key/revision/value/data 包裝不會上傳。Project mapping 固定輸出合作方欄位，從 camelCase／舊名稱注入同義資料，缺值保留 `null`，`is_archived` 預設 `false`，並將 `map_details`、`google_details`、`details` 或舊地圖欄位正規化為 `map_details`。此模式只提供資料上傳，不宣稱可還原完整 IndexedDB；原 `mode="backup"` 保留完整備份。
+
+依實際 payload 複查，送出時若 `custom_name`、`custom_address`、`custom_phone`、`latitude`、`longitude` 為空，會分別由 `map_details` 的 name、address、phone、coordinates.lat/lng 回填；`map_details` 本身仍保留。此回填只存在上傳 payload，不改寫 IndexedDB 或合作方 API 主紀錄。
+
+精簡匯出、v2／legacy codec、特殊型別與跨資料庫回滾測試合計 5/5 通過；欄位 mapping 後 eatGoMap Cloudflare Build 95 modules 成功，本次檔案範圍 `git diff --check` 通過。真實瀏覽器需重新整理 5180 後再上傳，既有後端版本不會被自動改寫。
+
 驗證：`node --test scripts/test-indexeddb-archive.mjs` 3/3 通過；chatCore 與 eatGoMap Cloudflare Build 分別成功（106／93 modules transformed）；本次檔案範圍的 `git diff --check` 通過。全工作樹檢查另被 eatGoMap 頁面三行既有行尾空白阻擋，本次未覆蓋該使用者修改。合規複查：URL 只控制元件的 API transport endpoint，外部 class 只控制最外層觸發按鈕；備份資料仍由 Project／tenant 範圍的 Container Service 收集，Bearer Token 與 `X-Project` 仍由平台 HTTP 能力附加，未改變 Module、Store、Storage 或後端資料隔離責任。未執行真實跨網域瀏覽器上傳，目標 Worker 仍須配置 CORS、有效 Session 驗證及 `IDB_BACKUPS` binding；本次未部署、未 Commit／Push。
 
 後續部署 Gate 已清除 eatGoMap 頁面行尾空白，並補上 Staging 同源端點及合作方 token 驗證，取代上一段「尚未部署」狀態。最終驗證為 Worker 87/87、前端 API 4/4、project-b Auth 11/11、IndexedDB archive 4/4，eatGoMap／chatCore Cloudflare Build 與 eatGoMap Wrangler dry-run 均成功；`git diff --check` 通過。依 World Boundaries 2、3、8 與 API Rules 複查，備份仍按 `PROJECT_ID`／`X-Project` 隔離，資料經 Container Service 與 API 交換，公開 eatGoMap Worker 只接受合作方 `/me` 驗證成功的 Bearer Token，本機匿名例外不適用公開網域。
@@ -45,7 +51,6 @@ IndexedDB 已改成後端 Place 主紀錄：以後端 `id` 作為本機 key，�
 收藏卡片已支援共同自訂名稱、地址、電話、備註、評分及分類編輯；分類畫面統一為「美食／景點」，後端值維持 `food`／`attraction`。「旅遊日誌」名稱維持不變，留言／日誌區保留畫面並以半透明遮罩顯示「下一版開啟功能」。功能已依序發布 eatGoMap Staging v0.1.17、v0.1.18、v0.1.19，線上畫面、health 與 Console 驗證通過。
 
 同日已整理平台全部待提交變更，與最新 `origin/world-oop` rebase 後以 Commit `51754d5cae87942c824d15bdb7316d6e0f8cdd7a`（`feat - 整合跨專案平台能力與文件`）推送至 `world-oop`。推送前修正 Worker Miniflare 模組清單，Worker 85/85、前端 API 3/3、project-b Auth 11/11、IndexedDB archive 3/3 通過；project-b、dineCore、flowCenter、chatCore、eatGoMap Cloudflare Build 均成功。推送完成時本機與遠端 SHA 一致且工作樹乾淨。
-
 後續依優先順序處理：
 
 1. 等合作方部署 Check-in route；目前 `GET／POST /check-ins` 為 HTTP 404。部署後續測清單、單筆、新增、PATCH、DELETE、`place_id` 篩選及兩位使用者的 403 權限，確認契約後再建立前端 client。
@@ -68,7 +73,7 @@ Place API 後續實測亦完成：`category=food|attraction`、`created_by`、`c
 
 合作方跨網域 CORS 亦完成驗證：eatGoMap Staging 與 `http://localhost:5180` 對登入及 Place GET／POST／PATCH／DELETE 所需 OPTIONS 均 HTTP 204，允許 Authorization 與 Content-Type；實際以 Staging Origin 完成登入 201、受保護清單 200、新增 201、刪除 204、撤銷 204，每個 response 均有 `Access-Control-Allow-Origin: *`。測試 Place 與 token 已清理。前端可直接呼叫 Render `/api/v1`，不需要舊 localhost／Worker proxy；CORS 現況為全來源，不是網域 allowlist。
 
-登入資料流已明確解耦地圖：新登入、切換 Tako／Julie、或重開頁面還原有效 token 後，都先強制呼叫 `GET /places` 載入全部共同收藏頁面，再初始化 Google Map。即使缺少 Maps Key 或地圖載入失敗，收藏清單請求仍會執行；Store 的 force hydrate 會將同步狀態切回 loading，並保留同一時間只執行一組 hydration promise，避免重複請求。
+登入資料流已明確解耦地圖：新登入、切換 Tako／Julie、或重開頁面還原有效 token 後，都先強制呼叫 `GET /places` 載入全部共同收藏頁面，再初始化 Google Map。即使缺少 Maps Key 或地圖載入失敗，收藏 Store 的 force hydrate 會將同步狀態切回 loading，並保留同一時間只執行一組 hydration promise，避免重複請求。
 
 使用者瀏覽器曾仍呼叫舊 `/api/eatgomap/favorites`，查明 `localhost:5180` 當時由 `/Users/zhangyu/Desktop/mytemp/moducore_platform` 的 `world-oop` 舊 checkout 提供，並非目前 Codex worktree；不是瀏覽器 cache。依使用者指示已改由目前 worktree 重新啟動同一個 `http://localhost:5180/`，沿用舊 checkout 本機 `.env.local` 的 Maps 環境變數但未複製或輸出金鑰。現行 PID 60135 的 cwd 為本 worktree `platform/frontend`，Project 確認為 eatGoMap，實際 served `favoritesApi.js` 只包含合作方 `/api/v1/places` 與多頁載入，不含舊收藏 endpoint。
 

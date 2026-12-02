@@ -4,6 +4,7 @@ import world from '@/world.js'
 import iDB_box from './iDB_box.vue'
 
 const props = defineProps({
+  mode: { type: String, default: 'backup', validator: value => ['backup', 'data'].includes(value) },
   url: { type: String, default: '' },
   authorizationToken: { type: String, default: '' },
   restoreDisabled: { type: Boolean, default: false },
@@ -22,13 +23,15 @@ async function run(action) {
 
 function upload() {
   return run(async () => {
-    const snapshot = await backup.captureAll()
-    const details = backup.inspectArchive(snapshot)
+    const snapshot = props.mode === 'data' ? await backup.captureData() : await backup.captureAll()
+    const details = props.mode === 'backup' ? backup.inspectArchive(snapshot) : null
     const size = new Blob([JSON.stringify(snapshot)]).size
     if (size > 16 * 1024 * 1024) throw new Error('整包備份超過 16 MiB 上限。')
-    if (!window.confirm(`上傳本專案 ${details.databases.length} 個資料庫，共 ${Math.ceil(size / 1024)} KB？此專案的會員均可下載。`)) return
-    await backup.uploadAll(snapshot, props.url, props.authorizationToken)
-    state.status = '全部 IndexedDB 資料已上傳。'
+    const description = props.mode === 'data' ? '整理後的 Project 資料' : `本專案 ${details.databases.length} 個資料庫`
+    if (!window.confirm(`上傳${description}，共 ${Math.ceil(size / 1024)} KB？`)) return
+    if (props.mode === 'data') await backup.uploadData(snapshot, props.url, props.authorizationToken)
+    else await backup.uploadAll(snapshot, props.url, props.authorizationToken)
+    state.status = props.mode === 'data' ? '整理後的 Project 資料已上傳。' : '全部 IndexedDB 資料已上傳。'
   })
 }
 
@@ -55,6 +58,7 @@ onMounted(() => run(async () => { await backup.recoverBackup() }))
 <template lang="pug">
 iDB_box(
   :state="state"
+  :upload-only="mode === 'data'"
   :restore-disabled="restoreDisabled"
   :restore-disabled-reason="restoreDisabledReason"
   @upload="upload"

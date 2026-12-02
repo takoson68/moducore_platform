@@ -1,7 +1,19 @@
+import { mapEatGoMapPlaceForExport } from './projectDataExport.js'
+
 export default {
   name: 'eatGoMap',
   title: '食旅共享地圖與日誌',
   tenant_id: 'eatGoMap',
+  indexedDB: {
+    dataExports: [{
+      module: 'map-home',
+      category: 'places',
+      as: 'places',
+      requiredFields: ['id', 'google_place_id', 'category'],
+      map: mapEatGoMapPlaceForExport,
+      outputRoot: true
+    }]
+  },
   modules: ['map-home'],
   description: '供兩位專案成員共同收藏地點、建立打卡紀錄，並將足跡整理為美食與旅遊日誌的私人前端 Project。',
   scenario: '以手機為主要使用情境，從地圖探索或搜尋地點，保存共同收藏、個人打卡、評分、評論與照片，再將打卡紀錄組合成旅程足跡與日誌。',

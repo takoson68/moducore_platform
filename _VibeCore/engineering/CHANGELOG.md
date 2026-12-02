@@ -4,6 +4,7 @@
 - `IdbBox` 的外部 `class` 明確轉交最外層 `.idb-box__trigger` 按鈕，Project 可自訂入口外觀；Teleport 後的備份對話框維持平台共用樣式。
 - IndexedDB 整包備份允許 localhost、loopback 與 RFC 1918 私有網段端點匿名測試；遠端網域仍要求既有 Session，避免本機便利擴張成公開匿名備份。
 - IndexedDB 整包備份升級為可讀 v2 單一 JSON，一般紀錄維持 `project → databases → stores → records` 原始結構，特殊 structured-clone 型別及循環引用才使用局部標記；還原端向後相容既有 `codec: 1`。
+- `IdbBox` 新增 `mode="data"` 精簡業務資料上傳，依 Project `indexedDB.dataExports` 宣告抽取 module/category，移除資料庫結構、key／revision 與不合規舊紀錄；預設 `mode="backup"` 完整還原流程不變。
 - `IdbBox` 可傳入 Project 外部 Bearer Token；eatGoMap 公開備份會以合作方 `/me` 驗證使用者，Token 不寫入共用平台 Session Store，且公開 Worker 不套用本機匿名例外。
 
 ## 2026-11-30

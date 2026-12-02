@@ -42,6 +42,7 @@
 - `index.md`：本專案唯一文件入口。
 - `PROJECT_CONTEXT.md`：專案背景、目標、範圍、限制與假設。
 - `project.config.js`：Project 最低身分與規劃狀態宣告。
+- `projectDataExport.js`：將 IndexedDB 新舊收藏欄位正規化為合作方 Place 欄位及 `map_details` 的精簡上傳格式。
 - `docs/`：需求整理、來源登錄與原始草稿備份。
 - `decisions/`：已知專案邊界與後續取捨紀錄。
 - `layout/`：Project 視覺殼層。
@@ -75,6 +76,7 @@
 
 - `PROJECT_CONTEXT.md`
 - `project.config.js`
+- `projectDataExport.js`
 - `docs/index.md`
 - `docs/sources/HACKMD_INITIAL_REQUIREMENTS_2026-11-04.md`
 - `docs/PROJECT_BRIEF.md`

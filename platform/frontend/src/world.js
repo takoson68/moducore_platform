@@ -8,6 +8,7 @@ import { getApiMode } from './app/api/apiMode.js'
 import { boot } from './app/boot/boot.js'
 import { createAppRouter } from './router/index.js'
 import { setRouter } from './router/holder.js'
+import { createProjectIndexedDbDataExport } from './app/container/services/projectIndexedDbDataExport.js'
 
 class World {
   constructor() {
@@ -94,12 +95,26 @@ class World {
       Box: this.services.indexedDbBox(),
       state: this.store('indexedDbBackup').state,
       captureAll: () => archive().capture(),
+      captureData: () => createProjectIndexedDbDataExport({
+        project: config?.tenant_id,
+        exports: config?.indexedDB?.dataExports,
+        read: (module, category) => scoped(module).list(category)
+      }),
       inspectArchive: snapshot => archive().validate(snapshot),
       restoreAll: snapshot => archive().restore(snapshot),
       recoverBackup: () => archive().recover(),
       uploadAll: async (snapshot, url, authorizationToken) => {
         const data = snapshot ?? await archive().capture()
         archive().validate(data)
+        return request(url, '', data, authorizationToken)
+      },
+      uploadData: async (snapshot, url, authorizationToken) => {
+        const data = snapshot ?? await createProjectIndexedDbDataExport({
+          project: config?.tenant_id,
+          exports: config?.indexedDB?.dataExports,
+          read: (module, category) => scoped(module).list(category)
+        })
+        if (!Array.isArray(data) && (data?.format !== 'moducore-data' || data.version !== 1 || data.project !== config?.tenant_id)) throw new Error('精簡資料格式無效。')
         return request(url, '', data, authorizationToken)
       },
       listBackups: async (url, authorizationToken) => {

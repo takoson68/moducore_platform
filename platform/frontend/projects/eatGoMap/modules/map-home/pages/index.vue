@@ -974,6 +974,7 @@ main.map-home
         span(v-if="activeTab === 'favorites'") {{ savedPlaceCount }} 個收藏地點
         IdbBox(
           class="eatgomap-backup-button"
+          mode="data"
           :url="indexedDbBackupUrl"
           :authorization-token="indexedDbBackupToken"
         )
