@@ -67,6 +67,8 @@ function normalizePlaceRecord(remote = {}, cached = {}) {
         }
       : null,
     check_ins_count: field('check_ins_count', null, 0),
+    average_personal_rating: field('average_personal_rating', null, null),
+    is_archived: Boolean(field('is_archived', null, false)),
     created_at: field('created_at', null, null),
     updated_at: field('updated_at', null, null),
     google_details: normalizeGoogleDetails(cached.google_details || remote.google_details || cached.details || remote.details || cached)

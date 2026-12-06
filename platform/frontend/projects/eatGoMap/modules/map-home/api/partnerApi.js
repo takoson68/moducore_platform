@@ -25,6 +25,12 @@ async function request(path, { token, ...options } = {}) {
   return payload
 }
 
+export async function requestPartnerApi(path, options = {}) {
+  const token = getPartnerToken()
+  if (!token) throw new Error('請先登入才能使用合作方 API')
+  return request(path, { ...options, token })
+}
+
 export async function listPartnerUsers() {
   const payload = await request('/users')
   return payload?.data || []

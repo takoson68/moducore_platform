@@ -8,7 +8,8 @@
 
 1. `partnerApi.js`：使用者清單、登入、`/me`、token 保存及撤銷。
 2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除請求及分頁回應。
-3. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
+3. `activityApi.js`：Check-in CRUD 與 Place 留言讀取、新增、修改、刪除；列表自動讀完分頁。
+4. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
 ## 邊界
 
@@ -22,3 +23,5 @@
 - Google Places 的名稱、地址、電話與座標存放在 `google_details`，不改名或覆蓋後端 `latitude`／`longitude`。
 - 舊版以 Google Place ID 為 key 的 IndexedDB 紀錄只用來補入 `google_details`，不在讀取新清單時刪除。
 - 後端 Place 清單是收藏事實來源；分頁 metadata 由 API client 保留，不把未載入頁面誤判成完整清單。
+- 地點詳情的「打卡」以 `GET /check-ins?place_id={id}` 讀取；建立支援 realtime／backfill，評分為 1–5 且以 0.5 遞增，心得最多 2,000 字。只有作者本人顯示修改與刪除操作。
+- 地點詳情的「留言」使用 `/places/{place}/comments`；`content` 最多 2,000 字，列表依後端排序顯示，只有作者本人顯示修改與刪除操作。

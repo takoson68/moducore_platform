@@ -59,18 +59,18 @@
 
 ## 5. 模組與頁面範圍
 
-- 已完成核心能力：Tako／Julie 登入、地圖探索、Google 地點搜尋、共同收藏清單、新增／移除收藏、共同自訂欄位編輯與地點詳情補入。
+- 已完成核心能力：Tako／Julie 登入、地圖探索、Google 地點搜尋、共同收藏、個人文字 Check-in CRUD 與 Place 留言串。
 - 目前主要頁面：地圖與收藏；日誌入口保留並以遮罩標示「下一版開啟功能」。
-- 後續能力：個人 Check-in、留言、照片、美食日誌、旅遊日誌、旅程與足跡。
+- 後續能力：照片、美食日誌、旅遊日誌、旅程與足跡。
 - `map-home`：提供地圖首頁視覺原型、合成 Marker、分類切換、距離切換與地點卡片互動。
-- 共同收藏以合作方 Place API 為事實來源。IndexedDB 以後端 `id` 保存 Place 主紀錄，Google 名稱、地址、電話與座標補入 `google_details`；`custom_*` 由後端共享。現行資料流見 [`D009_partner_place_api.md`](./decisions/D009_partner_place_api.md)。Check-in Production route 尚未部署，留言與日誌頁維持後續階段提示。
+- 共同收藏、Check-in 與 Place 留言以合作方 API 為事實來源。IndexedDB 以後端 `id` 保存 Place 主紀錄，Google 名稱、地址、電話與座標補入 `google_details`；Check-in 與留言不另存本機假資料。現行資料流見 [`D009_partner_place_api.md`](./decisions/D009_partner_place_api.md)。
 
 ## 6. 專案限制
 
 - 初期使用者為兩位已知成員，身分驗證不是第一階段阻塞項目。
 - 後端由合作開發者維護並部署在獨立伺服器，前端只透過 API 交換資料。
 - Google Maps Key 的最終網站來源限制與照片儲存仍待確認；合作方 API 認證及 CORS 已實測，環境分流仍需在部署前確認。
-- 本階段已接入 Google Maps、Places 搜尋、合作方登入及 Place CRUD；Check-in、照片與日誌尚未完成。
+- 本階段已接入 Google Maps、Places 搜尋、合作方登入、Place CRUD、Check-in CRUD 及 Place 留言；照片與日誌尚未完成。
 
 ## 7. 文件 Registry
 

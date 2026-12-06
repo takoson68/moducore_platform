@@ -22,7 +22,9 @@ export default {
     'map-home',
     'google-maps-javascript-api',
     'partner-auth',
-    'shared-place-collection'
+    'shared-place-collection',
+    'shared-check-ins',
+    'place-comments'
   ],
   constraints: [
     '首頁使用 Google Maps JavaScript API 顯示大阪難波底圖與合成地點標記；本機 Key 由 .env.local 提供，Staging Key 由 GitHub Environment Secret 注入；最終網域確定後再設定 API 與來源限制。',

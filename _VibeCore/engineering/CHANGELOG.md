@@ -1,3 +1,7 @@
+## 2026-12-06
+
+- eatGoMap 串接合作方 Production Check-in CRUD 與 Place 留言 API，移除地點詳情的頁面記憶體假資料與留言遮罩；新增 realtime／backfill 打卡、0.5 評分、作者編輯／刪除，以及清楚的「新增打卡／記錄這次造訪」按鈕。
+
 ## 2026-12-02
 
 - `world.iDB.Box` 新增實例級 `url` prop，可用完整跨網域端點執行整包上傳、清單、下載與還原；未傳入時維持 Project `indexedDB.apiBase` 或同源 `/api/idb-backups`。Bearer Token 與 Project 標頭仍由既有平台 HTTP 能力附加。

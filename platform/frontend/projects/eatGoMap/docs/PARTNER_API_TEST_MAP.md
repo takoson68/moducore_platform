@@ -24,8 +24,11 @@
 | `GET` | `/places/{place}` | 取得單筆共同收藏 | 已驗證 | 以後端整數 `id` 查詢，HTTP 200 |
 | `PATCH` | `/places/{place}` | 更新共同收藏欄位 | 已驗證 | HTTP 200；五個 `custom_*` 均可部分更新，明確 `null` 可清除；兩位使用者皆可讀寫 |
 | `DELETE` | `/places/{place}` | 軟刪除共同收藏 | 已驗證 | 以後端整數 `id` 刪除，HTTP 204；其後清單不再出現該筆 |
-| `GET` | `/check-ins` | 取得雙方打卡清單 | Production 未部署 | HTTP 404；`The route api/v1/check-ins could not be found.` |
-| `POST` | `/check-ins` | 建立個人打卡 | Production 未部署 | HTTP 404；目前無法建立 Check-in，因此單筆、PATCH、DELETE 權限流程亦無法繼續實測 |
+| `GET` | `/check-ins` | 取得雙方打卡清單 | 已上線並完成唯讀驗證 | 2026-12-06 帶 token HTTP 200；回傳 `data`、`links`、`meta`，目前清單 0 筆 |
+| `POST` | `/check-ins` | 建立個人打卡 | 已上線，前端已串接 | 未以診斷流程新增正式資料；路由未登入正確回 HTTP 401 |
+| `GET／PATCH／DELETE` | `/check-ins/{checkIn}` | 單筆讀取與本人修改／刪除 | 已上線，前端已串接 | 未登入各回 HTTP 401；本人／他人 403 流程仍待用可清理測試資料完成 E2E |
+| `GET／POST` | `/places/{place}/comments` | 地點留言列表與新增 | 已上線，前端已串接 | 2026-12-06 地點 21 列表帶 token HTTP 200，目前 0 筆；未新增正式資料 |
+| `PATCH／DELETE` | `/places/{place}/comments/{comment}` | 本人修改／刪除留言 | 已上線，前端 client 已串接 | 未登入各回 HTTP 401；待用可清理測試資料完成作者權限 E2E |
 
 ## 已驗證流程：使用者清單、登入、身分查詢、撤銷
 
@@ -200,7 +203,7 @@ Julie 更新後，Tako 以自己的 token `GET /places/{place}` 能讀到同一�
 
 本次沒有讓測試文字留在 soft-deleted Place；未修改原有四筆正式收藏。
 
-## Check-in Production route 探測
+## Check-in Production route 歷史探測（已由 2026-12-06 上線結果取代）
 
 測試日期：2026-12-01（Asia/Taipei）。Julie 登入後建立一筆臨時 Place，再依契約呼叫 Check-in 端點；Tako 另行登入，準備驗證共同讀取與本人修改權限。
 
@@ -210,7 +213,7 @@ Julie 更新後，Tako 以自己的 token `GET /places/{place}` 能讀到同一�
 | `GET /check-ins` | HTTP 404，同上 | Production route 未部署 |
 | `GET /check-ins?place_id={id}&page=1` | HTTP 404，同上 | Production route 未部署 |
 
-因建立失敗而沒有 Check-in id，故未呼叫 `GET /check-ins/{checkIn}`、`PATCH`、`DELETE`，也不能驗證其他使用者應回 403 的契約。臨時 Place 已以 HTTP 204 刪除；Julie／Tako 測試 token 均已撤銷，沒有留下測試資料。前端暫不新增 Check-in API client，避免把契約草案誤當成已上線功能。
+此段只保留 2026-12-01 的歷史證據；route 已於 2026-12-06 確認上線，前端也已加入 Check-in 與 Place 留言 client。當時臨時 Place 已以 HTTP 204 刪除；Julie／Tako 測試 token 均已撤銷，沒有留下測試資料。
 
 ## Auth 401 修正複測
 
@@ -232,7 +235,7 @@ Julie 更新後，Tako 以自己的 token `GET /places/{place}` 能讀到同一�
 - 分頁 envelope 中的網址使用 `http://` 而非 `https://`；請確認 Render／Laravel proxy scheme 設定。
 - CORS 目前使用 `Access-Control-Allow-Origin: *`；若後端希望只允許私人 eatGoMap 網域，需要另行收斂 allowlist，並同步保留實際部署來源。
 - Place 的篩選、基本 validation 與查無資料已測；尚未建立超過 20 筆資料實測多頁排序，亦未測併發更新。
-- 請後端確認 Check-in Production 部署時間；目前 `/check-ins` 的 GET／POST 均 HTTP 404。部署後才可繼續單筆、PATCH／DELETE 與本人權限測試。
+- Check-in 與 Place 留言已於 Production 上線；尚待以可清理測試資料完成建立、本人 PATCH／DELETE、另一位使用者 403 與 0.5 評分／2,000 字 validation E2E。
 - 其他契約端點、錯誤格式及資料權限仍待逐項測試。
 
 ## 契約端點盤點（2026-12-01）
@@ -243,8 +246,9 @@ Julie 更新後，Tako 以自己的 token `GET /places/{place}` 能讀到同一�
 |---|---|---|
 | 使用者與 token | `GET /users`、`POST /auth/tokens`、`GET /me`、`DELETE /auth/token` | 主流程與無 token、亂碼 token、撤銷後 token 均已複測；未授權目前正確回 HTTP 401 |
 | 共同收藏與地點欄位 | `GET /places`、`POST /places`、`GET /places/{place}`、`PATCH /places/{place}`、`DELETE /places/{place}` | 主流程均已實測；PATCH 五個 `custom_*`、部分更新、null 清除及兩人共用均通過 |
-| Check-in | `GET /check-ins`、`POST /check-ins`、`GET /check-ins/{checkIn}`、`PATCH /check-ins/{checkIn}`、`DELETE /check-ins/{checkIn}` | Production 的清單與建立 route 實測均 HTTP 404；其餘端點因無法建立資料而未測，尚不可串接 |
-| 照片、獨立留言、Trip／旅遊日誌 | 無 MVP 端點 | 契約明確排除照片與 Trip；獨立留言串亦未列入端點。不可據此推定後續 API 已存在 |
+| Check-in | `GET /check-ins`、`POST /check-ins`、`GET /check-ins/{checkIn}`、`PATCH /check-ins/{checkIn}`、`DELETE /check-ins/{checkIn}` | 2026-12-06 已確認路由與帶 token 列表 HTTP 200，前端已完成 CRUD client 與畫面串接；寫入及權限 E2E 待執行 |
+| Place 留言 | `GET／POST /places/{place}/comments`、`PATCH／DELETE /places/{place}/comments/{comment}` | 2026-12-06 已確認路由與帶 token 列表 HTTP 200，前端已完成 client 與畫面串接；寫入及權限 E2E 待執行 |
+| 照片、Trip／旅遊日誌 | 無 MVP 端點 | 契約明確排除照片與 Trip，不可據此推定後續 API 已存在 |
 
 契約與暫用前端 API／示意資料的完整差異，見 [`2026-12-01 eatGoMap API 與假資料比對`](../../../../../_workspace/_reports/2026-12-01_eatgomap_partner_api_mock_data_comparison.md)。
 

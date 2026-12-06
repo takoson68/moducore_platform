@@ -31,5 +31,5 @@
 - `project.config.js` 已啟用 `map-home` 模組，並由 `/` 公開路由提供可執行的地圖首頁。
 - Project 已具備 `layout/`、`modules/` 與 `styles/` 實作；Google Maps、Places 搜尋、單次瀏覽器定位，以及 Worker API／D1 Place ID 收藏流程均已接入。
 - 地點詳情與使用者自訂欄位目前由 `map-home` Store 經 `world.iDB` 保存於瀏覽器；現行資料流以 [`../decisions/D008_place_id_indexeddb_cache.md`](../decisions/D008_place_id_indexeddb_cache.md) 為準。
-- 打卡、留言、評分與照片仍是頁面內的示意互動，尚未接入正式後端持久化；旅遊日誌頁目前仍為未開放提示。
+- 打卡、個人評分與地點留言已接入正式後端持久化；照片尚未串接，旅遊日誌頁目前仍為未開放提示。
 - 本登錄只說明來源與來源後續狀態；專案方向以 [`../PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) 為準，實作現況須由設定、原始碼與驗證結果確認。

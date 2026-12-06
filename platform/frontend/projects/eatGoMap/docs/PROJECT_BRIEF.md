@@ -12,7 +12,7 @@
 - 已建立 `map-home` 地圖首頁視覺原型與 `/` 公開路由。
 - 已呈現搜尋、分類／距離篩選、合成 Marker、地點卡片與底部導覽；搜尋以 Google Places API (New) 查詢店家／地標與地址。
 - 收藏清單已改以合作方 Place API 為事實來源；`map-home` Store 以後端整數 `id` 保存 `google_place_id`、`category`、`custom_*`、`created_by` 等主紀錄，Google Places 的名稱、地址、電話、座標與快取狀態另存於 `google_details`。Google 座標不覆蓋後端 `latitude`／`longitude`。現行資料流見 [`D009_partner_place_api.md`](../decisions/D009_partner_place_api.md)，日誌頁仍為未開放提示。
-- 地圖底圖與店家／地址搜尋已接入 Google Maps JavaScript API 與 Places API (New)；合作方登入、完整分頁清單、收藏新增／更新／刪除與共同 `custom_*` 已完成 API 及瀏覽器驗收。Check-in Production route 尚未部署，留言與日誌屬下一階段。
+- 地圖底圖與店家／地址搜尋已接入 Google Maps JavaScript API 與 Places API (New)；合作方登入、完整分頁清單、收藏新增／更新／刪除、共同 `custom_*`、Check-in 與 Place 留言已完成串接。日誌屬下一階段。
 
 ## 1. 產品概念
 
@@ -145,7 +145,7 @@
 - 前後端預計維持獨立 Repository；是否另建 `eatGoMap-contracts` 共用契約 Repository，以及採 Submodule、Subtree 或外部連結引用，尚待與後端開發者確認。
 - 地圖供應商、計費／配額與金鑰限制方式。
 - Google 地點搜尋由前端透過 Maps JavaScript API 的 Places library 呼叫；合作方後端仍負責共享收藏與打卡事實。
-- 搜尋結果卡片依合作方 Place API 回傳並載入 Store 的收藏狀態決定主要操作：未收藏可收藏，已收藏顯示「打卡」；收藏狀態可於不同瀏覽器讀取。Check-in Production route 尚未部署，因此打卡尚未串接後端。
+- 搜尋結果卡片依合作方 Place API 回傳並載入 Store 的收藏狀態決定主要操作：未收藏可收藏，已收藏可開啟打卡；收藏狀態可於不同瀏覽器讀取。收藏詳情可讀寫打卡與地點留言。
 - 合作方後端框架、環境、網域、HTTPS、CORS 與自動部署方式。
 - API base URL、版本策略、回應 envelope、錯誤格式、日期時區與分頁規則。
 - 地點去重、外部資料快照更新與來源失效策略。

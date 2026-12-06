@@ -1,10 +1,18 @@
 ---
 status: active
-updated: 2026-12-02
+updated: 2026-12-06
 authority: work-state
 ---
 
 # 當前工作
+
+## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
+
+合作方 HackMD《Eat Travel Map API v1 契約》已以 `takoson68@gmail.com` 權限讀取，文件整理日期為 2026-12-05，Check-in 與 Place 留言標示已部署 Production。實際以帶 `Accept: application/json` 的未登入請求確認所有新路由回 HTTP 401，CORS 預檢回 HTTP 204 並允許 Authorization／Content-Type；再以臨時 Tako token 唯讀驗證 `GET /check-ins?per_page=2&page=1`、`GET /places` 與 `GET /places/{id}/comments?per_page=2&page=1` 均 HTTP 200、分頁 envelope 符合契約，token 隨後 HTTP 204 撤銷，未建立正式資料。
+
+前端新增 `activityApi.js`，涵蓋 Check-in 列表／單筆／建立／修改／刪除與 Place 留言列表／建立／修改／刪除，統一沿用合作方 Bearer Token 並自動讀完分頁。地點詳情已移除頁面記憶體的假打卡／假留言與「下一版開放」遮罩；打卡表單支援 realtime、backfill、日期時間、IANA timezone、0.5 評分與 2,000 字心得，留言支援 2,000 字內容，兩者依目前登入者顯示編輯／刪除。Place Store 另保留 `average_personal_rating` 與 `is_archived`。
+
+依使用者畫面回報修正打卡按鈕的 Pug 屬性誤顯示問題；入口現在顯示綠色勾選圖示、「新增打卡」與「記錄這次造訪」。留言時間以本機時區顯示到分鐘，不顯示秒數；原始 API timestamp 保留於 `datetime`。本機 `http://localhost:5180/` 以 Tako 登入後，地點 21 的 Check-in／留言 GET 均 HTTP 200，按鈕與真實表單可見，Console 無 error／warning；測試 token 已撤銷，未新增打卡或留言。
 
 ## 2026-12-02 IdbBox 跨網域備份端點
 

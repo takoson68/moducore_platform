@@ -5,11 +5,22 @@ import { loadGoogleMaps } from '../googleMaps.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import { eatGoMapMembers } from '../store.js'
 import { getPartnerToken } from '../api/partnerApi.js'
+import {
+  createCheckIn,
+  createPlaceComment,
+  deleteCheckIn,
+  deletePlaceComment,
+  listCheckIns,
+  listPlaceComments,
+  updateCheckIn,
+  updatePlaceComment
+} from '../api/activityApi.js'
 
 const favoriteStore = world.store('eatGoMapFavoriteStore')
 const memberStore = world.store('eatGoMapMemberStore')
 const memberDialog = ref(null)
 const activeMember = computed(() => eatGoMapMembers.find(member => member.id === memberStore.state.memberId))
+const activePartnerUser = computed(() => memberStore.state.partnerUser || null)
 
 const IdbBox = world.iDB.Box
 const indexedDbBackupUrl = import.meta.env.DEV
@@ -49,11 +60,16 @@ const searchMessage = ref('')
 const searchedPlace = ref(null)
 const selectedFavoriteId = ref(null)
 const favoriteDetailTab = ref('comments')
-const isCreatingMockCheckin = ref(false)
-const mockCommentDraft = ref('')
-const mockCheckinDraft = ref({ rating: 0, note: '' })
-const mockCommentsByPlace = ref({})
-const mockCheckinsByPlace = ref({})
+const isCreatingCheckIn = ref(false)
+const editingCheckInId = ref(null)
+const commentDraft = ref('')
+const editingCommentId = ref(null)
+const checkInDraft = ref({ mode: 'realtime', visitedDate: '', visitedTime: '', timezone: 'UTC', rating: '', comment: '' })
+const commentsByPlace = ref({})
+const checkInsByPlace = ref({})
+const activityLoading = ref(false)
+const activitySaving = ref(false)
+const activityError = ref('')
 const isSavingFavorite = ref(false)
 const loadingFavoriteIds = ref(new Set())
 const editingFavoriteId = ref(null)
@@ -183,8 +199,8 @@ const selectedPlace = computed(() => {
   return places.find(place => place.id === selectedPlaceId.value) || null
 })
 const selectedFavorite = computed(() => savedPlaces.value.find(place => place.id === selectedFavoriteId.value) || null)
-const selectedMockComments = computed(() => mockCommentsByPlace.value[selectedFavoriteId.value] || [])
-const selectedMockCheckins = computed(() => mockCheckinsByPlace.value[selectedFavoriteId.value] || [])
+const selectedComments = computed(() => commentsByPlace.value[selectedFavoriteId.value] || [])
+const selectedCheckIns = computed(() => checkInsByPlace.value[selectedFavoriteId.value] || [])
 const hasSelectedPlace = computed(() => Boolean(selectedFavorite.value || selectedMapPoi.value || searchedPlace.value || selectedPlace.value))
 const activePlace = computed(() => {
   if (selectedFavorite.value) {
@@ -347,63 +363,153 @@ function selectMockPlace(placeId) {
   searchMarker = null
 }
 
-function selectFavoritePlace(place) {
+async function selectFavoritePlace(place) {
   selectedPlaceId.value = null
   selectedMapPoi.value = null
   searchedPlace.value = null
   selectedFavoriteId.value = place.id
   favoriteDetailTab.value = 'comments'
-  isCreatingMockCheckin.value = false
-  ensureMockFavoriteRecords(place.id)
+  isCreatingCheckIn.value = false
+  editingCheckInId.value = null
+  editingCommentId.value = null
+  commentDraft.value = ''
   googleMap?.panTo(place.coordinates)
+  await loadPlaceActivity(place.id)
 }
 
-function ensureMockFavoriteRecords(placeId) {
-  if (!mockCommentsByPlace.value[placeId]) {
-    mockCommentsByPlace.value[placeId] = [
-      { id: `${placeId}-comment-1`, author: '小林', avatar: '👩🏻', text: '這間看起來很不錯，找一天一起來吃！', time: '01/16 20:14', mine: false },
-      { id: `${placeId}-comment-2`, author: '阿宇', avatar: '👨🏻', text: '好啊，我把它排進下次行程 😊', time: '01/16 20:36', mine: true }
-    ]
+function localDateParts(date = new Date()) {
+  const visitedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const visitedTime = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`
+  return { visitedDate, visitedTime }
+}
+
+function currentTimezone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+}
+
+function formatCommentTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('zh-TW', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(date)
+}
+
+async function loadPlaceActivity(placeId) {
+  activityLoading.value = true
+  activityError.value = ''
+  try {
+    const [checkIns, comments] = await Promise.all([
+      listCheckIns({ placeId }),
+      listPlaceComments(placeId)
+    ])
+    checkInsByPlace.value = { ...checkInsByPlace.value, [placeId]: checkIns }
+    commentsByPlace.value = { ...commentsByPlace.value, [placeId]: comments }
+  } catch (error) {
+    activityError.value = error?.message || '無法讀取打卡與留言。'
+  } finally {
+    activityLoading.value = false
   }
-  if (!mockCheckinsByPlace.value[placeId]) {
-    mockCheckinsByPlace.value[placeId] = [
-      { id: `${placeId}-checkin-1`, author: '小林', avatar: '👩🏻', time: '2027/01/16 19:20', rating: 5, note: '湯頭很香，份量也剛好。下次想試試看店裡的限定口味！', photoCount: 2 },
-      { id: `${placeId}-checkin-2`, author: '阿宇', avatar: '👨🏻', time: '2027/01/18 12:30', rating: 4, note: '環境舒服，排隊速度比想像中快。', photoCount: 1 }
-    ]
+}
+
+async function submitComment() {
+  const content = commentDraft.value.trim()
+  const placeId = selectedFavoriteId.value
+  if (!placeId || !content || activitySaving.value) return
+  activitySaving.value = true
+  activityError.value = ''
+  try {
+    if (editingCommentId.value) await updatePlaceComment(placeId, editingCommentId.value, content)
+    else await createPlaceComment(placeId, content)
+    editingCommentId.value = null
+    commentDraft.value = ''
+    await loadPlaceActivity(placeId)
+  } catch (error) {
+    activityError.value = error?.message || '留言儲存失敗。'
+  } finally {
+    activitySaving.value = false
   }
 }
 
-function submitMockComment() {
-  const text = mockCommentDraft.value.trim()
-  if (!selectedFavoriteId.value || !text) return
-  ensureMockFavoriteRecords(selectedFavoriteId.value)
-  const now = new Date()
-  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  mockCommentsByPlace.value[selectedFavoriteId.value].push({
-    id: `${selectedFavoriteId.value}-comment-${Date.now()}`,
-    author: '阿宇', avatar: '👨🏻', text, time, mine: true
-  })
-  mockCommentDraft.value = ''
+function beginEditComment(comment) {
+  editingCommentId.value = comment.id
+  commentDraft.value = comment.content || ''
 }
 
-function beginMockCheckin() {
+async function removeComment(comment) {
+  const placeId = selectedFavoriteId.value
+  if (!placeId || !window.confirm('確定刪除這則留言？')) return
+  try {
+    await deletePlaceComment(placeId, comment.id)
+    await loadPlaceActivity(placeId)
+  } catch (error) {
+    activityError.value = error?.message || '留言刪除失敗。'
+  }
+}
+
+function beginCheckIn() {
   favoriteDetailTab.value = 'checkins'
-  isCreatingMockCheckin.value = true
-  mockCheckinDraft.value = { rating: 0, note: '' }
+  isCreatingCheckIn.value = true
+  editingCheckInId.value = null
+  const now = localDateParts()
+  checkInDraft.value = { mode: 'realtime', ...now, timezone: currentTimezone(), rating: '', comment: '' }
 }
 
-function saveMockCheckin() {
-  if (!selectedFavoriteId.value) return
-  ensureMockFavoriteRecords(selectedFavoriteId.value)
-  const now = new Date()
-  const time = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  mockCheckinsByPlace.value[selectedFavoriteId.value].unshift({
-    id: `${selectedFavoriteId.value}-checkin-${Date.now()}`,
-    author: '阿宇', avatar: '👨🏻', time, rating: mockCheckinDraft.value.rating,
-    note: mockCheckinDraft.value.note.trim() || '這次到訪還沒有留下文字心得。', photoCount: 0
-  })
-  isCreatingMockCheckin.value = false
-  showLocationMessage('已新增示意打卡（僅保存在目前頁面）。')
+function beginEditCheckIn(checkIn) {
+  isCreatingCheckIn.value = true
+  editingCheckInId.value = checkIn.id
+  checkInDraft.value = {
+    mode: 'backfill',
+    visitedDate: checkIn.visited_date,
+    visitedTime: checkIn.visited_time || '',
+    timezone: checkIn.timezone,
+    rating: checkIn.personal_rating ?? '',
+    comment: checkIn.comment || ''
+  }
+}
+
+async function saveCheckIn() {
+  const placeId = selectedFavoriteId.value
+  if (!placeId || activitySaving.value) return
+  activitySaving.value = true
+  activityError.value = ''
+  const rating = checkInDraft.value.rating === '' ? null : Number(checkInDraft.value.rating)
+  const fields = {
+    visited_date: checkInDraft.value.visitedDate,
+    visited_time: checkInDraft.value.visitedTime || null,
+    timezone: checkInDraft.value.timezone || currentTimezone(),
+    personal_rating: rating,
+    comment: checkInDraft.value.comment.trim() || null
+  }
+  try {
+    if (editingCheckInId.value) await updateCheckIn(editingCheckInId.value, fields)
+    else await createCheckIn({ place_id: placeId, mode: checkInDraft.value.mode, ...fields })
+    isCreatingCheckIn.value = false
+    editingCheckInId.value = null
+    await Promise.all([loadPlaceActivity(placeId), favoriteStore.hydrate({ force: true })])
+    showLocationMessage('打卡已儲存。')
+  } catch (error) {
+    activityError.value = error?.message || '打卡儲存失敗。'
+  } finally {
+    activitySaving.value = false
+  }
+}
+
+async function removeCheckIn(checkIn) {
+  const placeId = selectedFavoriteId.value
+  if (!placeId || !window.confirm('確定刪除這筆打卡？')) return
+  try {
+    await deleteCheckIn(checkIn.id)
+    await Promise.all([loadPlaceActivity(placeId), favoriteStore.hydrate({ force: true })])
+  } catch (error) {
+    activityError.value = error?.message || '打卡刪除失敗。'
+  }
 }
 
 // 關閉地點卡片並清除目前搜尋、選取與暫存標記。
@@ -425,7 +531,7 @@ function closePlaceCard() {
 
 async function toggleSearchedPlaceSaved() {
   if (!searchedPlace.value) {
-    showLocationMessage('這個示意地點已收藏；打卡功能尚未串接後端。')
+    showLocationMessage('請先選擇要收藏或打卡的地點。')
     return
   }
 
@@ -456,7 +562,7 @@ async function toggleSearchedPlaceSaved() {
 // 底圖 POI 收藏將 Place ID 存入 D1，再以 Place ID 取得並快取詳情。
 async function handlePlacePrimaryAction() {
   if (selectedFavorite.value) {
-    showLocationMessage('打卡、評分與照片功能尚未建立；目前先顯示已保存的個人紀錄。')
+    beginCheckIn()
     return
   }
   if (selectedMapPoi.value) {
@@ -489,7 +595,7 @@ async function handlePlacePrimaryAction() {
     toggleSearchedPlaceSaved()
     return
   }
-  showLocationMessage('打卡功能尚未串接後端。')
+  beginCheckIn()
 }
 
 function selectMode(mode) {
@@ -1046,9 +1152,11 @@ main.map-home
             span.favorite-detail-kicker ★ 共同收藏
             h2 {{ selectedFavorite.displayName }}
             p {{ selectedFavorite.displayAddress || '地址尚未取得' }}
-          button.favorite-checkin-button(type="button" @click="beginMockCheckin")
-            span aria-hidden="true" ◉
-            | 新增打卡
+          button.favorite-checkin-button(type="button" @click="beginCheckIn")
+            span.checkin-button-icon(aria-hidden="true") ✓
+            span.checkin-button-copy
+              strong 新增打卡
+              small 記錄這次造訪
           button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
 
         nav.favorite-detail-tabs(role="tablist" aria-label="地點內容")
@@ -1073,48 +1181,69 @@ main.map-home
               strong 收藏備註
               p {{ selectedFavorite.personalNote || '還沒有留言，之後可以在收藏清單新增自己的備註。' }}
           .favorite-info-summary
-            span {{ selectedMockCheckins.length }} 次打卡
-            span {{ selectedMockCheckins.length ? `${(selectedMockCheckins.reduce((sum, item) => sum + item.rating, 0) / selectedMockCheckins.length).toFixed(1)} ★` : '尚無評分' }}
+            span {{ selectedFavorite.check_ins_count || selectedCheckIns.length }} 次打卡
+            span {{ selectedFavorite.average_personal_rating !== null && selectedFavorite.average_personal_rating !== undefined ? `${selectedFavorite.average_personal_rating} ★` : '尚無評分' }}
 
-        .favorite-detail-panel.checkin-panel(v-else-if="favoriteDetailTab === 'checkins'")
-          form.mock-checkin-form(v-if="isCreatingMockCheckin" @submit.prevent="saveMockCheckin")
+        p.activity-state(v-if="activityLoading") 正在讀取打卡與留言…
+        p.activity-state.error(v-else-if="activityError" role="alert") {{ activityError }}
+
+        .favorite-detail-panel.checkin-panel(v-if="favoriteDetailTab === 'checkins'")
+          form.mock-checkin-form(v-if="isCreatingCheckIn" @submit.prevent="saveCheckIn")
             .mock-form-heading
-              strong 新增打卡
-              button(type="button" aria-label="取消新增打卡" @click="isCreatingMockCheckin = false") ×
-            p.mock-field-label 這次評幾分？
-            .rating-picker(role="group" aria-label="選擇評分")
-              button(v-for="rating in 5" :key="rating" type="button" :aria-label="`${rating} 分`" :class="{ selected: mockCheckinDraft.rating >= rating }" @click="mockCheckinDraft.rating = rating") ★
+              strong {{ editingCheckInId ? '編輯打卡' : '新增打卡' }}
+              button(type="button" aria-label="取消打卡編輯" @click="isCreatingCheckIn = false; editingCheckInId = null") ×
+            label.mock-field-label(v-if="!editingCheckInId")
+              | 打卡方式
+              select(v-model="checkInDraft.mode")
+                option(value="realtime") 現在打卡
+                option(value="backfill") 補登打卡
+            .checkin-date-fields(v-if="checkInDraft.mode === 'backfill' || editingCheckInId")
+              label.mock-field-label
+                | 造訪日期
+                input(v-model="checkInDraft.visitedDate" type="date" required)
+              label.mock-field-label
+                | 造訪時間（可留空）
+                input(v-model="checkInDraft.visitedTime" type="time" step="1")
+            label.mock-field-label
+              | 時區
+              input(v-model="checkInDraft.timezone" type="text" required placeholder="Asia/Taipei")
+            label.mock-field-label
+              | 這次評幾分？
+              input(v-model="checkInDraft.rating" type="number" min="1" max="5" step="0.5" placeholder="1–5，可留空")
             label.mock-field-label(for="mock-checkin-note") 留下這次的心得
-            textarea#mock-checkin-note(v-model="mockCheckinDraft.note" rows="3" maxlength="300" placeholder="例如：餐點、氣氛或下次想試的菜色…")
-            .mock-photo-row
-              span 照片（示意）
-              span.mock-photo-placeholder ＋ 新增照片
-            button.mock-save-button(type="submit") 儲存打卡
+            textarea#mock-checkin-note(v-model="checkInDraft.comment" rows="3" maxlength="2000" placeholder="例如：餐點、氣氛或下次想試的菜色…")
+            button.mock-save-button(type="submit" :disabled="activitySaving") {{ activitySaving ? '儲存中…' : '儲存打卡' }}
           template(v-else)
-            .checkin-record(v-for="checkin in selectedMockCheckins" :key="checkin.id")
-              .checkin-avatar(aria-hidden="true") {{ checkin.avatar }}
+            .checkin-record(v-for="checkin in selectedCheckIns" :key="checkin.id")
+              .checkin-avatar(aria-hidden="true") {{ checkin.user?.avatar_code === 'julie' ? '👩🏻' : '👨🏻' }}
               .checkin-copy
                 .checkin-meta
-                  strong {{ checkin.author }}
-                  time {{ checkin.time }}
-                .checkin-rating(aria-label="評分") {{ '★'.repeat(checkin.rating) }}{{ '☆'.repeat(5 - checkin.rating) }}
-                p {{ checkin.note }}
-                .checkin-photo-placeholder(v-if="checkin.photoCount") ▧ {{ checkin.photoCount }} 張照片
+                  strong {{ checkin.user?.display_name || '使用者' }}
+                  time {{ checkin.visited_date }} {{ checkin.visited_time || '' }}
+                .checkin-rating(v-if="checkin.personal_rating !== null" aria-label="評分") {{ checkin.personal_rating }} ★
+                p {{ checkin.comment || '這次到訪沒有留下文字心得。' }}
+                .record-actions(v-if="checkin.user?.id === activePartnerUser?.id")
+                  button(type="button" @click="beginEditCheckIn(checkin)") 編輯
+                  button(type="button" @click="removeCheckIn(checkin)") 刪除
+            p.activity-empty(v-if="!selectedCheckIns.length") 還沒有打卡紀錄。
 
-        .favorite-detail-panel.comments-panel(v-else)
-          .comments-preview-content(inert aria-hidden="true")
+        .favorite-detail-panel.comments-panel(v-if="favoriteDetailTab === 'comments'")
+          .comments-preview-content
             .comment-list(aria-live="polite")
-              .comment-row(v-for="comment in selectedMockComments" :key="comment.id" :class="{ mine: comment.mine }")
-                .comment-avatar(v-if="!comment.mine" aria-hidden="true") {{ comment.avatar }}
+              .comment-row(v-for="comment in selectedComments" :key="comment.id" :class="{ mine: comment.user?.id === activePartnerUser?.id }")
+                .comment-avatar(v-if="comment.user?.id !== activePartnerUser?.id" aria-hidden="true") {{ comment.user?.avatar_code === 'julie' ? '👩🏻' : '👨🏻' }}
                 .comment-content
-                  strong(v-if="!comment.mine") {{ comment.author }}
-                  p {{ comment.text }}
-                  time {{ comment.time }}
-                .comment-avatar(v-if="comment.mine" aria-hidden="true") {{ comment.avatar }}
-            form.comment-composer(@submit.prevent="submitMockComment")
-              input(v-model="mockCommentDraft" type="text" maxlength="300" placeholder="留言討論這個地點…" aria-label="輸入地點留言")
-              button(type="submit" :disabled="!mockCommentDraft.trim()" aria-label="送出留言") ➤
-          .comments-coming-soon(role="status") 下一版開放功能
+                  strong(v-if="comment.user?.id !== activePartnerUser?.id") {{ comment.user?.display_name || '使用者' }}
+                  p {{ comment.content }}
+                  time(:datetime="comment.created_at" :title="comment.created_at") {{ formatCommentTime(comment.created_at) }}
+                  .record-actions(v-if="comment.user?.id === activePartnerUser?.id")
+                    button(type="button" @click="beginEditComment(comment)") 編輯
+                    button(type="button" @click="removeComment(comment)") 刪除
+                .comment-avatar(v-if="comment.user?.id === activePartnerUser?.id" aria-hidden="true") {{ comment.user?.avatar_code === 'julie' ? '👩🏻' : '👨🏻' }}
+              p.activity-empty(v-if="!selectedComments.length") 還沒有留言。
+            form.comment-composer(@submit.prevent="submitComment")
+              input(v-model="commentDraft" type="text" maxlength="2000" :placeholder="editingCommentId ? '修改留言…' : '留言討論這個地點…'" aria-label="輸入地點留言")
+              button(type="submit" :disabled="!commentDraft.trim() || activitySaving" :aria-label="editingCommentId ? '更新留言' : '送出留言'") {{ editingCommentId ? '✓' : '➤' }}
 
       article.place-card(v-else-if="hasSelectedPlace" :class="{ 'poi-action-card': selectedMapPoi }")
         button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
@@ -1590,16 +1719,40 @@ main.map-home
 .favorite-checkin-button
   display: flex
   align-items: center
-  gap: 5px
-  padding: 8px 9px
+  gap: 8px
+  min-width: 112px
+  padding: 7px 10px
   border: 1px solid #10a69b
-  border-radius: 10px
-  background: white
+  border-radius: 12px
+  background: #effaf7
   color: #078d84
-  font-size: 11px
-  font-weight: 800
   white-space: nowrap
   cursor: pointer
+
+.checkin-button-icon
+  width: 25px
+  height: 25px
+  display: grid
+  place-items: center
+  border-radius: 50%
+  background: #08a99d
+  color: white
+  font-size: 14px
+  font-weight: 900
+
+.checkin-button-copy
+  display: grid
+  gap: 1px
+  text-align: left
+
+.checkin-button-copy strong
+  font-size: 11px
+  line-height: 1.1
+
+.checkin-button-copy small
+  color: #5b7e78
+  font-size: 8px
+  font-weight: 600
 
 .favorite-detail-header .close-card
   top: 5px
@@ -1681,21 +1834,6 @@ main.map-home
   grid-template-rows: minmax(0, 1fr) auto
   gap: 10px
   min-height: 0
-
-.comments-coming-soon
-  position: absolute
-  inset: 0
-  z-index: 1
-  display: grid
-  place-items: center
-  border-radius: 14px
-  background: rgba(255, 253, 249, .76)
-  color: #31534d
-  font-size: 15px
-  font-weight: 800
-  letter-spacing: .04em
-  text-align: center
-  backdrop-filter: blur(2px)
 
 .comment-list
   display: flex
@@ -1841,9 +1979,26 @@ main.map-home
   cursor: pointer
 
 .mock-field-label
+  display: grid
+  gap: 5px
   color: #46534f
   font-size: 10px
   font-weight: 800
+
+.mock-field-label input,
+.mock-field-label select
+  min-height: 34px
+  padding: 6px 8px
+  border: 1px solid #d6dad6
+  border-radius: 9px
+  background: white
+  color: #34413d
+  font: inherit
+
+.checkin-date-fields
+  display: grid
+  grid-template-columns: 1fr 1fr
+  gap: 8px
 
 .mock-checkin-form > p
   margin: 0
@@ -1894,6 +2049,35 @@ main.map-home
   color: white
   font-size: 12px
   font-weight: 800
+  cursor: pointer
+
+.mock-save-button:disabled
+  opacity: .55
+  cursor: default
+
+.activity-state,
+.activity-empty
+  margin: 0
+  padding: 10px 14px
+  color: #66726e
+  font-size: 11px
+
+.activity-state.error
+  color: #a5443a
+
+.record-actions
+  display: flex
+  justify-content: flex-end
+  gap: 5px
+  margin-top: 5px
+
+.record-actions button
+  padding: 3px 7px
+  border: 1px solid #c8d5d1
+  border-radius: 999px
+  background: white
+  color: #51716a
+  font-size: 9px
   cursor: pointer
 
 .favorites-page

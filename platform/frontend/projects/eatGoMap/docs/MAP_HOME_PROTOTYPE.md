@@ -19,7 +19,7 @@
 - Places 搜尋建議選取會取得當次顯示所需的名稱、地址、座標與電話，並補入主紀錄的 `google_details`。後端 `custom_*`、`latitude`、`longitude` 等欄位保留 API 回傳值，不由 Google 資料覆蓋。
 - 收藏頁中仍在快取期限內的座標會畫成高辨識亮紫色星號 Marker；點擊 Marker 會開啟 eatGoMap 自有地點卡，顯示共同自訂名稱、地址、電話、評分與備註。缺少資料或超過 30 天時，以 Google Place ID 查詢並更新地點詳情。詳見 [`D009_partner_place_api.md`](../decisions/D009_partner_place_api.md)。
 - 卡片右上角 × 會清除選取地點、搜尋建議與搜尋欄內容，並移除搜尋結果暫存 Marker。
-- 選取搜尋結果後，地點卡片顯示 Google 回傳的名稱與地址；未收藏時可收藏，已收藏時主要按鈕顯示「打卡」。收藏狀態由合作方 Place API 保存，Store 維護 API 狀態投影與 IndexedDB 快取；打卡尚未串接後端。
+- 選取搜尋結果後，地點卡片顯示 Google 回傳的名稱與地址；未收藏時可收藏，已收藏時可新增打卡。收藏狀態由合作方 Place API 保存，Store 維護 API 狀態投影與 IndexedDB 快取；打卡與地點留言直接使用合作方 API。
 - 地圖預設中心為台北中山區；載入時即向瀏覽器請求目前位置，成功後將 Google 地圖移至目前座標並顯示藍色定位點。右側定位按鈕使用 SVG 準星圖示並可重試；定位失敗時提示檢查 GPS、瀏覽器位置權限或 HTTPS 連線。
 - 首頁初始時不預選地點，也不顯示地點資訊卡；使用者選取搜尋結果或點選地圖地點標記後才顯示卡片。切換美食／旅遊篩選不會自動選取其他地點。
 - 左上角品牌標誌與標題可點擊重新載入網站，方便安裝為主畫面捷徑後手動取得最新部署版本。
@@ -33,7 +33,7 @@
 - 目前定位只在地圖初次載入時或使用者點擊重試時取得單次位置；不持續追蹤、不分享位置，亦不寫入後端。
 - IndexedDB 保存後端 Place 主紀錄與 `google_details`；舊版以 Google Place ID 為 key 的紀錄只用於補入 Google 顯示資料，不自動刪除。
 - 後端經緯度欄位尚在討論；目前只保留 API 回傳值，Google 座標存於 `google_details.coordinates`。
-- `PATCH` 共同自訂欄位已完成串接；Check-in Production route 尚未部署，留言、照片及日誌仍顯示下一版開放。
+- `PATCH` 共同自訂欄位、Check-in CRUD 與 Place 留言 CRUD 已完成串接；照片及日誌仍未開放。
 
 ## 本機地圖設定
 
