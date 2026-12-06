@@ -1,5 +1,6 @@
 ## 2026-12-06
 
+- 已發布 eatGoMap Staging `dep_eatgomap_v0.1.23`（Commit `b69825d`）；地圖收藏詳情預設開啟打卡、留言清單內部捲動、精簡打卡按鈕與右上統計已上線，部署與 Smoke Gate 全部通過。
 - 已發布 eatGoMap Staging `dep_eatgomap_v0.1.22`（Commit `5c0d432`）；GitHub Actions 建置、Worker／D1 Gate、部署、公開端點與 eatGoMap API persistence smoke 全部通過，Release ZIP／manifest／SHA-256 已發布。
 - eatGoMap 串接合作方 Production Check-in CRUD 與 Place 留言 API，移除地點詳情的頁面記憶體假資料與留言遮罩；新增 realtime／backfill 打卡、0.5 評分、作者編輯／刪除，以及清楚的「新增打卡／記錄這次造訪」按鈕。
 

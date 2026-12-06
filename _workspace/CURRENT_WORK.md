@@ -8,6 +8,8 @@ authority: work-state
 
 ## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
 
+已發布介面修正版 Staging `dep_eatgomap_v0.1.23`，功能 Commit `b69825de5fa958899ffce1f0eb32b69352d67e98`。GitHub Actions run `47620841002` 的建置、Worker 測試、D1 Gate、Cloudflare 部署、公開端點與 eatGoMap API persistence smoke 均成功；Release 三項資產完整。線上首頁載入新版 `assets/index-D07vL6sR.js`，可核對到打卡統計、活動載入與留言輸入內容。
+
 地圖上的收藏 Marker 點開後，地點詳情預設切到「打卡」分頁；使用者仍可手動切換資訊與留言。地點詳情的載入／錯誤狀態與內容面板改為互斥，避免產生額外 Grid row；一般內容及留言清單在超過可視高度時顯示內部垂直捲軸，標頭、分頁與留言輸入區維持可見。右上角打卡入口依畫面回饋精簡為較小、靠右對齊的圓形 icon 與「打卡」字樣，打卡次數與平均星數移到該按鈕上方，資訊面板底部不再重複顯示。
 
 已發布 Staging `dep_eatgomap_v0.1.22`，功能 Commit `5c0d432286ea3046b8a38580992d028b9662a6cc`。GitHub Actions run `47619235297` 成功，完成前端建置、Worker 測試、D1 Schema 相容檢查與 migration、Worker／Static Assets 部署、公開端點及 eatGoMap API persistence smoke；不可變 Release 的 ZIP、manifest 與 SHA-256 均已發布。線上 `https://eatgomap-staging.takoson68.workers.dev/` HTTP 200，載入資產 `index-B2h_hYIZ.js`，可核對到「新增打卡」、「記錄這次造訪」、「留言討論這個地點」與活動載入文案。
