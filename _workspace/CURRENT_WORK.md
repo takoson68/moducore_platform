@@ -8,6 +8,8 @@ authority: work-state
 
 ## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
 
+已發布 Staging `dep_eatgomap_v0.1.24`，功能 Commit `ecff24112be8116d02181fc7acbd587014028267`。GitHub Actions run `47631596190` 的建置、Worker 測試、D1 Gate、Cloudflare 部署、公開端點與 eatGoMap API persistence smoke 均成功；Release ZIP／manifest／SHA-256 完整。線上載入 `index-Qq9HYh0Y.js`、`style-BeJohWnB.css` 及透明男女 SVG，可核對到整數角色評分、收藏分類與平均統計內容。
+
 Place 清單改為在取得 GPS 後以 `GET /places?page=…&latitude=…&longitude=…&radius=…` 傳送目前位置與 1／3／5 公里顯示半徑；首次自動定位、右下角定位按鈕與半徑切換都呼叫同一條 Store／API 流程。Store 保存本次位置篩選，使打卡後的強制 hydrate 不會退回無位置參數。2026-12-06 實測 Production 對多組位置參數仍回相同 11 筆且不驗證非法值，故目前先完成前端契約，實際範圍篩選仍待後端啟用。
 
 收藏清單的編輯與顯示已移除 `custom_rating`／共同評分；儲存收藏欄位時也不再把 `custom_rating` 放入 PATCH，避免覆蓋後端既有值。評分只由個人打卡的整數星形介面建立。收藏分類由下拉選單改為「美食／景點」兩個直接點選的按鈕，使用 `aria-pressed` 與選取樣式呈現目前值。
