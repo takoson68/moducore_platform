@@ -8,6 +8,8 @@ authority: work-state
 
 ## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
 
+已發布 Staging `dep_eatgomap_v0.1.22`，功能 Commit `5c0d432286ea3046b8a38580992d028b9662a6cc`。GitHub Actions run `47619235297` 成功，完成前端建置、Worker 測試、D1 Schema 相容檢查與 migration、Worker／Static Assets 部署、公開端點及 eatGoMap API persistence smoke；不可變 Release 的 ZIP、manifest 與 SHA-256 均已發布。線上 `https://eatgomap-staging.takoson68.workers.dev/` HTTP 200，載入資產 `index-B2h_hYIZ.js`，可核對到「新增打卡」、「記錄這次造訪」、「留言討論這個地點」與活動載入文案。
+
 合作方 HackMD《Eat Travel Map API v1 契約》已以 `takoson68@gmail.com` 權限讀取，文件整理日期為 2026-12-05，Check-in 與 Place 留言標示已部署 Production。實際以帶 `Accept: application/json` 的未登入請求確認所有新路由回 HTTP 401，CORS 預檢回 HTTP 204 並允許 Authorization／Content-Type；再以臨時 Tako token 唯讀驗證 `GET /check-ins?per_page=2&page=1`、`GET /places` 與 `GET /places/{id}/comments?per_page=2&page=1` 均 HTTP 200、分頁 envelope 符合契約，token 隨後 HTTP 204 撤銷，未建立正式資料。
 
 前端新增 `activityApi.js`，涵蓋 Check-in 列表／單筆／建立／修改／刪除與 Place 留言列表／建立／修改／刪除，統一沿用合作方 Bearer Token 並自動讀完分頁。地點詳情已移除頁面記憶體的假打卡／假留言與「下一版開放」遮罩；打卡表單支援 realtime、backfill、日期時間、IANA timezone、0.5 評分與 2,000 字心得，留言支援 2,000 字內容，兩者依目前登入者顯示編輯／刪除。Place Store 另保留 `average_personal_rating` 與 `is_archived`。
