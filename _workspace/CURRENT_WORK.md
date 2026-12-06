@@ -8,6 +8,8 @@ authority: work-state
 
 ## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
 
+地圖上的收藏 Marker 點開後，地點詳情預設切到「打卡」分頁；使用者仍可手動切換資訊與留言。地點詳情的載入／錯誤狀態與內容面板改為互斥，避免產生額外 Grid row；一般內容及留言清單在超過可視高度時顯示內部垂直捲軸，標頭、分頁與留言輸入區維持可見。右上角打卡入口依畫面回饋精簡為較小、靠右對齊的圓形 icon 與「打卡」字樣，打卡次數與平均星數移到該按鈕上方，資訊面板底部不再重複顯示。
+
 已發布 Staging `dep_eatgomap_v0.1.22`，功能 Commit `5c0d432286ea3046b8a38580992d028b9662a6cc`。GitHub Actions run `47619235297` 成功，完成前端建置、Worker 測試、D1 Schema 相容檢查與 migration、Worker／Static Assets 部署、公開端點及 eatGoMap API persistence smoke；不可變 Release 的 ZIP、manifest 與 SHA-256 均已發布。線上 `https://eatgomap-staging.takoson68.workers.dev/` HTTP 200，載入資產 `index-B2h_hYIZ.js`，可核對到「新增打卡」、「記錄這次造訪」、「留言討論這個地點」與活動載入文案。
 
 合作方 HackMD《Eat Travel Map API v1 契約》已以 `takoson68@gmail.com` 權限讀取，文件整理日期為 2026-12-05，Check-in 與 Place 留言標示已部署 Production。實際以帶 `Accept: application/json` 的未登入請求確認所有新路由回 HTTP 401，CORS 預檢回 HTTP 204 並允許 Authorization／Content-Type；再以臨時 Tako token 唯讀驗證 `GET /check-ins?per_page=2&page=1`、`GET /places` 與 `GET /places/{id}/comments?per_page=2&page=1` 均 HTTP 200、分頁 envelope 符合契約，token 隨後 HTTP 204 撤銷，未建立正式資料。

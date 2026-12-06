@@ -368,7 +368,7 @@ async function selectFavoritePlace(place) {
   selectedMapPoi.value = null
   searchedPlace.value = null
   selectedFavoriteId.value = place.id
-  favoriteDetailTab.value = 'comments'
+  favoriteDetailTab.value = 'checkins'
   isCreatingCheckIn.value = false
   editingCheckInId.value = null
   editingCommentId.value = null
@@ -1152,11 +1152,13 @@ main.map-home
             span.favorite-detail-kicker ★ 共同收藏
             h2 {{ selectedFavorite.displayName }}
             p {{ selectedFavorite.displayAddress || '地址尚未取得' }}
-          button.favorite-checkin-button(type="button" @click="beginCheckIn")
-            span.checkin-button-icon(aria-hidden="true") ✓
-            span.checkin-button-copy
-              strong 新增打卡
-              small 記錄這次造訪
+          .favorite-header-actions
+            .favorite-checkin-summary(aria-label="打卡統計")
+              span {{ selectedFavorite.check_ins_count || selectedCheckIns.length }} 次
+              span {{ selectedFavorite.average_personal_rating !== null && selectedFavorite.average_personal_rating !== undefined ? `${selectedFavorite.average_personal_rating} ★` : '— ★' }}
+            button.favorite-checkin-button(type="button" @click="beginCheckIn")
+              span.checkin-button-icon(aria-hidden="true") ✓
+              span 打卡
           button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
 
         nav.favorite-detail-tabs(role="tablist" aria-label="地點內容")
@@ -1164,7 +1166,7 @@ main.map-home
           button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'checkins'" :class="{ active: favoriteDetailTab === 'checkins' }" @click="favoriteDetailTab = 'checkins'") 打卡
           button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'comments'" :class="{ active: favoriteDetailTab === 'comments' }" @click="favoriteDetailTab = 'comments'") 留言
 
-        .favorite-detail-panel(v-if="favoriteDetailTab === 'info'")
+        .favorite-detail-panel(v-if="!activityLoading && !activityError && favoriteDetailTab === 'info'")
           .favorite-info-row
             span.detail-icon ◉
             div
@@ -1180,14 +1182,10 @@ main.map-home
             div
               strong 收藏備註
               p {{ selectedFavorite.personalNote || '還沒有留言，之後可以在收藏清單新增自己的備註。' }}
-          .favorite-info-summary
-            span {{ selectedFavorite.check_ins_count || selectedCheckIns.length }} 次打卡
-            span {{ selectedFavorite.average_personal_rating !== null && selectedFavorite.average_personal_rating !== undefined ? `${selectedFavorite.average_personal_rating} ★` : '尚無評分' }}
-
         p.activity-state(v-if="activityLoading") 正在讀取打卡與留言…
         p.activity-state.error(v-else-if="activityError" role="alert") {{ activityError }}
 
-        .favorite-detail-panel.checkin-panel(v-if="favoriteDetailTab === 'checkins'")
+        .favorite-detail-panel.checkin-panel(v-if="!activityLoading && !activityError && favoriteDetailTab === 'checkins'")
           form.mock-checkin-form(v-if="isCreatingCheckIn" @submit.prevent="saveCheckIn")
             .mock-form-heading
               strong {{ editingCheckInId ? '編輯打卡' : '新增打卡' }}
@@ -1227,7 +1225,7 @@ main.map-home
                   button(type="button" @click="removeCheckIn(checkin)") 刪除
             p.activity-empty(v-if="!selectedCheckIns.length") 還沒有打卡紀錄。
 
-        .favorite-detail-panel.comments-panel(v-if="favoriteDetailTab === 'comments'")
+        .favorite-detail-panel.comments-panel(v-if="!activityLoading && !activityError && favoriteDetailTab === 'comments'")
           .comments-preview-content
             .comment-list(aria-live="polite")
               .comment-row(v-for="comment in selectedComments" :key="comment.id" :class="{ mine: comment.user?.id === activePartnerUser?.id }")
@@ -1716,43 +1714,47 @@ main.map-home
   text-overflow: ellipsis
   white-space: nowrap
 
+.favorite-header-actions
+  display: grid
+  justify-items: end
+  gap: 4px
+
+.favorite-checkin-summary
+  display: flex
+  justify-content: flex-end
+  gap: 7px
+  padding-right: 2px
+  color: #6a7571
+  font-size: 9px
+  font-weight: 800
+  white-space: nowrap
+
 .favorite-checkin-button
   display: flex
   align-items: center
-  gap: 8px
-  min-width: 112px
-  padding: 7px 10px
+  justify-self: end
+  gap: 6px
+  min-width: 64px
+  padding: 5px 9px 5px 6px
   border: 1px solid #10a69b
-  border-radius: 12px
+  border-radius: 10px
   background: #effaf7
   color: #078d84
+  font-size: 11px
+  font-weight: 800
   white-space: nowrap
   cursor: pointer
 
 .checkin-button-icon
-  width: 25px
-  height: 25px
+  width: 22px
+  height: 22px
   display: grid
   place-items: center
   border-radius: 50%
   background: #08a99d
   color: white
-  font-size: 14px
+  font-size: 12px
   font-weight: 900
-
-.checkin-button-copy
-  display: grid
-  gap: 1px
-  text-align: left
-
-.checkin-button-copy strong
-  font-size: 11px
-  line-height: 1.1
-
-.checkin-button-copy small
-  color: #5b7e78
-  font-size: 8px
-  font-weight: 600
 
 .favorite-detail-header .close-card
   top: 5px
@@ -1782,6 +1784,7 @@ main.map-home
   min-height: 0
   overflow-y: auto
   overscroll-behavior: contain
+  scrollbar-gutter: stable
   padding: 12px
 
 .favorite-info-row
@@ -1808,12 +1811,6 @@ main.map-home
   font-size: 11px
   line-height: 1.5
 
-.favorite-info-summary
-  display: flex
-  gap: 7px
-  margin-top: 8px
-
-.favorite-info-summary span,
 .checkin-photo-placeholder
   padding: 5px 8px
   border-radius: 999px
@@ -1839,6 +1836,11 @@ main.map-home
   display: flex
   flex-direction: column
   gap: 10px
+  min-height: 0
+  overflow-y: auto
+  overscroll-behavior: contain
+  scrollbar-gutter: stable
+  padding-right: 3px
 
 .comment-row
   display: flex
