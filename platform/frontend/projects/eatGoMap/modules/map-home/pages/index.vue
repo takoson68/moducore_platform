@@ -1531,10 +1531,11 @@ main.map-home
   background: transparent
   cursor: pointer
 
-.search-avatar svg
+.search-avatar .member-avatar-image
   display: block
   width: 100%
   height: 100%
+  object-fit: contain
 
 .member-picker
   position: fixed
@@ -1594,9 +1595,10 @@ main.map-home
   background: #e6f5ef
   border-color: var(--egm-green-700)
 
-.member-option svg
-  width: 64px
-  height: 64px
+.member-option .member-avatar-image
+  width: 80px
+  height: 80px
+  object-fit: contain
 
 .member-picker-cancel
   margin-top: 18px
