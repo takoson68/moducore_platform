@@ -1,5 +1,6 @@
 ## 2026-12-06
 
+- 已發布 eatGoMap Staging `dep_eatgomap_v0.1.28`（Commit `28920d2`）；登入使用者選擇器與頁首頭像統一改用透明男女角色 SVG，部署與 Smoke Gate 全部通過。
 - 已發布 eatGoMap Staging `dep_eatgomap_v0.1.27`（Commit `5efdaa1`）；Place 位置篩選的 `radius` 從公里值修正為公尺值，UI 的 1／3／5 公里會送出 1000／3000／5000，部署與 Smoke Gate 全部通過。
 - 已發布 eatGoMap Staging `dep_eatgomap_v0.1.26`（Commit `046a2da`）；新增或編輯打卡時會隱藏右上打卡入口，部署與 Smoke Gate 全部通過。
 - 已發布 eatGoMap Staging `dep_eatgomap_v0.1.24`（Commit `ecff241`）；位置／半徑 Place 查詢、收藏分類點選、搜尋卡打卡跳轉、取消共同評分與透明男女角色評分已上線，部署與 Smoke Gate 全部通過。

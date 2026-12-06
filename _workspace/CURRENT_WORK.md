@@ -8,6 +8,8 @@ authority: work-state
 
 ## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
 
+已發布 Staging `dep_eatgomap_v0.1.28`，功能 Commit `28920d2887a4a65f2ff1771da105aee799badb02`。登入使用者選擇器與頁首目前使用者頭像已移除舊版內嵌人物圖，統一使用透明背景的 `man-icon.svg`／`woman-icon.svg`，與評分、打卡及留言畫面一致。GitHub Actions run `47639063586` 的部署與 Smoke Gate 全部成功，Release 資產完整，線上載入 `index-C88Ah04Z.js` 與 `style-DOMlT8fE.css`。
+
 已發布 Staging `dep_eatgomap_v0.1.27`，功能 Commit `5efdaa14babcaa426fce6c183f79d2c8bfb8ab8d`。`GET /places` 的 `radius` 已依合作方契約改用公尺；UI 仍顯示 1／3／5 公里，請求分別送出 1000／3000／5000。GitHub Actions run `47634463155` 的部署與 Smoke Gate 全部成功，Release 資產完整，線上載入 `index-DmVIvBgS.js`。
 
 已發布 Staging `dep_eatgomap_v0.1.26`，功能 Commit `046a2da269c80e1d4800a23c13d9d99ce88e97a8`。GitHub Actions run `47633629845` 的建置、Worker 測試、D1 Gate、Cloudflare 部署、公開端點與 eatGoMap API persistence smoke 均成功；Release ZIP／manifest／SHA-256 完整。線上載入 `index-uERe_Piz.js` 與 `style-BeJohWnB.css`。進入新增或編輯打卡表單時，右上角打卡入口會隱藏，離開編輯狀態後才恢復顯示，避免使用者誤判目前是否正在編輯。
