@@ -367,7 +367,7 @@ function selectMockPlace(placeId) {
   searchMarker = null
 }
 
-async function selectFavoritePlace(place) {
+async function selectFavoritePlace(place, { openCheckInForm = false } = {}) {
   selectedPlaceId.value = null
   selectedMapPoi.value = null
   searchedPlace.value = null
@@ -377,6 +377,7 @@ async function selectFavoritePlace(place) {
   editingCheckInId.value = null
   editingCommentId.value = null
   commentDraft.value = ''
+  if (openCheckInForm) beginCheckIn()
   googleMap?.panTo(place.coordinates)
   await loadPlaceActivity(place.id)
 }
@@ -604,8 +605,7 @@ async function handlePlacePrimaryAction() {
     showLocationMessage('找不到這個收藏地點的資料，請重新整理後再試。')
     return
   }
-  await selectFavoritePlace(saved)
-  beginCheckIn()
+  await selectFavoritePlace(saved, { openCheckInForm: true })
 }
 
 function selectMode(mode) {
