@@ -620,6 +620,10 @@ function selectedRadiusKm() {
   return Number(distance.value.match(/\d+/)?.[0]) || 1
 }
 
+function selectedRadiusMeters() {
+  return selectedRadiusKm() * 1000
+}
+
 async function refreshFavoritesForLocation(coordinates) {
   if (!coordinates) return
   await favoriteStore.hydrate({
@@ -627,7 +631,7 @@ async function refreshFavoritesForLocation(coordinates) {
     filters: {
       latitude: Number(coordinates.lat.toFixed(6)),
       longitude: Number(coordinates.lng.toFixed(6)),
-      radius: selectedRadiusKm()
+      radius: selectedRadiusMeters()
     }
   })
 }

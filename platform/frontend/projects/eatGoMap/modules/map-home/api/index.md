@@ -15,7 +15,7 @@
 
 - Base URL 預設為合作方 Production API；可由 `VITE_EATGOMAP_API_BASE_URL` 覆寫。
 - 所有受保護的收藏請求使用 `Authorization: Bearer <token>`。
-- 登入、切換使用者或還原有效 session 後，頁面會先取得 GPS 位置，再以 `latitude`、`longitude` 與公里制 `radius` 強制 hydrate `GET /places`；右下角重新定位及半徑切換沿用相同流程。
+- 登入、切換使用者或還原有效 session 後，頁面會先取得 GPS 位置，再以 `latitude`、`longitude` 與公尺制 `radius` 強制 hydrate `GET /places`；UI 的 1／3／5 公里會分別送出 1000／3000／5000，右下角重新定位及半徑切換沿用相同流程。
 - `/me` 回 HTTP 401 時視為 session 已失效，立即清除本機 token 並回到使用者選擇器；撤銷已失效 token 的 401 視同已登出，不阻止重新登入。
 - `GET /places` 每頁保留相同 `latitude`、`longitude`、`radius` 查詢，依 `{ data, meta, links }` 讀取共同收藏列表，並依 `meta.last_page` 用 HTTPS base URL 自行請求全部頁面，不跟隨回應內目前錯誤的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
 - 前端不再呼叫暫用的 `/api/eatgomap/favorites`；該路徑若仍存在於平台 Worker，只是舊部署／回退相容入口，不是目前 eatGoMap 收藏資料來源。
