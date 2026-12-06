@@ -1,13 +1,17 @@
 import { requestPartnerApi } from './partnerApi.js'
 
-export async function listFavorites() {
+export async function listFavorites({ latitude, longitude, radius } = {}) {
   const items = []
   let page = 1
   let firstMeta = null
   let firstLinks = null
   let lastPage = 1
   do {
-    const payload = await requestPartnerApi(`/places?page=${page}`)
+    const query = new URLSearchParams({ page: String(page) })
+    if (Number.isFinite(latitude)) query.set('latitude', String(latitude))
+    if (Number.isFinite(longitude)) query.set('longitude', String(longitude))
+    if (Number.isFinite(radius)) query.set('radius', String(radius))
+    const payload = await requestPartnerApi(`/places?${query}`)
     items.push(...(Array.isArray(payload?.data) ? payload.data : []))
     if (page === 1) {
       firstMeta = payload?.meta || null

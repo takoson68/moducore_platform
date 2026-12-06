@@ -15,13 +15,13 @@
 
 - Base URL 預設為合作方 Production API；可由 `VITE_EATGOMAP_API_BASE_URL` 覆寫。
 - 所有受保護的收藏請求使用 `Authorization: Bearer <token>`。
-- 登入、切換使用者或還原有效 session 後，頁面會立即強制 hydrate `GET /places`；收藏載入不依賴 Google Maps Key 或地圖初始化是否成功。
+- 登入、切換使用者或還原有效 session 後，頁面會先取得 GPS 位置，再以 `latitude`、`longitude` 與公里制 `radius` 強制 hydrate `GET /places`；右下角重新定位及半徑切換沿用相同流程。
 - `/me` 回 HTTP 401 時視為 session 已失效，立即清除本機 token 並回到使用者選擇器；撤銷已失效 token 的 401 視同已登出，不阻止重新登入。
-- `GET /places` 依 `{ data, meta, links }` 讀取共同收藏列表，並依 `meta.last_page` 用 HTTPS base URL 自行請求全部頁面，不跟隨回應內目前錯誤的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
+- `GET /places` 每頁保留相同 `latitude`、`longitude`、`radius` 查詢，依 `{ data, meta, links }` 讀取共同收藏列表，並依 `meta.last_page` 用 HTTPS base URL 自行請求全部頁面，不跟隨回應內目前錯誤的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
 - 前端不再呼叫暫用的 `/api/eatgomap/favorites`；該路徑若仍存在於平台 Worker，只是舊部署／回退相容入口，不是目前 eatGoMap 收藏資料來源。
 - `PATCH /places/{place}` 更新 `category` 與共同 `custom_name`、`custom_address`、`custom_phone`、`custom_note`、`custom_rating`；分類只送 `food` 或 `attraction`，空白自訂欄位明確送 `null` 清除，成功回應再寫入 IndexedDB，不先做本機假更新。
 - Google Places 的名稱、地址、電話與座標存放在 `google_details`，不改名或覆蓋後端 `latitude`／`longitude`。
 - 舊版以 Google Place ID 為 key 的 IndexedDB 紀錄只用來補入 `google_details`，不在讀取新清單時刪除。
 - 後端 Place 清單是收藏事實來源；分頁 metadata 由 API client 保留，不把未載入頁面誤判成完整清單。
-- 地點詳情的「打卡」以 `GET /check-ins?place_id={id}` 讀取；建立支援 realtime／backfill，評分為 1–5 且以 0.5 遞增，心得最多 2,000 字。只有作者本人顯示修改與刪除操作。
+- 地點詳情的「打卡」以 `GET /check-ins?place_id={id}` 讀取；建立支援 realtime／backfill，前端評分只送 1–5 整數，心得最多 2,000 字。只有作者本人顯示修改與刪除操作。
 - 地點詳情的「留言」使用 `/places/{place}/comments`；`content` 最多 2,000 字，列表依後端排序顯示，只有作者本人顯示修改與刪除操作。

@@ -8,6 +8,18 @@ authority: work-state
 
 ## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
 
+Place 清單改為在取得 GPS 後以 `GET /places?page=…&latitude=…&longitude=…&radius=…` 傳送目前位置與 1／3／5 公里顯示半徑；首次自動定位、右下角定位按鈕與半徑切換都呼叫同一條 Store／API 流程。Store 保存本次位置篩選，使打卡後的強制 hydrate 不會退回無位置參數。2026-12-06 實測 Production 對多組位置參數仍回相同 11 筆且不驗證非法值，故目前先完成前端契約，實際範圍篩選仍待後端啟用。
+
+收藏清單的編輯與顯示已移除 `custom_rating`／共同評分；儲存收藏欄位時也不再把 `custom_rating` 放入 PATCH，避免覆蓋後端既有值。評分只由個人打卡的整數星形介面建立。收藏分類由下拉選單改為「美食／景點」兩個直接點選的按鈕，使用 `aria-pressed` 與選取樣式呈現目前值。
+
+Google 搜尋結果卡移除無作用的「查看詳情」按鈕，左側改為「美食／景點」兩段式選擇；按收藏或書籤時以此明確選擇送出 `category`，不再從上方地圖 mode 隱含推定 type。
+
+使用者提供的 `man-icon.svg`／`woman-icon.svg` 已納入 map-home assets，先移除 SVG 最底層 `#23262c` 全幅背景 path，轉檔驗證角落 alpha 為 0。評分點選器、打卡紀錄及留言／打卡頭像改用 Tako 男生與 Julie 女生圖示；未選評分為灰階，選取後恢復彩色，歷史 `.5` 分以最後一個角色圖示半彩呈現。右上統計改為「平均 X」，不再使用星形符號。
+
+搜尋結果若已收藏，按「打卡」會以 `google_place_id` 找到 Store 中對應的後端 Place，先切換成收藏詳情並載入活動資料，再直接開啟新增打卡表單；不再只切換內部 tab 而停留在搜尋卡。
+
+依最終討論取消前端所有重複打卡與冷卻限制；同一帳號可在同一地點連續建立獨立打卡紀錄，是否接受仍以合作方後端回應為準。個人評分介面改為五顆灰色星形按鈕，點擊選取 1–5 顆完整星星，前端只送整數評分；紀錄依分數直接繪出完整星星，不再使用數字或半星。
+
 已發布介面修正版 Staging `dep_eatgomap_v0.1.23`，功能 Commit `b69825de5fa958899ffce1f0eb32b69352d67e98`。GitHub Actions run `47620841002` 的建置、Worker 測試、D1 Gate、Cloudflare 部署、公開端點與 eatGoMap API persistence smoke 均成功；Release 三項資產完整。線上首頁載入新版 `assets/index-D07vL6sR.js`，可核對到打卡統計、活動載入與留言輸入內容。
 
 地圖上的收藏 Marker 點開後，地點詳情預設切到「打卡」分頁；使用者仍可手動切換資訊與留言。地點詳情的載入／錯誤狀態與內容面板改為互斥，避免產生額外 Grid row；一般內容及留言清單在超過可視高度時顯示內部垂直捲軸，標頭、分頁與留言輸入區維持可見。右上角打卡入口依畫面回饋精簡為較小、靠右對齊的圓形 icon 與「打卡」字樣，打卡次數與平均星數移到該按鈕上方，資訊面板底部不再重複顯示。
@@ -16,7 +28,7 @@ authority: work-state
 
 合作方 HackMD《Eat Travel Map API v1 契約》已以 `takoson68@gmail.com` 權限讀取，文件整理日期為 2026-12-05，Check-in 與 Place 留言標示已部署 Production。實際以帶 `Accept: application/json` 的未登入請求確認所有新路由回 HTTP 401，CORS 預檢回 HTTP 204 並允許 Authorization／Content-Type；再以臨時 Tako token 唯讀驗證 `GET /check-ins?per_page=2&page=1`、`GET /places` 與 `GET /places/{id}/comments?per_page=2&page=1` 均 HTTP 200、分頁 envelope 符合契約，token 隨後 HTTP 204 撤銷，未建立正式資料。
 
-前端新增 `activityApi.js`，涵蓋 Check-in 列表／單筆／建立／修改／刪除與 Place 留言列表／建立／修改／刪除，統一沿用合作方 Bearer Token 並自動讀完分頁。地點詳情已移除頁面記憶體的假打卡／假留言與「下一版開放」遮罩；打卡表單支援 realtime、backfill、日期時間、IANA timezone、0.5 評分與 2,000 字心得，留言支援 2,000 字內容，兩者依目前登入者顯示編輯／刪除。Place Store 另保留 `average_personal_rating` 與 `is_archived`。
+前端新增 `activityApi.js`，涵蓋 Check-in 列表／單筆／建立／修改／刪除與 Place 留言列表／建立／修改／刪除，統一沿用合作方 Bearer Token 並自動讀完分頁。地點詳情已移除頁面記憶體的假打卡／假留言與「下一版開放」遮罩；打卡表單支援 realtime、backfill、日期時間、IANA timezone、整數星等評分與 2,000 字心得，留言支援 2,000 字內容，兩者依目前登入者顯示編輯／刪除。Place Store 另保留 `average_personal_rating` 與 `is_archived`。
 
 依使用者畫面回報修正打卡按鈕的 Pug 屬性誤顯示問題；入口現在顯示綠色勾選圖示、「新增打卡」與「記錄這次造訪」。留言時間以本機時區顯示到分鐘，不顯示秒數；原始 API timestamp 保留於 `datetime`。本機 `http://localhost:5180/` 以 Tako 登入後，地點 21 的 Check-in／留言 GET 均 HTTP 200，按鈕與真實表單可見，Console 無 error／warning；測試 token 已撤銷，未新增打卡或留言。
 

@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import world from '@/world.js'
 import { loadGoogleMaps } from '../googleMaps.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
+import manRatingIcon from '../assets/man-icon.svg'
+import womanRatingIcon from '../assets/woman-icon.svg'
 import { eatGoMapMembers } from '../store.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import {
@@ -37,8 +39,8 @@ async function selectMember(memberId) {
     if (activeMember.value) await memberStore.switchMember(memberId)
     else await memberStore.selectMember(memberId)
     memberDialog.value.close()
-    await favoriteStore.hydrate({ force: true })
     if (!googleMap) await initializeMap()
+    else await locateCurrentPosition()
   } catch (error) {
     showLocationMessage(error?.message || '登入失敗，請稍後再試。')
   }
@@ -46,6 +48,8 @@ async function selectMember(memberId) {
 const activeMode = ref('food')
 const activeTab = ref('map')
 const distance = ref('附近 1 公里')
+const currentCoordinates = ref(null)
+const searchedFavoriteCategory = ref('food')
 const selectedPlaceId = ref(null)
 const selectedMapPoi = ref(null)
 const mapElement = ref(null)
@@ -77,8 +81,11 @@ const editFavoriteName = ref('')
 const editFavoriteAddress = ref('')
 const editFavoritePhone = ref('')
 const editFavoriteNote = ref('')
-const editFavoriteRating = ref('')
 const editFavoriteCategory = ref('food')
+
+function ratingIconForAvatarCode(avatarCode) {
+  return avatarCode === 'julie' ? womanRatingIcon : manRatingIcon
+}
 function favoritePlaceId(item) {
   const id = item?.google_place_id || item?.googlePlaceId || item?.placeId
   return typeof id === 'string' && id.trim() ? id.trim() : null
@@ -312,7 +319,6 @@ function beginFavoriteEdit(favorite) {
   editFavoriteAddress.value = favorite.custom_address || ''
   editFavoritePhone.value = favorite.custom_phone || ''
   editFavoriteNote.value = favorite.custom_note || ''
-  editFavoriteRating.value = favorite.custom_rating ?? ''
 }
 
 function cancelFavoriteEdit() {
@@ -321,7 +327,6 @@ function cancelFavoriteEdit() {
   editFavoriteAddress.value = ''
   editFavoritePhone.value = ''
   editFavoriteNote.value = ''
-  editFavoriteRating.value = ''
   editFavoriteCategory.value = 'food'
 }
 
@@ -333,8 +338,7 @@ async function saveFavoriteLabels(favorite) {
       customName: editFavoriteName.value,
       customAddress: editFavoriteAddress.value,
       customPhone: editFavoritePhone.value,
-      customNote: editFavoriteNote.value,
-      customRating: editFavoriteRating.value
+      customNote: editFavoriteNote.value
     })
     cancelFavoriteEdit()
     showLocationMessage('已更新兩人共用的地點資料。')
@@ -455,9 +459,9 @@ async function removeComment(comment) {
 
 function beginCheckIn() {
   favoriteDetailTab.value = 'checkins'
+  const now = localDateParts()
   isCreatingCheckIn.value = true
   editingCheckInId.value = null
-  const now = localDateParts()
   checkInDraft.value = { mode: 'realtime', ...now, timezone: currentTimezone(), rating: '', comment: '' }
 }
 
@@ -469,7 +473,7 @@ function beginEditCheckIn(checkIn) {
     visitedDate: checkIn.visited_date,
     visitedTime: checkIn.visited_time || '',
     timezone: checkIn.timezone,
-    rating: checkIn.personal_rating ?? '',
+    rating: checkIn.personal_rating === null ? '' : Math.round(Number(checkIn.personal_rating)),
     comment: checkIn.comment || ''
   }
 }
@@ -479,7 +483,7 @@ async function saveCheckIn() {
   if (!placeId || activitySaving.value) return
   activitySaving.value = true
   activityError.value = ''
-  const rating = checkInDraft.value.rating === '' ? null : Number(checkInDraft.value.rating)
+  const rating = checkInDraft.value.rating === '' ? null : Math.round(Number(checkInDraft.value.rating))
   const fields = {
     visited_date: checkInDraft.value.visitedDate,
     visited_time: checkInDraft.value.visitedTime || null,
@@ -545,7 +549,7 @@ async function toggleSearchedPlaceSaved() {
     const place = searchedPlace.value
     await favoriteStore.addFavorite({
       placeId: place.id,
-      category: activeMode.value === 'attraction' ? 'attraction' : 'food',
+      category: searchedFavoriteCategory.value,
       kind: 'search',
       name: place.name,
       address: place.address,
@@ -595,6 +599,12 @@ async function handlePlacePrimaryAction() {
     toggleSearchedPlaceSaved()
     return
   }
+  const saved = favoriteStore.state.items.find(item => item.google_place_id === searchedPlace.value?.id)
+  if (!saved) {
+    showLocationMessage('找不到這個收藏地點的資料，請重新整理後再試。')
+    return
+  }
+  await selectFavoritePlace(saved)
   beginCheckIn()
 }
 
@@ -606,10 +616,34 @@ function selectMode(mode) {
   }
 }
 
-function cycleDistance() {
+function selectedRadiusKm() {
+  return Number(distance.value.match(/\d+/)?.[0]) || 1
+}
+
+async function refreshFavoritesForLocation(coordinates) {
+  if (!coordinates) return
+  await favoriteStore.hydrate({
+    force: true,
+    filters: {
+      latitude: Number(coordinates.lat.toFixed(6)),
+      longitude: Number(coordinates.lng.toFixed(6)),
+      radius: selectedRadiusKm()
+    }
+  })
+}
+
+async function cycleDistance() {
   const distances = ['附近 1 公里', '附近 3 公里', '附近 5 公里']
   const currentIndex = distances.indexOf(distance.value)
   distance.value = distances[(currentIndex + 1) % distances.length]
+  if (currentCoordinates.value) {
+    try {
+      await refreshFavoritesForLocation(currentCoordinates.value)
+      showLocationMessage(`已更新目前位置附近 ${selectedRadiusKm()} 公里的收藏地點。`)
+    } catch (error) {
+      showLocationMessage(error?.message || '無法依新的顯示半徑更新收藏地點。')
+    }
+  }
 }
 
 function refreshSite() {
@@ -690,6 +724,7 @@ async function showGooglePlace(place, fallbackName = '', addSearchMarker = true)
   searchMessage.value = ''
   isSearching.value = false
   searchQuery.value = fallbackName
+  searchedFavoriteCategory.value = activeMode.value === 'attraction' ? 'attraction' : 'food'
   searchedPlace.value = {
     id: place.id,
     name: fallbackName || '載入地點資訊…',
@@ -809,6 +844,7 @@ async function locateCurrentPosition() {
       lat: position.coords.latitude,
       lng: position.coords.longitude
     }
+    currentCoordinates.value = coordinates
     googleMap.panTo(coordinates)
     googleMap.setZoom(Math.max(16, googleMap.getZoom() || 15))
 
@@ -828,7 +864,8 @@ async function locateCurrentPosition() {
       })
     }
 
-    showLocationMessage('已定位到目前位置。')
+    await refreshFavoritesForLocation(coordinates)
+    showLocationMessage(`已定位並更新附近 ${selectedRadiusKm()} 公里的收藏地點。`)
   } catch (error) {
     if (error?.code === 1) {
       showLocationMessage('請開啟裝置 GPS／定位服務，並允許瀏覽器存取此網站的位置。')
@@ -907,7 +944,6 @@ onMounted(async () => {
   try {
     const user = await memberStore.restoreSession()
     if (user) {
-      await favoriteStore.hydrate({ force: true })
       await initializeMap()
     }
     else openMemberPicker()
@@ -1155,7 +1191,7 @@ main.map-home
           .favorite-header-actions
             .favorite-checkin-summary(aria-label="打卡統計")
               span {{ selectedFavorite.check_ins_count || selectedCheckIns.length }} 次
-              span {{ selectedFavorite.average_personal_rating !== null && selectedFavorite.average_personal_rating !== undefined ? `${selectedFavorite.average_personal_rating} ★` : '— ★' }}
+              span {{ selectedFavorite.average_personal_rating !== null && selectedFavorite.average_personal_rating !== undefined ? `平均 ${selectedFavorite.average_personal_rating}` : '尚無評分' }}
             button.favorite-checkin-button(type="button" @click="beginCheckIn")
               span.checkin-button-icon(aria-hidden="true") ✓
               span 打卡
@@ -1205,20 +1241,40 @@ main.map-home
             label.mock-field-label
               | 時區
               input(v-model="checkInDraft.timezone" type="text" required placeholder="Asia/Taipei")
-            label.mock-field-label
-              | 這次評幾分？
-              input(v-model="checkInDraft.rating" type="number" min="1" max="5" step="0.5" placeholder="1–5，可留空")
+            .mock-field-label
+              span 這次評幾分？
+              .rating-picker(role="group" aria-label="選擇整數評分")
+                button(
+                  v-for="rating in 5"
+                  :key="rating"
+                  type="button"
+                  :aria-label="`${rating} 分`"
+                  :aria-pressed="Number(checkInDraft.rating) === rating"
+                  :class="{ selected: Number(checkInDraft.rating) >= rating }"
+                  @click="checkInDraft.rating = rating"
+                )
+                  img(:src="ratingIconForAvatarCode(activePartnerUser?.avatar_code)" alt="")
             label.mock-field-label(for="mock-checkin-note") 留下這次的心得
             textarea#mock-checkin-note(v-model="checkInDraft.comment" rows="3" maxlength="2000" placeholder="例如：餐點、氣氛或下次想試的菜色…")
             button.mock-save-button(type="submit" :disabled="activitySaving") {{ activitySaving ? '儲存中…' : '儲存打卡' }}
           template(v-else)
             .checkin-record(v-for="checkin in selectedCheckIns" :key="checkin.id")
-              .checkin-avatar(aria-hidden="true") {{ checkin.user?.avatar_code === 'julie' ? '👩🏻' : '👨🏻' }}
+              .checkin-avatar(aria-hidden="true")
+                img(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
               .checkin-copy
                 .checkin-meta
                   strong {{ checkin.user?.display_name || '使用者' }}
                   time {{ checkin.visited_date }} {{ checkin.visited_time || '' }}
-                .checkin-rating(v-if="checkin.personal_rating !== null" aria-label="評分") {{ checkin.personal_rating }} ★
+                .checkin-rating(v-if="checkin.personal_rating !== null" :aria-label="`${checkin.personal_rating} 顆星`")
+                  span.rating-character(
+                    v-for="ratingIcon in Math.ceil(Number(checkin.personal_rating))"
+                    :key="ratingIcon"
+                    :class="{ half: ratingIcon > Math.floor(Number(checkin.personal_rating)) }"
+                    aria-hidden="true"
+                  )
+                    img.rating-character-empty(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
+                    span.rating-character-fill
+                      img(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
                 p {{ checkin.comment || '這次到訪沒有留下文字心得。' }}
                 .record-actions(v-if="checkin.user?.id === activePartnerUser?.id")
                   button(type="button" @click="beginEditCheckIn(checkin)") 編輯
@@ -1229,7 +1285,8 @@ main.map-home
           .comments-preview-content
             .comment-list(aria-live="polite")
               .comment-row(v-for="comment in selectedComments" :key="comment.id" :class="{ mine: comment.user?.id === activePartnerUser?.id }")
-                .comment-avatar(v-if="comment.user?.id !== activePartnerUser?.id" aria-hidden="true") {{ comment.user?.avatar_code === 'julie' ? '👩🏻' : '👨🏻' }}
+                .comment-avatar(v-if="comment.user?.id !== activePartnerUser?.id" aria-hidden="true")
+                  img(:src="ratingIconForAvatarCode(comment.user?.avatar_code)" alt="")
                 .comment-content
                   strong(v-if="comment.user?.id !== activePartnerUser?.id") {{ comment.user?.display_name || '使用者' }}
                   p {{ comment.content }}
@@ -1237,7 +1294,8 @@ main.map-home
                   .record-actions(v-if="comment.user?.id === activePartnerUser?.id")
                     button(type="button" @click="beginEditComment(comment)") 編輯
                     button(type="button" @click="removeComment(comment)") 刪除
-                .comment-avatar(v-if="comment.user?.id === activePartnerUser?.id" aria-hidden="true") {{ comment.user?.avatar_code === 'julie' ? '👩🏻' : '👨🏻' }}
+                .comment-avatar(v-if="comment.user?.id === activePartnerUser?.id" aria-hidden="true")
+                  img(:src="ratingIconForAvatarCode(comment.user?.avatar_code)" alt="")
               p.activity-empty(v-if="!selectedComments.length") 還沒有留言。
             form.comment-composer(@submit.prevent="submitComment")
               input(v-model="commentDraft" type="text" maxlength="2000" :placeholder="editingCommentId ? '修改留言…' : '留言討論這個地點…'" aria-label="輸入地點留言")
@@ -1260,8 +1318,20 @@ main.map-home
               @click="toggleSearchedPlaceSaved"
             ) {{ selectedPlaceIsSaved ? '◆' : '◇' }}
           p {{ selectedPlaceDetail }}
-          .place-actions(:class="{ 'single-action': selectedMapPoi || selectedFavorite }")
-            button.secondary-action(v-if="!selectedMapPoi && !selectedFavorite" type="button") 查看詳情
+          .place-actions(:class="{ 'single-action': selectedMapPoi || selectedFavorite || selectedPlaceIsSaved }")
+            .place-category-picker(v-if="searchedPlace && !selectedPlaceIsSaved" role="group" aria-label="收藏分類")
+              button(
+                type="button"
+                :class="{ selected: searchedFavoriteCategory === 'food' }"
+                :aria-pressed="searchedFavoriteCategory === 'food'"
+                @click="searchedFavoriteCategory = 'food'"
+              ) 美食
+              button(
+                type="button"
+                :class="{ selected: searchedFavoriteCategory === 'attraction' }"
+                :aria-pressed="searchedFavoriteCategory === 'attraction'"
+                @click="searchedFavoriteCategory = 'attraction'"
+              ) 景點
             button.primary-action(
               type="button"
               :disabled="Boolean(selectedMapPoi && (selectedPlaceIsSaved || isSavingFavorite))"
@@ -1279,13 +1349,22 @@ main.map-home
           .favorite-item-content
             span.favorite-kicker {{ place.kind === 'poi' ? 'Google 地圖地標' : '搜尋地點' }}
             template(v-if="editingFavoriteId === place.id")
-              select.favorite-edit-input(v-model="editFavoriteCategory" aria-label="收藏分類")
-                option(value="food") 美食
-                option(value="attraction") 景點
+              .favorite-category-picker(role="group" aria-label="選擇收藏分類")
+                button(
+                  type="button"
+                  :class="{ selected: editFavoriteCategory === 'food' }"
+                  :aria-pressed="editFavoriteCategory === 'food'"
+                  @click="editFavoriteCategory = 'food'"
+                ) 美食
+                button(
+                  type="button"
+                  :class="{ selected: editFavoriteCategory === 'attraction' }"
+                  :aria-pressed="editFavoriteCategory === 'attraction'"
+                  @click="editFavoriteCategory = 'attraction'"
+                ) 景點
               input.favorite-edit-input(v-model="editFavoriteName" type="text" maxlength="255" placeholder="輸入自訂名稱" aria-label="自訂收藏名稱")
               input.favorite-edit-input(v-model="editFavoriteAddress" type="text" maxlength="1000" placeholder="輸入自訂地址或備註" aria-label="自訂收藏地址或備註")
               input.favorite-edit-input(v-model="editFavoritePhone" type="tel" maxlength="255" placeholder="輸入自訂電話" aria-label="自訂收藏電話")
-              input.favorite-edit-input(v-model="editFavoriteRating" type="number" min="1" max="5" step="0.5" placeholder="共同評分 1–5" aria-label="共同收藏評分")
               textarea.favorite-edit-input(v-model="editFavoriteNote" maxlength="5000" placeholder="輸入兩人共用的地點備註" aria-label="共同地點備註")
               p.favorite-edit-hint 分類與這些欄位會寫入後端，Tako 與 Julie 看到相同內容；清空後儲存會移除該值。
               .favorite-edit-actions
@@ -1298,7 +1377,6 @@ main.map-home
               p(v-else-if="place.coordinates") {{ place.coordinates.lat.toFixed(5) }}, {{ place.coordinates.lng.toFixed(5) }}
               p(v-else) Google Place ID：{{ place.google_place_id }}
               p(v-if="place.phone") 電話：{{ place.phone }}
-              p(v-if="place.custom_rating !== null && place.custom_rating !== undefined") 共同評分：{{ place.custom_rating }} / 5
               p(v-if="place.personalNote") 共同備註：{{ place.personalNote }}
               p.favorite-refresh-error(v-if="place.detailsRefreshError" :title="place.detailsRefreshError") 查詢錯誤：{{ place.detailsRefreshError }}
               button.favorite-details-button(type="button" :disabled="!Place || loadingFavoriteIds.has(place.id) || place.detailsRefreshFailures >= 2" @click="refreshFavoriteDetails(place)")
@@ -1859,7 +1937,13 @@ main.map-home
   place-items: center
   border-radius: 50%
   background: #f4dfcc
-  font-size: 17px
+  overflow: hidden
+
+.comment-avatar img,
+.checkin-avatar img
+  width: 100%
+  height: 100%
+  object-fit: contain
 
 .comment-content
   max-width: 78%
@@ -1947,10 +2031,37 @@ main.map-home
   font-size: 9px
 
 .checkin-rating
+  display: flex
+  align-items: center
+  gap: 2px
   margin-top: 4px
-  color: #f3a542
-  font-size: 12px
-  letter-spacing: 1px
+  line-height: 1
+
+.rating-character
+  position: relative
+  width: 22px
+  height: 22px
+  flex: 0 0 22px
+
+.rating-character img
+  width: 22px
+  height: 22px
+  object-fit: contain
+
+.rating-character-empty
+  filter: grayscale(1)
+  opacity: .3
+
+.rating-character-fill
+  position: absolute
+  inset: 0
+  overflow: hidden
+
+.rating-character.half .rating-character-fill
+  width: 50%
+
+.rating-character-fill img
+  max-width: none
 
 .checkin-copy > p
   margin: 4px 0 7px
@@ -2013,12 +2124,20 @@ main.map-home
   padding: 0 3px
   border: 0
   background: transparent
-  color: #c7c9c3
-  font-size: 23px
   cursor: pointer
 
-.rating-picker button.selected
-  color: #f3a542
+.rating-picker button img
+  width: 28px
+  height: 28px
+  display: block
+  filter: grayscale(1)
+  opacity: .3
+  transition: filter 140ms ease, opacity 140ms ease, transform 140ms ease
+
+.rating-picker button.selected img
+  filter: none
+  opacity: 1
+  transform: translateY(-1px)
 
 .mock-checkin-form textarea
   resize: vertical
@@ -2199,6 +2318,29 @@ main.map-home
   color: var(--egm-ink)
   font: inherit
   font-size: 11px
+
+.favorite-category-picker
+  display: grid
+  grid-template-columns: 1fr 1fr
+  gap: 7px
+  margin-top: 5px
+
+.favorite-category-picker button
+  min-height: 34px
+  border: 1px solid #c8d9d3
+  border-radius: 9px
+  background: white
+  color: #64706c
+  font: inherit
+  font-size: 11px
+  font-weight: 800
+  cursor: pointer
+
+.favorite-category-picker button.selected
+  border-color: #079d91
+  background: #e3f5f1
+  color: #087d75
+  box-shadow: inset 0 0 0 1px #079d91
 
 .favorite-edit-hint
   margin: 5px 0 0 !important
@@ -2713,6 +2855,22 @@ main.map-home
   border: 1px solid var(--egm-green-700)
   background: white
   color: var(--egm-green-700)
+
+.place-category-picker
+  display: grid
+  grid-template-columns: 1fr 1fr
+  gap: 5px
+
+.place-category-picker button
+  border: 1px solid #b9d3cd
+  background: white
+  color: #64736f
+
+.place-category-picker button.selected
+  border-color: var(--egm-green-700)
+  background: var(--egm-green-100)
+  color: var(--egm-green-800)
+  box-shadow: inset 0 0 0 1px var(--egm-green-700)
 
 .primary-action
   border: 1px solid var(--egm-green-700)

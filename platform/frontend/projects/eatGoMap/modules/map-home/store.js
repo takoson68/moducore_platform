@@ -151,18 +151,20 @@ export function createEatGoMapMemberStore() {
 
 export function createEatGoMapFavoriteStore() {
   let hydrationPromise = null
+  let activeListFilters = {}
   const detailsRefreshes = new Map()
   return world.createStore({
     name: 'eatGoMapFavoriteStore',
     defaultValue: { items: [], hydrated: false, syncState: 'loading' },
     actions: {
-      async hydrate(store, { force = false } = {}) {
+      async hydrate(store, { force = false, filters } = {}) {
         if (hydrationPromise) return hydrationPromise
         if (store.get().hydrated && !force) return
+        if (filters) activeListFilters = { ...filters }
         if (force) store.set({ ...store.get(), hydrated: false, syncState: 'loading', error: '' })
         hydrationPromise = (async () => {
           try {
-            const { items: remoteFavorites, meta, links } = await listFavorites()
+            const { items: remoteFavorites, meta, links } = await listFavorites(activeListFilters)
             const items = await Promise.all(remoteFavorites.map(async remote => {
               const id = backendPlaceId(remote)
               const placeId = googlePlaceId(remote)
@@ -223,25 +225,18 @@ export function createEatGoMapFavoriteStore() {
         await clearRefreshFailures(placeId)
         return store.persistPlace(normalizePlaceRecord(remote, { ...existing, google_details: details }))
       },
-      async savePersonalFields(store, { placeId, category, customName, customAddress, customPhone, customNote, customRating }) {
+      async savePersonalFields(store, { placeId, category, customName, customAddress, customPhone, customNote }) {
         const id = backendPlaceId(placeId)
         const existing = store.get().items.find(item => item.id === id)
         if (!existing) throw new Error('找不到本機收藏資料')
         if (!['food', 'attraction'].includes(category)) throw new Error('收藏分類必須是美食或景點')
         const nullableText = value => typeof value === 'string' && value.trim() ? value.trim() : null
-        const rating = customRating === '' || customRating === null || customRating === undefined
-          ? null
-          : Number(customRating)
-        if (rating !== null && (!Number.isFinite(rating) || rating < 1 || rating > 5 || !Number.isInteger(rating * 2))) {
-          throw new Error('共同評分必須介於 1 到 5，並以 0.5 為間隔')
-        }
         const remote = await updateFavorite(id, {
           category,
           custom_name: nullableText(customName),
           custom_address: nullableText(customAddress),
           custom_phone: nullableText(customPhone),
-          custom_note: nullableText(customNote),
-          custom_rating: rating
+          custom_note: nullableText(customNote)
         })
         if (!remote) throw new Error('更新收藏回應沒有 Place 資料')
         return store.persistPlace(normalizePlaceRecord(remote, existing))
