@@ -1192,7 +1192,7 @@ main.map-home
             .favorite-checkin-summary(aria-label="打卡統計")
               span {{ selectedFavorite.check_ins_count || selectedCheckIns.length }} 次
               span {{ selectedFavorite.average_personal_rating !== null && selectedFavorite.average_personal_rating !== undefined ? `平均 ${selectedFavorite.average_personal_rating}` : '尚無評分' }}
-            button.favorite-checkin-button(type="button" @click="beginCheckIn")
+            button.favorite-checkin-button(v-if="!isCreatingCheckIn" type="button" @click="beginCheckIn")
               span.checkin-button-icon(aria-hidden="true") ✓
               span 打卡
           button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
