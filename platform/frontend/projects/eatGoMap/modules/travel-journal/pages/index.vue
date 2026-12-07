@@ -1092,30 +1092,59 @@ aside.journal-prototype-note
   color: #4f5d59
   font-size: 20px
 
+// 兩欄以 minmax(0, 1fr) 允許縮小：iOS 的時間輸入框有固有最小寬度，用 1fr 會撐破版面。
 .supplement-fields
   display: grid
-  grid-template-columns: 1fr 1fr
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
   gap: 8px
 
 .supplement-fields label
   display: grid
   gap: 4px
+  min-width: 0
   font-size: 12px
   font-weight: 700
   color: #4f5d59
 
+// 字級 16px 避免 iOS 聚焦輸入框時自動放大畫面。
 .supplement-fields input, .supplement-fields select, .supplement-search input
+  box-sizing: border-box
+  width: 100%
   min-width: 0
-  padding: 8px 10px
+  height: 40px
+  margin: 0
+  padding: 0 10px
   border: 1px solid #cfe0d8
   border-radius: 9px
   background: white
   color: #1d2c29
-  font: inherit
+  font-family: inherit
+  font-size: 16px
+  font-weight: 600
+  line-height: 1.2
+  -webkit-appearance: none
+  appearance: none
+
+.supplement-fields input[type="time"]
+  display: flex
+  align-items: center
+  text-align: left
+
+.supplement-fields input[type="time"]::-webkit-date-and-time-value
+  text-align: left
+
+.supplement-fields select
+  padding-right: 28px
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5' fill='none' stroke='%234f5d59' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 8px center / 16px
+
+// 很窄的螢幕改成上下排列。
+@media (max-width: 340px)
+  .supplement-fields
+    grid-template-columns: minmax(0, 1fr)
 
 .supplement-search
   display: grid
-  grid-template-columns: 1fr auto
+  grid-template-columns: minmax(0, 1fr) auto
   gap: 8px
 
 .supplement-search button
