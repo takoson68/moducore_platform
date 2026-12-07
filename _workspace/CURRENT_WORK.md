@@ -8,6 +8,8 @@ authority: work-state
 
 ## 2026-12-07｜eatGoMap 旅遊日誌 M1／M2 結案，待 M3 試用
 
+已發布 Staging `dep_eatgomap_v0.1.29`，功能 Commit `9397ad187c6612430001f29727dd3847a30902f6`，供 M3 手機試用（`/journal`）。GitHub Actions run `47767042780` 的建置、D1 Gate、Cloudflare 部署、公開端點與 eatGoMap API persistence smoke 全部成功；Release ZIP／manifest／SHA-256 完整。線上 `/journal` 回應 200，載入 `index-B9GOXW2m.js`，含補打卡、資料格式、三色顯示與 `eatGoMapMapCanvasStore`。未納入部署 Commit：`platform/backend/public` 建置產物、`docs/assets/EatGoMap_行前規劃的流程.jpeg`（來源為使用者、未被文件引用）。
+
 接手 AI 依前一停止點續做，M0–M2 已驗收；完整證據記於[旅遊日誌執行書](../platform/frontend/projects/eatGoMap/docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md)「M1／M2 結案紀錄」。
 
 - **接手修正**：移除 `map-home` 寫死的 `/journal` 跳轉（INV-04）；`BottomNav.vue` 欄數隨註冊項目調整，圖示／徽章改由 `meta.nav` 的 `icon`、`showCount` 宣告；新增 `travel-journal/journalRepository.js` 作為唯一資料介面；足跡圖聚焦點改為最後繪製。

@@ -1,3 +1,7 @@
+## 2026-12-07
+
+- 已發布 eatGoMap Staging `dep_eatgomap_v0.1.29`（Commit `9397ad1`）；新增 `travel-journal` 旅遊日誌模組（展示資料，供 M3 試用）與 `map-canvas` 地圖能力元件模組，底部導覽改由路由產生，地圖首頁接受 `q`／`return` 路由參數；部署與 Smoke Gate 全部通過。
+
 ## 2026-12-06
 
 - 已發布 eatGoMap Staging `dep_eatgomap_v0.1.28`（Commit `28920d2`）；登入使用者選擇器與頁首頭像統一改用透明男女角色 SVG，部署與 Smoke Gate 全部通過。
