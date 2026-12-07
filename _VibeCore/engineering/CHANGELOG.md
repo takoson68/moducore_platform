@@ -1,5 +1,6 @@
 ## 2026-12-07
 
+- 已發布 eatGoMap Staging `dep_eatgomap_v0.1.30`（Commit `1747faf`）；修正補打卡面板「時間」「打卡者」欄位在手機上的破版，部署與 Smoke Gate 全部通過。
 - 已發布 eatGoMap Staging `dep_eatgomap_v0.1.29`（Commit `9397ad1`）；新增 `travel-journal` 旅遊日誌模組（展示資料，供 M3 試用）與 `map-canvas` 地圖能力元件模組，底部導覽改由路由產生，地圖首頁接受 `q`／`return` 路由參數；部署與 Smoke Gate 全部通過。
 
 ## 2026-12-06
