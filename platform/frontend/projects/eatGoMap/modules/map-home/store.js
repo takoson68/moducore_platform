@@ -151,12 +151,48 @@ export function createEatGoMapMemberStore() {
 
 export function createEatGoMapFavoriteStore() {
   let hydrationPromise = null
+  let allHydrationPromise = null
   let activeListFilters = {}
   const detailsRefreshes = new Map()
   return world.createStore({
     name: 'eatGoMapFavoriteStore',
-    defaultValue: { items: [], hydrated: false, syncState: 'loading' },
+    defaultValue: { items: [], allItems: [], cachedItems: [], hydrated: false, syncState: 'loading', allSyncState: 'loading' },
     actions: {
+      async loadCached(store) {
+        const entries = await world.iDB.list({ module: 'map-home', category: 'places' })
+        const cachedItems = entries.map(entry => {
+          try { return normalizePlaceRecord(entry.data) } catch { return null }
+        }).filter(Boolean)
+        if (store.get().allSyncState !== 'ready') store.set({ ...store.get(), cachedItems })
+        return cachedItems
+      },
+      async hydrateAll(store) {
+        if (allHydrationPromise) return allHydrationPromise
+        store.set({ ...store.get(), allSyncState: 'loading', allError: '' })
+        allHydrationPromise = (async () => {
+          try {
+            const { items: remoteFavorites } = await listFavorites()
+            const items = (await Promise.all(remoteFavorites.map(async remote => {
+              const id = backendPlaceId(remote)
+              const placeId = googlePlaceId(remote)
+              if (!id || !placeId) return null
+              const cached = await world.iDB.get(placeRecord(id)) || {}
+              const legacyDetails = await readLegacyGoogleDetails(placeId)
+              return normalizePlaceRecord(remote, { ...cached, google_details: cached.google_details || legacyDetails || {} })
+            }))).filter(Boolean)
+            const knownIds = new Set(items.map(item => String(item.id)))
+            const oldEntries = await world.iDB.list({ module: 'map-home', category: 'places' })
+            await Promise.all([
+              ...items.map(item => world.iDB.save({ ...placeRecord(item.id), data: item })),
+              ...oldEntries.filter(entry => !knownIds.has(entry.id)).map(entry => world.iDB.remove(placeRecord(entry.id)))
+            ])
+            store.set({ ...store.get(), allItems: items, cachedItems: items, allSyncState: 'ready' })
+          } catch (error) {
+            store.set({ ...store.get(), allSyncState: 'error', allError: error?.message || '完整收藏載入失敗' })
+          }
+        })().finally(() => { allHydrationPromise = null })
+        return allHydrationPromise
+      },
       async hydrate(store, { force = false, filters } = {}) {
         if (hydrationPromise) return hydrationPromise
         if (store.get().hydrated && !force) return
@@ -195,7 +231,11 @@ export function createEatGoMapFavoriteStore() {
         }
         const items = store.get().items.map(existing => existing.id === item.id ? item : existing)
         if (!items.some(existing => existing.id === item.id)) items.unshift(item)
-        store.set({ ...store.get(), items })
+        const allItems = store.get().allItems.map(existing => existing.id === item.id ? item : existing)
+        if (!allItems.some(existing => existing.id === item.id)) allItems.unshift(item)
+        const cachedItems = store.get().cachedItems.map(existing => existing.id === item.id ? item : existing)
+        if (!cachedItems.some(existing => existing.id === item.id)) cachedItems.unshift(item)
+        store.set({ ...store.get(), items, allItems, cachedItems })
         return persisted
       },
       async addFavorite(store, favorite) {
@@ -227,7 +267,7 @@ export function createEatGoMapFavoriteStore() {
       },
       async savePersonalFields(store, { placeId, category, customName, customAddress, customPhone, customNote }) {
         const id = backendPlaceId(placeId)
-        const existing = store.get().items.find(item => item.id === id)
+        const existing = [...store.get().items, ...store.get().allItems].find(item => item.id === id)
         if (!existing) throw new Error('找不到本機收藏資料')
         if (!['food', 'attraction'].includes(category)) throw new Error('收藏分類必須是美食或景點')
         const nullableText = value => typeof value === 'string' && value.trim() ? value.trim() : null
@@ -246,11 +286,11 @@ export function createEatGoMapFavoriteStore() {
         if (!id) throw new Error('移除收藏缺少後端 Place ID')
         await deleteFavorite(id)
         await world.iDB.remove(placeRecord(id))
-        store.set({ ...store.get(), items: store.get().items.filter(item => item.id !== id), syncState: 'ready' })
+        store.set({ ...store.get(), items: store.get().items.filter(item => item.id !== id), allItems: store.get().allItems.filter(item => item.id !== id), cachedItems: store.get().cachedItems.filter(item => item.id !== id), syncState: 'ready' })
       },
       async refreshPlaceDetails(store, { placeId, fetchDetails }) {
         const id = backendPlaceId(placeId)
-        const existing = store.get().items.find(item => item.id === id)
+        const existing = [...store.get().items, ...store.get().allItems].find(item => item.id === id)
         if (!existing) return null
         const googleId = existing.google_place_id
         const currentDetails = existing.google_details || {}

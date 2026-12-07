@@ -7,6 +7,7 @@ import BottomNav from '../../../layout/BottomNav.vue'
 import manRatingIcon from '../assets/man-icon.svg'
 import womanRatingIcon from '../assets/woman-icon.svg'
 import { eatGoMapMembers } from '../store.js'
+import { placeCoordinates, withinRadius } from '../favoriteDistance.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import {
   createCheckIn,
@@ -40,6 +41,9 @@ async function selectMember(memberId) {
     if (activeMember.value) await memberStore.switchMember(memberId)
     else await memberStore.selectMember(memberId)
     memberDialog.value.close()
+    favoriteSessionReady = true
+    void favoriteStore.hydrateAll()
+    if (favoriteLocationSource.value === 'current') void refreshFavoritesForLocation(currentCoordinates.value)
     if (!googleMap) await initializeMap()
     else await locateCurrentPosition()
   } catch (error) {
@@ -54,6 +58,10 @@ const activeTab = ref(route.path === '/favorites' ? 'favorites' : 'map')
 watch(() => route.path, path => {
   activeTab.value = path === '/favorites' ? 'favorites' : 'map'
   if (activeTab.value !== 'map') closeSearchSuggestions()
+  if (activeTab.value === 'favorites') {
+    if (!currentCoordinates.value) void loadLastFavoriteLocation()
+    void prefetchFavoriteLocation()
+  }
 })
 // 其他模組可用路由帶入搜尋關鍵字（q）與返回路徑（return），例如日誌補打卡找不到收藏時。
 // return 只接受站內且存在的路由，避免被帶往外部網址。
@@ -73,6 +81,8 @@ function goBackToReturnPath() {
 }
 const distance = ref('附近 1 公里')
 const currentCoordinates = ref(null)
+const favoriteLocationState = ref('loading')
+const favoriteLocationSource = ref('none')
 const searchedFavoriteCategory = ref('food')
 const selectedPlaceId = ref(null)
 const selectedMapPoi = ref(null)
@@ -106,6 +116,14 @@ const editFavoriteAddress = ref('')
 const editFavoritePhone = ref('')
 const editFavoriteNote = ref('')
 const editFavoriteCategory = ref('food')
+const favoriteListTab = ref('nearby')
+const favoritePage = ref(1)
+const showFavoriteCache = ref(false)
+const favoriteCacheReady = ref(false)
+let favoriteFallbackTimer
+let favoriteLocationPromise
+let favoriteSessionReady = false
+let favoritePageMounted = false
 
 function ratingIconForAvatarCode(avatarCode) {
   return avatarCode === 'julie' ? womanRatingIcon : manRatingIcon
@@ -116,7 +134,8 @@ function favoritePlaceId(item) {
 }
 
 const savedPlaceIds = computed(() => new Set(favoriteStore.state.items.map(favoritePlaceId).filter(Boolean)))
-const savedPlaces = computed(() => favoriteStore.state.items
+function displayFavorites(items) {
+  return items
   .filter(item => favoritePlaceId(item))
   .map(item => {
     const details = item.google_details || {}
@@ -125,15 +144,29 @@ const savedPlaces = computed(() => favoriteStore.state.items
       displayName: item.custom_name || details.name || `已收藏地點 ${item.google_place_id.slice(0, 8)}`,
       displayAddress: item.custom_address || details.address,
       phone: item.custom_phone || details.phone,
-      coordinates: details.coordinates,
+      coordinates: placeCoordinates(item),
       personalNote: item.custom_note,
       detailsFetchedAt: details.fetched_at,
       detailsRefreshFailures: details.refresh_failures,
       detailsRefreshError: details.refresh_error,
       kind: item.category === 'attraction' ? 'poi' : 'search'
     }
-  }))
-const favoriteApiState = computed(() => favoriteStore.state.syncState)
+  })
+}
+const savedPlaces = computed(() => displayFavorites(favoriteStore.state.items))
+const favoriteListItems = computed(() => {
+  const all = favoriteListTab.value === 'all'
+  const backendState = all ? favoriteStore.state.allSyncState : favoriteStore.state.syncState
+  const backendItems = all ? favoriteStore.state.allItems : favoriteStore.state.items
+  if (backendState === 'ready') return displayFavorites(backendItems)
+  if (!showFavoriteCache.value || !favoriteCacheReady.value) return []
+  const cached = favoriteStore.state.cachedItems
+  return displayFavorites(all ? cached : cached.filter(item => withinRadius(item, currentCoordinates.value, selectedRadiusMeters())))
+})
+const favoriteListState = computed(() => favoriteListTab.value === 'all' ? favoriteStore.state.allSyncState : favoriteStore.state.syncState)
+const favoriteListPageCount = computed(() => Math.max(1, Math.ceil(favoriteListItems.value.length / 10)))
+const visibleFavoriteList = computed(() => favoriteListItems.value.slice((favoritePage.value - 1) * 10, favoritePage.value * 10))
+watch([favoriteListTab, favoriteListItems], () => { favoritePage.value = 1 })
 
 let googleMap
 let googleMarkers = []
@@ -266,7 +299,11 @@ const selectedPlaceAction = computed(() => {
   if (selectedMapPoi.value) return selectedPlaceIsSaved.value ? '已收藏' : '加入收藏'
   return selectedPlaceIsSaved.value ? '打卡' : '收藏'
 })
-const savedPlaceCount = computed(() => savedPlaces.value.length)
+const savedPlaceCount = computed(() => favoriteStore.state.allSyncState === 'ready'
+  ? favoriteStore.state.allItems.length
+  : showFavoriteCache.value && favoriteCacheReady.value
+    ? favoriteStore.state.cachedItems.length
+    : savedPlaces.value.length)
 
 async function fetchPlaceDetails(placeId) {
   if (!Place) throw new Error('Places library 尚未載入')
@@ -845,6 +882,46 @@ function getCurrentPosition() {
   })
 }
 
+const favoriteLocationRecord = { module: 'map-home', category: 'context', id: 'last-location' }
+
+async function loadLastFavoriteLocation() {
+  try {
+    const last = await world.iDB.get(favoriteLocationRecord)
+    if (!favoritePageMounted || favoriteLocationSource.value === 'current') return
+    const lat = Number(last?.lat)
+    const lng = Number(last?.lng)
+    const savedAt = Number(last?.savedAt)
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180 || !Number.isFinite(savedAt) || Date.now() - savedAt > 2 * 60 * 60 * 1000) return
+    currentCoordinates.value = { lat, lng }
+    favoriteLocationSource.value = 'cached'
+  } catch { /* 沒有位置快取時仍可等待即時定位 */ }
+}
+
+function saveFavoriteLocation(coordinates) {
+  void world.iDB.save({ ...favoriteLocationRecord, data: { ...coordinates, savedAt: Date.now() } }).catch(() => {})
+}
+
+async function prefetchFavoriteLocation() {
+  if (favoriteLocationSource.value === 'current' || favoriteLocationPromise) return favoriteLocationPromise
+  if (!window.isSecureContext || !navigator.geolocation) {
+    favoriteLocationState.value = 'error'
+    return
+  }
+  favoriteLocationState.value = 'loading'
+  favoriteLocationPromise = getCurrentPosition().then(position => {
+    if (!favoritePageMounted) return
+    const coordinates = { lat: position.coords.latitude, lng: position.coords.longitude }
+    currentCoordinates.value = coordinates
+    favoriteLocationSource.value = 'current'
+    favoriteLocationState.value = 'ready'
+    saveFavoriteLocation(coordinates)
+    if (favoriteSessionReady) void refreshFavoritesForLocation(coordinates)
+  }).catch(() => {
+    if (favoritePageMounted) favoriteLocationState.value = 'error'
+  }).finally(() => { favoriteLocationPromise = null })
+  return favoriteLocationPromise
+}
+
 async function locateCurrentPosition() {
   if (isLocating.value) return
 
@@ -872,6 +949,9 @@ async function locateCurrentPosition() {
       lng: position.coords.longitude
     }
     currentCoordinates.value = coordinates
+    favoriteLocationSource.value = 'current'
+    favoriteLocationState.value = 'ready'
+    saveFavoriteLocation(coordinates)
     googleMap.panTo(coordinates)
     googleMap.setZoom(Math.max(16, googleMap.getZoom() || 15))
 
@@ -968,9 +1048,19 @@ watch([visiblePlaces, selectedPlaceId], () => {
 })
 
 onMounted(async () => {
+  favoritePageMounted = true
+  favoriteFallbackTimer = window.setTimeout(() => { showFavoriteCache.value = true }, 2000)
+  favoriteStore.loadCached().then(() => { favoriteCacheReady.value = true }).catch(() => { favoriteCacheReady.value = false })
+  if (activeTab.value === 'favorites') {
+    void loadLastFavoriteLocation()
+    void prefetchFavoriteLocation()
+  }
   try {
     const user = await memberStore.restoreSession()
     if (user) {
+      favoriteSessionReady = true
+      void favoriteStore.hydrateAll()
+      if (favoriteLocationSource.value === 'current') void refreshFavoritesForLocation(currentCoordinates.value)
       await initializeMap()
     }
     else openMemberPicker()
@@ -1043,6 +1133,8 @@ async function initializeMap() {
 }
 
 onUnmounted(() => {
+  favoritePageMounted = false
+  window.clearTimeout(favoriteFallbackTimer)
   if (viewportMeta && originalViewportContent) viewportMeta.content = originalViewportContent
   viewportMeta = null
   originalViewportContent = undefined
@@ -1378,11 +1470,17 @@ main.map-home
             ) {{ isSavingFavorite && selectedMapPoi ? '加入中…' : selectedPlaceAction }}
 
     section.favorites-page(v-if="activeTab === 'favorites'" aria-label="收藏地點列表")
-      p.favorites-notice(v-if="favoriteApiState === 'ready'") 共同收藏以後端 Place 資料為主；名稱、地址、電話與座標由 Google Places 補入此瀏覽器的快取，超過 30 天後重新查詢。
-      p.favorites-notice(v-else-if="favoriteApiState === 'loading'") 正在載入收藏清單…
-      p.favorites-notice(v-else) 目前顯示此瀏覽器上次快取的收藏；API 無法連線，變更不會成功。
-      .favorites-list(v-if="savedPlaces.length")
-        article.favorite-item(v-for="place in savedPlaces" :key="place.id")
+      .favorite-list-tabs(role="tablist" aria-label="收藏範圍")
+        button(type="button" role="tab" :aria-selected="favoriteListTab === 'nearby'" :class="{ selected: favoriteListTab === 'nearby' }" @click="favoriteListTab = 'nearby'") 附近收藏
+        button(type="button" role="tab" :aria-selected="favoriteListTab === 'all'" :class="{ selected: favoriteListTab === 'all' }" @click="favoriteListTab = 'all'") 所有收藏
+      p.favorites-notice(v-if="favoriteListTab === 'nearby' && !currentCoordinates") {{ favoriteLocationState === 'loading' ? '正在取得位置，取得後即可從本機收藏篩選附近地點…' : '無法取得位置，請允許定位或改看「所有收藏」。' }}
+      p.favorites-notice(v-else-if="favoriteListTab === 'nearby' && favoriteLocationSource === 'cached'") {{ favoriteLocationState === 'loading' ? '正在取得最新位置；先依兩小時內的上次位置顯示附近快取。' : '無法取得最新位置；目前依上次位置顯示附近快取。' }}
+      p.favorites-notice(v-else-if="favoriteListState === 'ready'") {{ favoriteListTab === 'nearby' ? `目前位置附近 ${selectedRadiusKm()} 公里的收藏` : `全部 ${favoriteListItems.length} 個收藏` }}。共同收藏以後端資料為準。
+      p.favorites-notice(v-else-if="showFavoriteCache && favoriteCacheReady && favoriteStore.state.cachedItems.length") {{ favoriteListState === 'error' ? '後端暫時無法連線' : '後端仍在回應' }}，目前先顯示這台裝置儲存的收藏；資料可能不是最新，暫時無法編輯。
+      p.favorites-notice(v-else-if="favoriteListState === 'loading'") 正在載入收藏清單…
+      p.favorites-notice(v-else) 後端暫時無法連線，這台裝置沒有可顯示的收藏快取。
+      .favorites-list(v-if="visibleFavoriteList.length")
+        article.favorite-item(v-for="place in visibleFavoriteList" :key="place.id")
           .favorite-thumb(:class="place.kind === 'poi' ? 'teal' : 'coral'" aria-hidden="true")
             span {{ place.kind === 'poi' ? '地' : '⌖' }}
           .favorite-item-content
@@ -1410,7 +1508,7 @@ main.map-home
                 button.favorite-details-button(type="button" @click="saveFavoriteLabels(place)") 儲存
                 button.favorite-details-button(type="button" @click="cancelFavoriteEdit") 取消
             template(v-else)
-              button.favorite-name-button(type="button" title="點擊編輯收藏名稱" @click="beginFavoriteEdit(place)") {{ place.displayName }}
+              button.favorite-name-button(type="button" title="點擊編輯收藏名稱" :disabled="favoriteListState !== 'ready'" @click="beginFavoriteEdit(place)") {{ place.displayName }}
               p 收藏分類：{{ place.category === 'attraction' ? '景點' : '美食' }}
               p(v-if="place.displayAddress") {{ place.displayAddress }}
               p(v-else-if="place.coordinates") {{ place.coordinates.lat.toFixed(5) }}, {{ place.coordinates.lng.toFixed(5) }}
@@ -1418,10 +1516,14 @@ main.map-home
               p(v-if="place.phone") 電話：{{ place.phone }}
               p(v-if="place.personalNote") 共同備註：{{ place.personalNote }}
               p.favorite-refresh-error(v-if="place.detailsRefreshError" :title="place.detailsRefreshError") 查詢錯誤：{{ place.detailsRefreshError }}
-              button.favorite-details-button(type="button" :disabled="!Place || loadingFavoriteIds.has(place.id) || place.detailsRefreshFailures >= 2" @click="refreshFavoriteDetails(place)")
+              button.favorite-details-button(type="button" :disabled="favoriteListState !== 'ready' || !Place || loadingFavoriteIds.has(place.id) || place.detailsRefreshFailures >= 2" @click="refreshFavoriteDetails(place)")
                 | {{ loadingFavoriteIds.has(place.id) ? '更新中…' : place.detailsRefreshFailures >= 2 ? '已停止查詢（失敗 2 次）' : '重新查詢地點資料' }}
-          button.remove-favorite(type="button" :aria-label="`移除 ${place.displayName} 收藏`" @click="removeSavedPlace(place.id)") 移除
-      .favorites-empty(v-else)
+          button.remove-favorite(type="button" :disabled="favoriteListState !== 'ready'" :aria-label="`移除 ${place.displayName} 收藏`" @click="removeSavedPlace(place.id)") 移除
+      .favorite-pagination(v-if="favoriteListPageCount > 1")
+        button(type="button" :disabled="favoritePage <= 1" @click="favoritePage -= 1") 上一頁
+        span 第 {{ favoritePage }} / {{ favoriteListPageCount }} 頁
+        button(type="button" :disabled="favoritePage >= favoriteListPageCount" @click="favoritePage += 1") 下一頁
+      .favorites-empty(v-if="!visibleFavoriteList.length && (currentCoordinates || favoriteListTab === 'all') && (favoriteListState === 'ready' || (showFavoriteCache && favoriteCacheReady))")
         span.favorites-empty-icon(aria-hidden="true") ♢
         h2 還沒有收藏地點
         p 在地圖上點選地標，再加入收藏，就會出現在這裡。
@@ -2225,6 +2327,53 @@ main.map-home
   overflow-y: auto
   padding: 14px 14px var(--egm-nav-clearance)
   background: #f7f4ed
+
+.favorite-list-tabs
+  display: grid
+  grid-template-columns: 1fr 1fr
+  gap: 6px
+  margin-bottom: 12px
+  padding: 5px
+  border-radius: 15px
+  background: #e6eeea
+
+.favorite-list-tabs button
+  padding: 9px 4px
+  border: 0
+  border-radius: 11px
+  background: transparent
+  color: #315d57
+  font: inherit
+  font-size: 12px
+  font-weight: 800
+  cursor: pointer
+
+.favorite-list-tabs button.selected
+  background: #fffdf9
+  color: #095d54
+  box-shadow: 0 2px 7px rgba(20, 52, 47, .12)
+
+.favorite-pagination
+  display: flex
+  align-items: center
+  justify-content: center
+  gap: 12px
+  margin: 14px 0
+  color: #315d57
+  font-size: 11px
+
+.favorite-pagination button
+  padding: 7px 10px
+  border: 1px solid #c7dcd5
+  border-radius: 9px
+  background: #fffdf9
+  color: #095d54
+  font: inherit
+  cursor: pointer
+
+.favorite-pagination button:disabled
+  opacity: .45
+  cursor: default
 
 .favorites-notice
   margin: 0 0 12px
