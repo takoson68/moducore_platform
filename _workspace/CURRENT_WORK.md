@@ -6,6 +6,37 @@ authority: work-state
 
 # 當前工作
 
+## 2026-12-07｜eatGoMap 旅遊日誌 M1／M2 結案，待 M3 試用
+
+接手 AI 依前一停止點續做，M0–M2 已驗收；完整證據記於[旅遊日誌執行書](../platform/frontend/projects/eatGoMap/docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md)「M1／M2 結案紀錄」。
+
+- **接手修正**：移除 `map-home` 寫死的 `/journal` 跳轉（INV-04）；`BottomNav.vue` 欄數隨註冊項目調整，圖示／徽章改由 `meta.nav` 的 `icon`、`showCount` 宣告；新增 `travel-journal/journalRepository.js` 作為唯一資料介面；足跡圖聚焦點改為最後繪製。
+- **驗證**：`npm run test:eatgomap-journal` 8/8（含模組邊界靜態檢查）、eatGoMap Cloudflare Build（輸出至暫存目錄）、`git diff --check` 通過。390px iframe 手機流程、桌機外框流程、拔除建置（導覽剩地圖／收藏兩欄）、隔離（日誌操作零網路請求、IndexedDB 前後 18 筆）、`map-home` 唯讀回歸（收藏 18 筆、Google Map、打卡／留言 GET 200、Console 無 error）均通過。未新增真實打卡。
+- **下一步**：M3 由兩位成員試用，每輪記錄回饋，最多 3 輪；已知待議：SVG 相鄰標記重疊、切換頁面地圖重建、留言／心得用詞、「⋯」選單。M4 尚未開始。
+- **展示擬真（12-07）**：假資料改為台北／台南／大阪三趟 28 筆打卡，搭配 SVG 場景插畫照片，畫面依流程圖重做；修正新建日誌 UTC 日期偏移與 Grid 列被壓成 0 的重疊問題。測試 12/12、Build、`git diff --check` 通過，390px 瀏覽器檢查通過。台北週末改用 18 個共同收藏地點的名稱與座標快照（IndexedDB 唯讀取得，打卡內容仍為 mock），測試 13/13；「全部」檢視時陽明山／天母把市區點擠成一團，SVG 不足，其後接上真實 Google 地圖，並依使用者指示重構為元件模組 `map-canvas`（D010）：經 Container 註冊 `eatGoMapMapCanvasStore`，提供 `load()`／`drawFootprint()`；`map-home` 與日誌都是使用端，缺席時各自退回。`map-home/googleMaps.js` 已用 `git mv` 移到 `map-canvas`（此 rename 已進入暫存區）。測試 15/15、Build、`git diff --check` 通過；完整版本、拔除 `map-home`、拔除 `map-canvas` 三種組合已在瀏覽器驗證。另提前處理「全部」地圖縮放：`map-canvas` 新增 `viewport.js`，預設先框住打卡集中區，日誌提示畫面外點數並可「顯示全部」；測試 16/16、瀏覽器驗證通過。點選地圖編號會顯示地點名稱、時間與作者（Google InfoWindow；SVG 版為名稱標籤），已實測。檢視頁的日期、地圖與分頁已固定，只有清單獨立捲動，「查看地圖」會捲到該筆打卡；390×780／390×667 已驗證。點地圖編號時，清單會捲到該筆並標示（`drawFootprint` 新增 `onSelect`），點空白處取消；瀏覽器已驗證。編輯打卡清單頁新增足跡起訖選擇（全程／各日，`journalRoute.js`、日誌欄位 `route_anchors`），地圖標「起」「終」；測試 17/17、瀏覽器已驗證。拖拉排序與個人／兩人分線待使用者另行討論。編輯頁新增「資料格式」按鈕，顯示按完成調整會存下的日誌 JSON 與引用打卡，供規劃後端資料表；瀏覽器已驗證。起訖改為預設自動（null＝自動、缺時間不當自動起訖，地圖淡色標示），編輯清單打勾改為右側三色顯示切換（綠都顯示／黃只在清單／灰都不顯示，欄位 `check_in_display`）；測試 19/19、瀏覽器已驗證。新增補打卡：編輯清單兩筆之間「+」、時間預設中間值、搜尋收藏，找不到時跳地圖 `/?q=&return=/journal` 新增收藏再回來（`map-home` 新增 q／return 路由參數）；補打卡只存日誌 session、不寫合作方 API；測試 20/20、瀏覽器已驗證，登入後實際新增收藏的路徑未測。未驗證：`map-home` 的「地圖能力模組未啟用」分支須登入才會執行，為避免在合作方 Production 建立 token 而未實測。尚未 Commit／部署。
+- **M3 準備**：已修正 `PROJECT_CONTEXT.md` §6／§8 的 Check-in 過時描述與 `map-home` 側欄說明文字；執行書新增「M3 試用紀錄」表與每輪必問項目。Build、`git diff --check` 通過。試用需先 Commit 並部署 Staging，待使用者授權。
+- **工作樹注意**：本功能尚未 Commit／Push／部署。`platform/backend/public` 有先前一般 Build 產生的已追蹤刪改與未追蹤資產，非產品原始碼，未清理；`docs/assets/` 的使用者流程圖（含新增 `EatGoMap_行前規劃的流程.jpeg`）保留。建置請用 `platform/frontend` 的 `npm run build:cloudflare`，避免再寫入 backend/public。
+
+## 2026-12-07 eatGoMap 旅遊日誌執行規劃
+
+使用者以兩張截圖指出日誌與收藏整頁樣式不同；已修正 `travel-journal/pages/index.vue` 的桌機版為與 `map-home` 一致的雙欄展示背景、左側 460px 小手機框與右側說明區，並將日誌手機框的白色頂部、字級、卡片密度與背景色對齊。原因是先前只統一底部導覽，日誌仍使用置中單欄與撐開的 Grid row。eatGoMap Cloudflare Build、`git diff --check` 通過；瀏覽器桌機與 390px 手機畫面已檢查，桌機雙欄和手機單欄均正常。合規複查：修改限於 `travel-journal` 視覺層，未改 Module 註冊、Store／Storage 或 API；符合 Layout World 與 Project／Module 資料邊界。M1 仍有既定真實資料回歸待完成。
+
+依使用者要求統一主要導覽樣式：Project `BottomNav.vue` 已沿用原地圖／收藏導覽的三個 SVG 圖示、漸層底色、52px 高度、11px 字級、選取膠囊與收藏數量徽章；`map-home` 只傳入收藏數量，`travel-journal` 使用同元件。桌機瀏覽器檢查地圖與日誌頁視覺一致、導覽仍在小手機外框內；eatGoMap Cloudflare Build 與 `git diff --check` 通過。合規複查：純 Project 視覺元件，僅使用已註冊路由 metadata 與頁面提供的顯示數量，未改 Module 註冊、Store／Storage 或 API 邊界。M1 其餘回歸仍待完成。
+
+依使用者桌機回報修正主要導覽跑出小手機外框：新增 Project `layout/BottomNav.vue`，由 `map-home` 與 `travel-journal` 頁面放入各自手機容器；`LayoutRoot.vue` 恢復單純 RouterView。瀏覽器桌機檢查地圖、收藏、日誌三頁導覽均在外框內，390px 手機收藏頁也在底部；eatGoMap Cloudflare Build 與 `git diff --check` 通過。合規複查：導覽元件只從 Router 已註冊 metadata 建立視覺項目，未載入模組、解析 Container 或改變 API／Store／Storage；符合 Layout World 視覺責任與 World Boundaries 3–6。M1 真實資料回歸仍待完成。
+
+M1 接續：`travel-journal` 已透過 Container 註冊 session Store，建立頁同頁顯示時間區間候選足跡預覽；5/5 `test:eatgomap-journal`、Cloudflare Build 與 `git diff --check` 通過。390×844 瀏覽器驗證 `/journal` 建立表單、五筆候選與底部導覽，切至 `/favorites` 及 `/` 可達，地圖及 Tako 身分顯示正常。瀏覽器在 Vite HMR 後曾短暫出現 `World not started`，重載後恢復；正式回歸尚需驗證真實收藏／打卡資料和拔除模組後的導覽，因此 M1 不結案。合規複查：Project 註冊獨立模組，Layout 只渲染 Router metadata，假資料不進真實 API／IndexedDB；後續仍須核對完整資料流。一般 `npm run build` 曾由既有 plugin 複製生成資產到 `platform/backend/public`，這些變動尚在工作樹，未清理或提交。
+
+M1 進度：已在 `project.config.js` 註冊 `travel-journal`，新增 `/journal` 與 `/favorites`，將底部導覽改由 Project Layout 依已註冊路由顯示，`map-home` 改以路由切換地圖／收藏；新模組頁面已具展示日誌清單、建立、候選調整、檢視及打卡詳情初版，足跡以座標投影 SVG 顯示。`npm run build` 成功，`curl /journal` 回 HTTP 200；尚未完成瀏覽器人工回歸、Store 註冊、完整單元測試與 M1 驗收。一般 build 的既有 Vite plugin 同時複製產物至 `platform/backend/public`，該區生成變更屬本次建置，勿當成產品原始碼修改。下一步先修整第一版流程與測試，再做手機瀏覽器驗收及合規複查。
+
+接續完成 M0：`travel-journal/mockData.js` 建立六筆固定打卡、兩筆日誌與可重置深拷貝，Node 欄位／重置檢查通過；定案 `/favorites` 與地圖共用頁面元件、Project 視覺層導覽、模組內 SVG 足跡及 build-time 模組入口。M0 合規複查：假資料僅在新模組目錄，未註冊、未進既有 Store／Storage、未呼叫 API，符合 World Boundaries 2–6、8 與 Layout World §5 的規劃邊界。M1 已開始：新增 `journalTime.js` 時區換算、區間篩選、穩定排序及已選路線點純函式，Node 樣本驗證通過；尚未完成路由、導覽、Store、畫面與完整單元測試，不可標記 M1 通過。下一步實作 M1 導覽／獨立模組及畫面，回歸既有 map-home。
+
+依使用者「執行」開始 M0，已核對 `map-home` 路由、頁面底部導覽、Project Layout、平台 `resolveNavProjection`、Check-in 欄位與模組 Runtime。執行書新增 M0 現況及導覽、SVG 足跡、build-time 模組入口方向。固定假資料實體尚未建立，M0 尚未結案，M1–M4 未開始。下一步先完成 M0 樣本及驗證，再進入 M1。合規初查依 World Boundaries 2–6、8、Layout World §5、Module Structure；目前僅文件記錄，實作後須複查註冊、Store／Storage、API 與拔除能力。
+
+已新增 `platform/frontend/projects/eatGoMap/docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md`，以既有五步流程圖為約五成的設計方向，第一版仍以完整可操作、可驗收成品為目標，後續持續迭代。規劃 M0 樣本、M1 建立、M2 調整檢視、M3 第一版完成與試用迭代、M4 後端 JSON 契約討論。尚未實作日誌或後端介接。合規複查：文件屬 eatGoMap Project，未改 World、Container、Module 註冊、Store／Storage 或 API；World Boundaries 2／3／4／8、API Rules 及 AI_WORKFLOW §5.1 的規劃檢查通過，實作證據待各里程碑驗證。現有未追蹤流程圖屬使用者既有素材，保留原狀。
+
+同日依使用者決定第二次修訂執行書：日誌改為獨立模組 `travel-journal`，以 build-time 是否註冊取代 run-time feature flag（INV-05／06／13）；底部導覽改由路由 `meta.nav` 與 `resolveNavProjection` 產生，列為 M1 前置重構並須回歸 `map-home`。時間規則改依真實 Check-in 的 `visited_date`／`visited_time`（可為 null）／`timezone` 換算絕對時間，顯示用各打卡時區；假資料欄位對齊真實 Check-in，作者沿用 Tako／Julie。新增日誌地圖技術（建議 SVG 示意）、M4 不得跨模組 import `map-home` API、隔離驗證方式與拔除驗收。M0 待定案：導覽渲染位置（須對照 Layout World §5）、收藏路由形式、地圖技術、入口開關機制。仍未實作；`git diff --check` 通過。
+
 ## 2026-12-06 eatGoMap Check-in 與 Place 留言串接
 
 已發布 Staging `dep_eatgomap_v0.1.28`，功能 Commit `28920d2887a4a65f2ff1771da105aee799badb02`。登入使用者選擇器與頁首目前使用者頭像已移除舊版內嵌人物圖，統一使用透明背景的 `man-icon.svg`／`woman-icon.svg`，與評分、打卡及留言畫面一致。GitHub Actions run `47639063586` 的部署與 Smoke Gate 全部成功，Release 資產完整，線上載入 `index-C88Ah04Z.js` 與 `style-DOMlT8fE.css`。
@@ -1072,3 +1103,9 @@ CI https://github.com/takoson68/moducore_platform/actions/runs/38692452088 在 S
 - 修正：監聽 `props.chat` 變更，面板已展開時自動啟動新連線並載入該聊天室歷史訊息。
 - 驗證：`npm run test:chat` 8/8、`VITE_PROJECT=dineCore npm run build:cloudflare` 通過。
 - 已發布 `dep_magic-siege_v0.1.58`、`dep_game-demo_v0.1.17`、`dep_dinecore_v0.1.12`，三個 Workflow 均成功。
+# 2026-12-07｜eatGoMap 旅遊日誌 M2 進度
+
+- 依執行書持續完成日期分頁、已選打卡與足跡同步、詳情照片佔位／心得、「查看地圖」聚焦、展示資料重置；修正樣本日誌時間欄位與無效時區處理。
+- 瀏覽器確認台北樣本日誌 5 筆打卡、日期篩選 3 筆、詳情返回地圖聚焦。`test:eatgomap-journal`、eatGoMap Cloudflare Build、`git diff --check` 通過（新增時間測試後須重跑）。
+- M1 未結案：真實收藏與打卡回歸、模組拔除驗證尚未完成。M2 未結案：新建／編輯／排除、零筆與手機流程尚待完整驗收。後端 API 契約仍未定。
+- 早前一般 Build 產生的 `platform/backend/public` 資產變動仍留在工作樹，來源與保留方式待確認；本輪未清理或覆蓋。

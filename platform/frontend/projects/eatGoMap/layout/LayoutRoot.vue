@@ -10,4 +10,5 @@ import { RouterView } from 'vue-router'
 <style lang="sass">
 .eat-go-map-shell
   min-height: 100dvh
+  position: relative
 </style>

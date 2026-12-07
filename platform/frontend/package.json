@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:game": "node --test scripts/test-game.mjs scripts/test-game-release-assets.mjs",
+    "test:eatgomap-journal": "node --test scripts/test-eatgomap-journal.mjs",
     "test:chat": "node --test scripts/test-chat-runtime.mjs",
     "test:private-chat-lab": "node --test scripts/test-private-chat-lab.mjs",
     "benchmark:container": "node --expose-gc scripts/container-benchmark.mjs",

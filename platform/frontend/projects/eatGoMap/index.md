@@ -46,7 +46,7 @@
 - `docs/`：需求整理、來源登錄與原始草稿備份。
 - `decisions/`：已知專案邊界與後續取捨紀錄。
 - `layout/`：Project 視覺殼層。
-- `modules/`：業務模組；目前註冊 `map-home`。
+- `modules/`：目前註冊元件模組 `map-canvas`（Google 地圖能力），以及業務模組 `map-home` 與 `travel-journal`（旅遊日誌展示版）。
 - `styles/`：Project 樣式入口。
 
 ## 4. 入口與啟動點
@@ -60,7 +60,7 @@
 ## 5. 模組與頁面範圍
 
 - 已完成核心能力：Tako／Julie 登入、地圖探索、Google 地點搜尋、共同收藏、個人文字 Check-in CRUD 與 Place 留言串。
-- 目前主要頁面：地圖與收藏；日誌入口保留並以遮罩標示「下一版開啟功能」。
+- 目前主要頁面：地圖（`/`）、收藏（`/favorites`）與旅遊日誌（`/journal`）。日誌由獨立模組 `travel-journal` 以標示「展示資料」的假資料提供，只在當前頁面有效，尚未串接後端；進度見 [`docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md`](./docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md)。
 - 後續能力：照片、美食日誌、旅遊日誌、旅程與足跡。
 - `map-home`：提供地圖首頁視覺原型、合成 Marker、分類切換、距離切換與地點卡片互動。
 - 共同收藏、Check-in 與 Place 留言以合作方 API 為事實來源。IndexedDB 以後端 `id` 保存 Place 主紀錄，Google 名稱、地址、電話與座標補入 `google_details`；Check-in 與留言不另存本機假資料。現行資料流見 [`D009_partner_place_api.md`](./decisions/D009_partner_place_api.md)。
@@ -81,21 +81,35 @@
 - `docs/sources/HACKMD_INITIAL_REQUIREMENTS_2026-11-04.md`
 - `docs/PROJECT_BRIEF.md`
 - `docs/MAP_HOME_PROTOTYPE.md`
+- `docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md`
+- `docs/assets/EatGoMap 共享旅遊日誌流程.png`
 - `docs/SOURCE_REGISTRY.md`
 - `docs/assets/大阪食旅共享地圖與日誌.png`
 - `decisions/D001_external_backend_boundary.md`
 - `decisions/D002_identity_scope.md`
 - `decisions/D003_shared_contract_repository.md`
 - `decisions/D009_partner_place_api.md`
+- `decisions/D010_map_canvas_component_module.md`
 - `layout/index.md`
 - `layout/index.js`
 - `layout/LayoutRoot.vue`
+- `layout/BottomNav.vue`
 - `modules/index.md`
 - `modules/index.js`
 - `modules/map-home/index.js`
 - `modules/map-home/routes.js`
 - `modules/map-home/pages/index.vue`
-- `modules/map-home/googleMaps.js`
+- `modules/map-canvas/index.md`
+- `modules/map-canvas/index.js`
+- `modules/map-canvas/store.js`
+- `modules/map-canvas/googleMaps.js`
+- `modules/map-canvas/footprint.js`
+- `modules/travel-journal/components/JourneyMap.vue`
+- `modules/travel-journal/index.md`
+- `modules/travel-journal/index.js`
+- `modules/travel-journal/routes.js`
+- `modules/travel-journal/journalRepository.js`
+- `modules/travel-journal/pages/index.vue`
 - `styles/index.md`
 - `styles/sass/main.sass`
 

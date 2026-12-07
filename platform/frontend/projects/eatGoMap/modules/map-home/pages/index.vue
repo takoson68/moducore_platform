@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
-import { loadGoogleMaps } from '../googleMaps.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
+import BottomNav from '../../../layout/BottomNav.vue'
 import manRatingIcon from '../assets/man-icon.svg'
 import womanRatingIcon from '../assets/woman-icon.svg'
 import { eatGoMapMembers } from '../store.js'
@@ -46,7 +47,30 @@ async function selectMember(memberId) {
   }
 }
 const activeMode = ref('food')
-const activeTab = ref('map')
+const route = useRoute()
+const router = useRouter()
+const activeTab = ref(route.path === '/favorites' ? 'favorites' : 'map')
+// 地圖與收藏由 map-home 自有路由切換；其他模組的導覽由路由 metadata 提供，這裡不假設其存在。
+watch(() => route.path, path => {
+  activeTab.value = path === '/favorites' ? 'favorites' : 'map'
+  if (activeTab.value !== 'map') closeSearchSuggestions()
+})
+// 其他模組可用路由帶入搜尋關鍵字（q）與返回路徑（return），例如日誌補打卡找不到收藏時。
+// return 只接受站內且存在的路由，避免被帶往外部網址。
+const returnPath = computed(() => {
+  const target = route.query.return
+  if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//')) return null
+  return router.resolve(target).matched.length ? target : null
+})
+function applyRouteSearch() {
+  const keyword = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  if (!keyword || activeTab.value !== 'map') return
+  searchQuery.value = keyword
+  updateSearchSuggestions()
+}
+function goBackToReturnPath() {
+  if (returnPath.value) router.push(returnPath.value)
+}
 const distance = ref('附近 1 公里')
 const currentCoordinates = ref(null)
 const searchedFavoriteCategory = ref('food')
@@ -655,8 +679,7 @@ function refreshSite() {
 }
 
 function openTab(tab) {
-  activeTab.value = tab
-  if (tab !== 'map') closeSearchSuggestions()
+  router.push(tab === 'favorites' ? '/favorites' : '/')
 }
 
 // 依輸入文字向 Places Autocomplete 請求店家、地標與地址建議。
@@ -963,15 +986,23 @@ async function initializeMap() {
     viewportMeta.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'
   }
 
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim()
-  if (!apiKey) {
-    mapState.value = 'needs-key'
-    mapMessage.value = '請在 platform/frontend/.env.local 設定 Google Maps API Key，才能載入真實地圖。'
+  // 地圖能力由 map-canvas 元件模組經 Container 提供；缺席或未設定 Key 時保留原本的提示畫面。
+  if (!world.hasStore('eatGoMapMapCanvasStore')) {
+    mapState.value = 'error'
+    mapMessage.value = '地圖能力模組未啟用。'
+    return
+  }
+  let mapCanvas
+  try {
+    mapCanvas = await world.store('eatGoMapMapCanvasStore').load()
+  } catch (error) {
+    mapState.value = error?.code === 'missing-key' ? 'needs-key' : 'error'
+    mapMessage.value = error instanceof Error ? error.message : 'Google 地圖載入失敗。'
     return
   }
 
   try {
-    const maps = await loadGoogleMaps(apiKey)
+    const maps = mapCanvas.maps
     const [{ Map }, { AdvancedMarkerElement, PinElement }] = await Promise.all([
       maps.importLibrary('maps'),
       maps.importLibrary('marker')
@@ -983,7 +1014,7 @@ async function initializeMap() {
     googleMap = new Map(mapElement.value, {
       center: mapCenter,
       zoom: 15,
-      mapId: import.meta.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
+      mapId: mapCanvas.mapId,
       clickableIcons: false,
       fullscreenControl: false,
       mapTypeControl: false,
@@ -1004,6 +1035,7 @@ async function initializeMap() {
     drawFavoriteMarkers()
     mapState.value = 'ready'
     void locateCurrentPosition()
+    applyRouteSearch()
   } catch (error) {
     mapState.value = 'error'
     mapMessage.value = error instanceof Error ? error.message : 'Google 地圖載入失敗。'
@@ -1167,6 +1199,9 @@ main.map-home
         span.marker-name {{ place.name }}
 
       p.location-message(v-if="locationMessage" role="status" aria-live="polite") {{ locationMessage }}
+      .return-banner(v-if="returnPath && activeTab === 'map'" role="status")
+        span 加入收藏後，回到日誌繼續補打卡
+        button(type="button" @click="goBackToReturnPath") 回到日誌
 
       button.location-button(
         type="button"
@@ -1392,34 +1427,12 @@ main.map-home
         p 在地圖上點選地標，再加入收藏，就會出現在這裡。
         button.return-map-button(type="button" @click="openTab('map')") 回到地圖
 
-    section.favorites-page.journal-placeholder(v-else-if="activeTab === 'journal'" aria-label="旅遊日誌")
-      .favorites-empty
-        span.favorites-empty-icon(aria-hidden="true") ▤
-        h2 旅遊日誌尚未開放
-        p 日誌功能會在打卡與旅程整理流程完成後加入。
-        button.return-map-button(type="button" @click="openTab('map')") 回到地圖
-
-    nav.bottom-nav(aria-label="主要導覽")
-      button.nav-item(type="button" :class="{ active: activeTab === 'map' }" :aria-current="activeTab === 'map' ? 'page' : null" @click="openTab('map')")
-        svg.nav-icon(viewBox="0 0 24 24" aria-hidden="true")
-          path(d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z")
-          circle(cx="12" cy="10" r="2.5")
-        span 地圖
-      button.nav-item(type="button" :class="{ active: activeTab === 'favorites' }" :aria-current="activeTab === 'favorites' ? 'page' : null" @click="openTab('favorites')")
-        svg.nav-icon(viewBox="0 0 24 24" aria-hidden="true")
-          path(d="M6 4h12v17l-6-4-6 4Z")
-        span 收藏
-        span.nav-count(v-if="savedPlaceCount") {{ savedPlaceCount }}
-      button.nav-item(type="button" :class="{ active: activeTab === 'journal' }" :aria-current="activeTab === 'journal' ? 'page' : null" @click="openTab('journal')")
-        svg.nav-icon(viewBox="0 0 24 24" aria-hidden="true")
-          rect(x="5" y="3" width="14" height="18" rx="2")
-          path(d="M9 8h6m-6 4h6m-6 4h3")
-        span 日誌
+    BottomNav(:favorite-count="savedPlaceCount")
 
   aside.prototype-note
     span.prototype-tag VISUAL PROTOTYPE
     h2 先把旅行的期待，放進地圖裡。
-    p 使用 Google 地圖底圖與合成地點標記；收藏已可保存並在地圖標記，打卡與日誌仍待串接。
+    p 使用 Google 地圖底圖；收藏、打卡與留言已串接合作方 API，旅遊日誌目前為展示資料。
     .note-list
       span
         b 01
@@ -2670,6 +2683,33 @@ main.map-home
   to
     opacity: 1
     transform: scale(1.08)
+
+.return-banner
+  position: absolute
+  left: 12px
+  right: 12px
+  bottom: 92px
+  z-index: 6
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 10px
+  padding: 10px 12px
+  border-radius: 14px
+  background: rgba(13, 105, 97, .95)
+  color: white
+  font-size: 13px
+  font-weight: 700
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .2)
+
+.return-banner button
+  flex: none
+  padding: 7px 12px
+  border: 0
+  border-radius: 999px
+  background: white
+  color: #0d6961
+  font-weight: 800
 
 .location-message
   position: absolute
