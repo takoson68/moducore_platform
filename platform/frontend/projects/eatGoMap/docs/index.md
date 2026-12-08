@@ -9,13 +9,15 @@
 3. [`MAP_HOME_PROTOTYPE.md`](./MAP_HOME_PROTOTYPE.md)：目前可瀏覽首頁的完成範圍、未完成功能與驗證結果。
 4. [`PARTNER_API_TEST_MAP.md`](./PARTNER_API_TEST_MAP.md)：合作方 API 網址、逐端點測試流程、實測結果與待確認事項；串接測試期間持續更新。
 5. [`TRAVEL_JOURNAL_EXECUTION_PLAN.md`](./TRAVEL_JOURNAL_EXECUTION_PLAN.md)：共享旅遊日誌（`travel-journal` 模組）的假資料實作、試用迭代與後端 JSON 契約討論執行書，含各里程碑結案紀錄；流程示意圖為 [`assets/EatGoMap 共享旅遊日誌流程.png`](./assets/EatGoMap%20%E5%85%B1%E4%BA%AB%E6%97%85%E9%81%8A%E6%97%A5%E8%AA%8C%E6%B5%81%E7%A8%8B.png)。
-6. [`../modules/index.md`](../modules/index.md)：目前模組入口與 Google Maps 整合範圍。
-7. [`../decisions/D009_partner_place_api.md`](../decisions/D009_partner_place_api.md)：目前合作方 Place API、IndexedDB 主紀錄與 Google details 邊界；[`../decisions/D010_map_canvas_component_module.md`](../decisions/D010_map_canvas_component_module.md)：地圖能力抽為 `map-canvas` 元件模組。
-8. [`../decisions/D006_favorites_api_and_store.md`](../decisions/D006_favorites_api_and_store.md)：暫用 Worker 收藏階段的歷史決策。
-9. [`../decisions/D007_favorite_map_markers.md`](../decisions/D007_favorite_map_markers.md)、[`../decisions/D008_place_id_indexeddb_cache.md`](../decisions/D008_place_id_indexeddb_cache.md)：暫用 Worker／D1 與舊 IndexedDB 格式的歷史決策。
-10. [`../decisions/D005_favorite_place_details_on_save.md`](../decisions/D005_favorite_place_details_on_save.md)：已被後續決策取代的歷史決策；D004 為更早的方案紀錄。
-11. [`SOURCE_REGISTRY.md`](./SOURCE_REGISTRY.md)：外部需求文件、原始草稿圖與本地備份位置。
-12. [`assets/大阪食旅共享地圖與日誌.png`](./assets/大阪食旅共享地圖與日誌.png)：手機介面草稿原圖備份。
+6. [`COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md`](./COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md)：瀏覽器本機收藏快照先顯示、登入後同步及只在分頁前景使用期間補喚醒的需求紀錄；尚非執行書或已確認 API 契約。
+7. [`APP_ICON_DESIGN_PROMPT.md`](./APP_ICON_DESIGN_PROMPT.md)：iOS 主畫面與瀏覽器 favicon 的中心思想、尺寸規格、AI 候選設計 Prompt 與評選標準。
+8. [`../modules/index.md`](../modules/index.md)：目前模組入口與 Google Maps 整合範圍。
+9. [`../decisions/D009_partner_place_api.md`](../decisions/D009_partner_place_api.md)：目前合作方 Place API、IndexedDB 主紀錄與 Google details 邊界；[`../decisions/D010_map_canvas_component_module.md`](../decisions/D010_map_canvas_component_module.md)：地圖能力抽為 `map-canvas` 元件模組。
+10. [`../decisions/D006_favorites_api_and_store.md`](../decisions/D006_favorites_api_and_store.md)：暫用 Worker 收藏階段的歷史決策。
+11. [`../decisions/D007_favorite_map_markers.md`](../decisions/D007_favorite_map_markers.md)、[`../decisions/D008_place_id_indexeddb_cache.md`](../decisions/D008_place_id_indexeddb_cache.md)：暫用 Worker／D1 與舊 IndexedDB 格式的歷史決策。
+12. [`../decisions/D005_favorite_place_details_on_save.md`](../decisions/D005_favorite_place_details_on_save.md)：已被後續決策取代的歷史決策；D004 為更早的方案紀錄。
+13. [`SOURCE_REGISTRY.md`](./SOURCE_REGISTRY.md)：外部需求文件、原始草稿圖與本地備份位置。
+14. [`assets/大阪食旅共享地圖與日誌.png`](./assets/大阪食旅共享地圖與日誌.png)：手機介面草稿原圖備份。
 
 ## 文件狀態
 

@@ -6,6 +6,10 @@ import MemberAvatar from '../components/MemberAvatar.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
 import manRatingIcon from '../assets/man-icon.svg'
 import womanRatingIcon from '../assets/woman-icon.svg'
+import foodMarker from '../assets/markers/food.svg'
+import foodDoneMarker from '../assets/markers/food-done.svg'
+import spotMarker from '../assets/markers/spot.svg'
+import spotDoneMarker from '../assets/markers/spot-done.svg'
 import { eatGoMapMembers } from '../store.js'
 import { placeCoordinates, withinRadius } from '../favoriteDistance.js'
 import { getPartnerToken } from '../api/partnerApi.js'
@@ -134,6 +138,30 @@ function favoritePlaceId(item) {
   return typeof id === 'string' && id.trim() ? id.trim() : null
 }
 
+function brandMarkerAsset(category, done = false) {
+  const isSpot = category === 'attraction' || category === 'travel' || category === 'poi'
+  if (isSpot) return done ? spotDoneMarker : spotMarker
+  return done ? foodDoneMarker : foodMarker
+}
+
+function markerAssetForPlace(place) {
+  return brandMarkerAsset(place?.kind || place?.category, place?.status === '已打卡' || Number(place?.check_ins_count) > 0)
+}
+
+function favoriteListMarker(place) {
+  if (editingFavoriteId.value === place?.id) return brandMarkerAsset(editFavoriteCategory.value, Number(place?.check_ins_count) > 0)
+  return markerAssetForPlace(place)
+}
+
+function createBrandMarkerContent(category, done = false) {
+  const image = document.createElement('img')
+  image.className = 'brand-map-marker'
+  image.src = brandMarkerAsset(category, done)
+  image.alt = ''
+  image.setAttribute('aria-hidden', 'true')
+  return image
+}
+
 const savedPlaceIds = computed(() => new Set(savedPlaces.value.map(favoritePlaceId).filter(Boolean)))
 function displayFavorites(items) {
   return items
@@ -193,7 +221,6 @@ let autocompleteTimer
 let autocompleteRequestId = 0
 let searchMarker
 let SearchMarkerElement
-let FavoritePinElement
 let favoriteMarkers = []
 let mapPoiClickListener
 let automaticDetailsRefreshStarted = false
@@ -290,6 +317,13 @@ const selectedPlaceIsSaved = computed(() => {
   if (selectedMapPoi.value) return savedPlaceIds.value.has(selectedMapPoi.value.id)
   if (!searchedPlace.value) return Boolean(selectedPlace.value)
   return savedPlaceIds.value.has(searchedPlace.value.id)
+})
+const selectedPlaceMarker = computed(() => {
+  if (searchedPlace.value) {
+    const saved = savedPlaces.value.find(place => favoritePlaceId(place) === searchedPlace.value.id)
+    return saved ? markerAssetForPlace(saved) : brandMarkerAsset(searchedFavoriteCategory.value, false)
+  }
+  return markerAssetForPlace(selectedPlace.value)
 })
 const selectedPlaceKicker = computed(() => {
   if (selectedFavorite.value) return selectedFavorite.value.personalNote ? '我的收藏紀錄' : '已收藏 · 尚未建立打卡紀錄'
@@ -836,7 +870,8 @@ async function showGooglePlace(place, fallbackName = '', addSearchMarker = true)
       searchMarker = new SearchMarkerElement({
         map: googleMap,
         position: place.location,
-        title: name
+        title: name,
+        content: createBrandMarkerContent(searchedFavoriteCategory.value, false)
       })
     }
     showLocationMessage(place.formattedAddress ? `已定位：${name}・${place.formattedAddress}` : `已定位：${name}`)
@@ -1003,21 +1038,14 @@ async function locateCurrentPosition() {
   }
 }
 
-function drawGoogleMarkers(AdvancedMarkerElement, PinElement) {
+function drawGoogleMarkers(AdvancedMarkerElement) {
   googleMarkers.forEach(marker => { marker.map = null })
   googleMarkers = visiblePlaces.value.map(place => {
-    const pin = new PinElement({
-      background: place.tone === 'coral' ? '#ec6b4f' : '#118178',
-      borderColor: '#fffdf9',
-      glyphColor: '#fff',
-      glyphText: place.icon,
-      scale: 1.1
-    })
     const marker = new AdvancedMarkerElement({
       map: googleMap,
       position: place.coordinates,
       title: place.name,
-      content: pin,
+      content: createBrandMarkerContent(place.kind, place.status === '已打卡'),
       gmpClickable: true
     })
     marker.addEventListener('gmp-click', () => {
@@ -1035,19 +1063,12 @@ function drawFavoriteMarkers() {
   favoriteMarkers = savedPlaces.value
     .filter(place => place.coordinates && Number.isFinite(place.coordinates.lat) && Number.isFinite(place.coordinates.lng))
     .map(place => {
-      const pin = FavoritePinElement ? new FavoritePinElement({
-        background: '#a855f7',
-        borderColor: '#fffdf9',
-        glyphColor: '#fff',
-        glyphText: '★',
-        scale: 1.05
-      }) : undefined
       const marker = new SearchMarkerElement({
         map: googleMap,
         position: place.coordinates,
         title: place.displayName,
         gmpClickable: true,
-        ...(pin ? { content: pin } : {})
+        content: createBrandMarkerContent(place.category, Number(place.check_ins_count) > 0)
       })
       marker.addEventListener('gmp-click', () => selectFavoritePlace(place))
       return marker
@@ -1109,13 +1130,12 @@ async function initializeMap() {
 
   try {
     const maps = mapCanvas.maps
-    const [{ Map }, { AdvancedMarkerElement, PinElement }] = await Promise.all([
+    const [{ Map }, { AdvancedMarkerElement }] = await Promise.all([
       maps.importLibrary('maps'),
       maps.importLibrary('marker')
     ])
     CurrentLocationMarker = AdvancedMarkerElement
     SearchMarkerElement = AdvancedMarkerElement
-    FavoritePinElement = PinElement
 
     googleMap = new Map(mapElement.value, {
       center: mapCenter,
@@ -1137,7 +1157,7 @@ async function initializeMap() {
     } catch {
       // Places 不可用時仍保留底圖與既有地圖互動，並停用無法載入卡片的底圖 POI。
     }
-    drawGoogleMarkers(AdvancedMarkerElement, PinElement)
+    drawGoogleMarkers(AdvancedMarkerElement)
     drawFavoriteMarkers()
     mapState.value = 'ready'
     void locateCurrentPosition()
@@ -1195,20 +1215,23 @@ main.map-home
       template(v-if="activeTab === 'map'")
         .brand-row
           button.brand-home-button(type="button" aria-label="重新整理食旅地圖" title="重新整理網站" @click="refreshSite")
-            span(aria-hidden="true") EatGoMap
+            img.brand-home-icon(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
+            span.brand-home-label(aria-hidden="true") EatGoMap
           .filter-row(aria-label="地圖篩選")
             button.filter-chip(
               type="button"
               :class="{ active: activeMode === 'food' }"
               @click="selectMode('food')"
             )
-              | 美食
+              img.filter-chip-icon(:src="foodMarker" alt="" aria-hidden="true")
+              span 美食
             button.filter-chip(
               type="button"
               :class="{ active: activeMode === 'attraction' }"
               @click="selectMode('attraction')"
             )
-              | 景點
+              img.filter-chip-icon(:src="spotMarker" alt="" aria-hidden="true")
+              span 景點
             button.filter-chip.distance-chip(type="button" @click="cycleDistance")
               | {{ distance }}
               span.chevron(aria-hidden="true")
@@ -1286,11 +1309,17 @@ main.map-home
 
       .legend-card
         span
-          i.legend-pin.coral
-          | 已收藏（尚未打卡）
+          img.legend-pin(:src="foodMarker" alt="" aria-hidden="true")
+          | 美食收藏
         span
-          i.legend-pin.teal
-          | 已打卡／景點
+          img.legend-pin(:src="foodDoneMarker" alt="" aria-hidden="true")
+          | 美食已打卡
+        span
+          img.legend-pin(:src="spotMarker" alt="" aria-hidden="true")
+          | 景點收藏
+        span
+          img.legend-pin(:src="spotDoneMarker" alt="" aria-hidden="true")
+          | 景點已打卡
 
       button.map-marker(
         v-if="mapState !== 'ready'"
@@ -1303,7 +1332,7 @@ main.map-home
         @click="selectMockPlace(place.id)"
       )
         span.marker-bubble
-          span {{ place.icon }}
+          img(:src="markerAssetForPlace(place)" alt="" aria-hidden="true")
         span.marker-name {{ place.name }}
 
       p.location-message(v-if="locationMessage" role="status" aria-live="polite") {{ locationMessage }}
@@ -1330,7 +1359,8 @@ main.map-home
 
       article.favorite-detail-sheet(v-if="selectedFavorite" aria-label="收藏地點詳情")
         header.favorite-detail-header
-          .favorite-detail-thumb(aria-hidden="true") ▴
+          .favorite-detail-thumb(aria-hidden="true")
+            img(:src="markerAssetForPlace(selectedFavorite)" alt="")
           .favorite-detail-title
             span.favorite-detail-kicker ★ 共同收藏
             h2 {{ selectedFavorite.displayName }}
@@ -1450,8 +1480,8 @@ main.map-home
 
       article.place-card(v-else-if="hasSelectedPlace" :class="{ 'poi-action-card': selectedMapPoi }")
         button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
-        .place-thumb(v-if="!selectedMapPoi" :class="activePlace.tone" aria-hidden="true")
-          span {{ selectedFavorite ? '★' : searchedPlace ? '地' : activePlace.kind === 'food' ? '麵' : '旅' }}
+        .place-thumb(v-if="!selectedMapPoi" aria-hidden="true")
+          img(:src="selectedPlaceMarker" alt="")
         .place-card-content
           .place-heading
             div
@@ -1497,8 +1527,8 @@ main.map-home
       p.favorites-notice(v-else) 後端暫時無法連線，這台裝置沒有可顯示的收藏快取。
       .favorites-list(v-if="visibleFavoriteList.length")
         article.favorite-item(v-for="place in visibleFavoriteList" :key="place.id")
-          .favorite-thumb(:class="place.kind === 'poi' ? 'teal' : 'coral'" aria-hidden="true")
-            span {{ place.kind === 'poi' ? '地' : '⌖' }}
+          .favorite-thumb(aria-hidden="true")
+            img(:src="favoriteListMarker(place)" alt="")
           .favorite-item-content
             span.favorite-kicker {{ place.kind === 'poi' ? 'Google 地圖地標' : '搜尋地點' }}
             template(v-if="editingFavoriteId === place.id")
@@ -1508,13 +1538,17 @@ main.map-home
                   :class="{ selected: editFavoriteCategory === 'food' }"
                   :aria-pressed="editFavoriteCategory === 'food'"
                   @click="editFavoriteCategory = 'food'"
-                ) 美食
+                )
+                  img(:src="foodMarker" alt="" aria-hidden="true")
+                  span 美食
                 button(
                   type="button"
                   :class="{ selected: editFavoriteCategory === 'attraction' }"
                   :aria-pressed="editFavoriteCategory === 'attraction'"
                   @click="editFavoriteCategory = 'attraction'"
-                ) 景點
+                )
+                  img(:src="spotMarker" alt="" aria-hidden="true")
+                  span 景點
               input.favorite-edit-input(v-model="editFavoriteName" type="text" maxlength="255" placeholder="輸入自訂名稱" aria-label="自訂收藏名稱")
               input.favorite-edit-input(v-model="editFavoriteAddress" type="text" maxlength="1000" placeholder="輸入自訂地址或備註" aria-label="自訂收藏地址或備註")
               input.favorite-edit-input(v-model="editFavoritePhone" type="tel" maxlength="255" placeholder="輸入自訂電話" aria-label="自訂收藏電話")
@@ -1637,15 +1671,36 @@ main.map-home
   justify-content: space-between
 
 .brand-home-button
-  padding: 0
+  flex: 0 0 auto
+  display: flex
+  align-items: center
+  gap: 5px
+  padding: 4px 9px 4px 4px
   border: 0
-  background: transparent
-  color: var(--egm-green-800)
-  font-size: clamp(19px, 5.6vw, 25px)
-  font-weight: 900
-  letter-spacing: -.025em
-  white-space: nowrap
+  border-radius: 14px
+  background: var(--egm-green-800)
+  color: #fffdf9
+  box-shadow: 0 3px 9px rgba(18, 94, 84, .18)
   cursor: pointer
+  transition: transform 160ms ease, box-shadow 160ms ease
+
+.brand-home-button:hover
+  transform: translateY(-1px)
+  box-shadow: 0 5px 12px rgba(18, 94, 84, .24)
+
+.brand-home-icon
+  width: 42px
+  height: 42px
+  display: block
+  border-radius: 10px
+  object-fit: contain
+
+.brand-home-label
+  font-size: 11px
+  font-weight: 900
+  line-height: 1
+  letter-spacing: -.02em
+  white-space: nowrap
 
 .search-row
   margin-top: 10px
@@ -1855,6 +1910,12 @@ main.map-home
   border-color: transparent
   background: #d4eee7
   color: var(--egm-green-900)
+
+.filter-chip-icon
+  width: 22px
+  height: 22px
+  flex: 0 0 auto
+  object-fit: contain
 
 .chevron
   width: 7px
@@ -2421,13 +2482,14 @@ main.map-home
   display: grid
   place-items: center
   border-radius: 14px
-  background: linear-gradient(145deg, #8bc9b7, #16776d)
-  color: white
-  font-size: 24px
-  font-weight: 900
+  background: #f5f1e8
+  overflow: hidden
 
-.favorite-thumb.coral
-  background: linear-gradient(145deg, #f1a27e, #ca5841)
+.favorite-thumb img
+  width: 100%
+  height: 100%
+  display: block
+  object-fit: contain
 
 .favorite-item-content
   min-width: 0
@@ -2511,6 +2573,10 @@ main.map-home
 
 .favorite-category-picker button
   min-height: 34px
+  display: flex
+  align-items: center
+  justify-content: center
+  gap: 6px
   border: 1px solid #c8d9d3
   border-radius: 9px
   background: white
@@ -2519,6 +2585,12 @@ main.map-home
   font-size: 11px
   font-weight: 800
   cursor: pointer
+
+.favorite-category-picker img
+  width: 24px
+  height: 24px
+  flex: 0 0 auto
+  object-fit: contain
 
 .favorite-category-picker button.selected
   border-color: #079d91
@@ -2731,15 +2803,9 @@ main.map-home
   font-weight: 700
 
 .legend-pin
-  width: 9px
-  height: 9px
-  border-radius: 50%
-
-.legend-pin.coral
-  background: var(--egm-coral)
-
-.legend-pin.teal
-  background: var(--egm-green-700)
+  width: 20px
+  height: 20px
+  object-fit: contain
 
 .map-marker
   position: absolute
@@ -2753,44 +2819,18 @@ main.map-home
   cursor: pointer
 
 .marker-bubble
-  width: 41px
-  height: 41px
+  width: 48px
+  height: 48px
   display: grid
   place-items: center
   position: relative
-  border: 4px solid white
-  border-radius: 50% 50% 50% 8px
-  transform: rotate(-45deg)
-  box-shadow: 0 7px 15px rgba(28, 55, 49, .24)
-  color: white
-  font-size: 10px
-  font-weight: 900
-
-.marker-bubble::after
-  content: ''
-  position: absolute
-  inset: 8px
-  border: 1px solid rgba(255,255,255,.65)
-  border-radius: 50%
-
-.marker-bubble
-  line-height: 1
-
-.marker-bubble > *
-  transform: rotate(45deg)
-
-.map-marker.coral .marker-bubble
-  background: var(--egm-coral)
-
-.map-marker.teal .marker-bubble
-  background: var(--egm-green-700)
+  filter: drop-shadow(0 5px 8px rgba(31, 46, 42, .22))
 
 .map-marker.selected
   z-index: 6
 
 .map-marker.selected .marker-bubble
-  transform: rotate(-45deg) scale(1.16)
-  box-shadow: 0 0 0 4px rgba(255,255,255,.65), 0 10px 18px rgba(28,55,49,.3)
+  transform: scale(1.16)
 
 .marker-name
   margin-top: 5px
@@ -2820,6 +2860,19 @@ main.map-home
   box-shadow: 0 8px 22px rgba(31, 46, 42, .2)
   font-size: 24px
   cursor: pointer
+
+.marker-bubble img,
+.favorite-detail-thumb img
+  width: 100%
+  height: 100%
+  object-fit: contain
+
+.brand-map-marker
+  width: 48px
+  height: 48px
+  display: block
+  object-fit: contain
+  filter: drop-shadow(0 5px 8px rgba(31, 46, 42, .22))
 
 .location-button:disabled
   cursor: wait
@@ -2943,47 +2996,17 @@ main.map-home
   overflow: hidden
   border-radius: 16px
   position: relative
+  background: #f5f1e8
 
 .place-thumb::before,
 .place-thumb::after
-  content: ''
-  position: absolute
-  border-radius: 50%
-  background: rgba(255,255,255,.24)
+  display: none
 
-.place-thumb::before
-  width: 90px
-  height: 90px
-  right: -28px
-  top: -28px
-
-.place-thumb::after
-  width: 62px
-  height: 62px
-  left: -18px
-  bottom: -18px
-
-.place-thumb.coral
-  background: linear-gradient(145deg, #f5b17e, #b94533)
-
-.place-thumb.teal
-  background: linear-gradient(145deg, #80c9b7, #176b61)
-
-.place-thumb.purple
-  background: linear-gradient(145deg, #d8b4fe, #9333ea)
-
-.place-thumb span
-  position: relative
-  z-index: 1
-  width: 55px
-  height: 55px
-  display: grid
-  place-items: center
-  border: 2px solid rgba(255,255,255,.72)
-  border-radius: 50%
-  color: white
-  font-size: 22px
-  font-weight: 900
+.place-thumb img
+  width: 100%
+  height: 100%
+  display: block
+  object-fit: contain
 
 .place-card-content
   min-width: 0

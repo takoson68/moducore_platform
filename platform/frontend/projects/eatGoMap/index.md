@@ -82,6 +82,7 @@
 - `docs/PROJECT_BRIEF.md`
 - `docs/MAP_HOME_PROTOTYPE.md`
 - `docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md`
+- `docs/APP_ICON_DESIGN_PROMPT.md`
 - `docs/assets/EatGoMap 共享旅遊日誌流程.png`
 - `docs/SOURCE_REGISTRY.md`
 - `docs/assets/大阪食旅共享地圖與日誌.png`

@@ -401,7 +401,10 @@ main.journal-page
     button.back(type="button" v-if="view !== 'list'" @click="goBack" aria-label="返回上一頁")
       svg(viewBox="0 0 24 24" aria-hidden="true")
         path(d="M15 5l-7 7 7 7")
-    strong {{ headerTitle }}
+    span.journal-brand-logo(v-if="view === 'list'" aria-label="EatGoMap")
+      img(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
+      strong EatGoMap
+    strong(v-else) {{ headerTitle }}
     button.edit-journal(v-if="view === 'detail'" type="button" @click="anchorScope = 'all'; view = 'adjust'" aria-label="編輯打卡清單")
       svg(viewBox="0 0 24 24" aria-hidden="true")
         path(d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4")
@@ -411,11 +414,7 @@ main.journal-page
     //- 01 日誌首頁
     template(v-if="view === 'list'")
       .journal-hero
-        svg.journal-hero-icon(viewBox="0 0 48 48" aria-hidden="true")
-          path(d="M6 12l11-4 14 4 11-4v28l-11 4-14-4-11 4z" fill="#e7f3ee" stroke="#0d6961" stroke-width="2.5" stroke-linejoin="round")
-          path(d="M17 8v28M31 12v28" stroke="#0d6961" stroke-width="2.5")
-          path(d="M34 4c-4 0-7 3-7 7 0 5 7 11 7 11s7-6 7-11c0-4-3-7-7-7z" fill="#f0705a")
-          circle(cx="34" cy="11" r="2.6" fill="white")
+        img.journal-hero-icon(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
         div
           h1 旅遊日誌
           p 一起記錄旅程足跡，產生屬於我們的旅遊地圖。
@@ -770,6 +769,26 @@ aside.journal-prototype-note
 .journal-header strong
   font-size: 17px
 
+.journal-brand-logo
+  display: flex
+  align-items: center
+  gap: 5px
+  padding: 4px 9px 4px 4px
+  border-radius: 14px
+  background: #0d6961
+  color: #fffdf9
+  box-shadow: 0 3px 9px rgba(18, 94, 84, .18)
+
+.journal-brand-logo img
+  width: 34px
+  height: 34px
+  display: block
+  border-radius: 9px
+  object-fit: contain
+
+.journal-brand-logo strong
+  font-size: 11px
+
 .demo-badge
   padding: 4px 9px
   border-radius: 999px
@@ -791,6 +810,9 @@ aside.journal-prototype-note
 .journal-hero-icon
   width: 52px
   height: 52px
+  display: block
+  border-radius: 13px
+  object-fit: contain
 
 .journal-hero h1
   font-size: 26px

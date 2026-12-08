@@ -36,9 +36,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
     ? 'dist'
     : path.join('projects', project, 'dist')
   const projectDir = path.resolve(__dirname, 'projects', project)
-  // game-demo 不使用共用後台圖示或 mtk2mad 舊資產；以專用 public
-  // 目錄避免 Vite 將整包共用 public 無條件複製到 Release ZIP。
-  const publicDir = project === 'game-demo'
+  // game-demo 與 eatGoMap 使用 Project 專屬 public，避免其他 Project 的
+  // 發布成品被帶入不相關的遊戲／品牌資產。
+  const publicDir = ['game-demo', 'eatGoMap'].includes(project)
     ? path.join(projectDir, 'public')
     : path.resolve(__dirname, 'public')
   const localHttps = isDevHttps
@@ -51,7 +51,11 @@ export default defineConfig(({ command, mode, isPreview }) => {
   return {
     // Cloudflare 直接由 Worker Static Assets 讀取 dist；既有本機／PHP
     // build 仍保留複製到 backend/public 的流程。
-    plugins: [vue(), ...(isCloudflareBuild ? [] : [copyDistToBackend(project)])],
+    plugins: [
+      vue(),
+      projectHtmlMetadata(project),
+      ...(isCloudflareBuild ? [] : [copyDistToBackend(project)])
+    ],
     publicDir,
     ...(isDevServer ? { define: { 'import.meta.env.VITE_PROJECT': JSON.stringify(project) } } : {}),
     build: {
@@ -112,6 +116,27 @@ export default defineConfig(({ command, mode, isPreview }) => {
     },
   }
 })
+
+function projectHtmlMetadata(project) {
+  return {
+    name: 'project-html-metadata',
+    transformIndexHtml(html) {
+      if (project !== 'eatGoMap') return html
+      return html.replace(
+        '<link rel="icon" type="image/svg+xml" href="/vite.svg" />',
+        [
+          '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />',
+          '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />',
+          '<link rel="manifest" href="/eatgomap.webmanifest" />',
+          '<meta name="theme-color" content="#f4512a" />',
+          '<meta name="apple-mobile-web-app-capable" content="yes" />',
+          '<meta name="apple-mobile-web-app-status-bar-style" content="default" />',
+          '<meta name="apple-mobile-web-app-title" content="EatGoMap" />'
+        ].join('\n    ')
+      )
+    }
+  }
+}
 
 function copyDistToBackend(project) {
   let resolvedOutDir = path.resolve(__dirname, 'projects', project, 'dist')
