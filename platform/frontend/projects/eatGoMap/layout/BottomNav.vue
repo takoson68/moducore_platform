@@ -77,8 +77,10 @@ nav.project-bottom-nav(aria-label="主要導覽" :style="{ gridTemplateColumns: 
   min-width: 15px
   padding: 1px 4px
   border-radius: 999px
-  background: #5b8383
+  // 與飯糰 Marker 同色，呼應美食角色
+  background: #e58a69
   color: white
   font-size: 9px
+  font-weight: 800
   line-height: 1.4
 </style>
