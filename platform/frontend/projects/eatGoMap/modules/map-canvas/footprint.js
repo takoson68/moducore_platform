@@ -8,7 +8,7 @@ function markerContent(point, focused) {
   node.textContent = String(point.number)
   node.style.cssText = [
     `width:${size}px`, `height:${size}px`, 'display:grid', 'place-items:center', 'border-radius:50%',
-    `background:${focused ? '#394d57' : '#f0705a'}`, 'color:white', `font:800 ${focused ? 15 : 12}px/1 system-ui,sans-serif`,
+    `background:${focused ? '#376768' : '#f0705a'}`, 'color:white', `font:800 ${focused ? 15 : 12}px/1 system-ui,sans-serif`,
     'border:2.5px solid white', 'box-shadow:0 2px 6px rgba(0,0,0,.3)'
   ].join(';')
   if (!point.badge) return node
@@ -19,7 +19,7 @@ function markerContent(point, focused) {
   badge.textContent = point.badge
   badge.style.cssText = [
     'padding:1px 6px', 'border-radius:6px', 'border:1.5px solid white', 'color:white',
-    `background:${point.badgeColor || '#34403d'}`, 'font:800 11px/1.3 system-ui,sans-serif', 'box-shadow:0 1px 4px rgba(0,0,0,.25)'
+    `background:${point.badgeColor || '#334141'}`, 'font:800 11px/1.3 system-ui,sans-serif', 'box-shadow:0 1px 4px rgba(0,0,0,.25)'
   ].join(';')
   wrapper.append(badge, node)
   return wrapper
@@ -28,10 +28,10 @@ function markerContent(point, focused) {
 // 點選標記時的資訊框內容：以 textContent 建立，不插入 HTML，避免資料中的字元被當成標記解析。
 function infoContent(point) {
   const node = document.createElement('div')
-  node.style.cssText = 'display:grid;gap:3px;min-width:120px;font:13px/1.4 system-ui,sans-serif;color:#1d2c29'
+  node.style.cssText = 'display:grid;gap:3px;min-width:120px;font:13px/1.4 system-ui,sans-serif;color:#1b2d2e'
   const title = document.createElement('strong')
   title.textContent = `${point.number}　${point.title || ''}`.trim()
-  title.style.cssText = 'font-size:14px;color:#394d57'
+  title.style.cssText = 'font-size:14px;color:#376768'
   node.append(title)
   if (point.subtitle) {
     const subtitle = document.createElement('span')

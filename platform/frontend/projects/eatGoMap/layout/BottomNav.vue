@@ -40,8 +40,8 @@ nav.project-bottom-nav(aria-label="主要導覽" :style="{ gridTemplateColumns: 
   justify-items: center
   padding: 5px 10px
   border-radius: 999px
-  background: linear-gradient(105deg, #394d57, #2c3c44 65%)
-  box-shadow: 0 6px 18px rgba(4, 48, 44, .28)
+  background: linear-gradient(105deg, #376768, #1c3e3e 65%)
+  box-shadow: 0 6px 18px rgba(18, 34, 34, .28)
 
 .project-nav-item
   position: relative
@@ -58,8 +58,8 @@ nav.project-bottom-nav(aria-label="主要導覽" :style="{ gridTemplateColumns: 
   font-weight: 800
 
 .project-nav-item.router-link-exact-active
-  background: #d2f5ea
-  color: #2c3c44
+  background: #dcebe5
+  color: #1c3e3e
 
 .project-nav-icon
   width: 19px
@@ -77,7 +77,7 @@ nav.project-bottom-nav(aria-label="主要導覽" :style="{ gridTemplateColumns: 
   min-width: 15px
   padding: 1px 4px
   border-radius: 999px
-  background: #4c6673
+  background: #5b8383
   color: white
   font-size: 9px
   line-height: 1.4

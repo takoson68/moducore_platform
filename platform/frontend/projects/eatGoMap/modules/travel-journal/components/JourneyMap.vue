@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
   padding: 7px 11px
   border: 0
   border-radius: 999px
-  background: rgba(57, 77, 87, .92)
+  background: rgba(55, 103, 104, .92)
   color: white
   font-size: 12px
   font-weight: 700
@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
   inset: 0
   display: grid
   place-items: center
-  background: #eaf2e6
-  color: #5f756c
+  background: #edf3f0
+  color: #5d7777
   font-size: 13px
 </style>

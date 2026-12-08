@@ -1232,6 +1232,7 @@ onUnmounted(() => {
 main.map-home
   dialog.member-picker(ref="memberDialog" aria-labelledby="member-picker-title" @cancel="!activeMember && $event.preventDefault()")
     .member-picker-content
+      img.member-picker-icon(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
       span.member-picker-brand EatGoMap
       h1#member-picker-title 選擇使用者
       p 選擇你的頭像，開始探索美食與旅程。
@@ -1635,12 +1636,12 @@ main.map-home
 
 <style lang="sass">
 .map-home
-  --egm-green-900: #2c3c44
-  --egm-green-800: #394d57
-  --egm-green-700: #4c6673
-  --egm-green-100: #dcece7
+  --egm-green-900: #1c3e3e
+  --egm-green-800: #376768
+  --egm-green-700: #5b8383
+  --egm-green-100: #dcece5
   --egm-coral: #ec6b4f
-  --egm-ink: #152523
+  --egm-ink: #132727
   --egm-muted: #6f7b78
   min-height: 100dvh
   display: grid
@@ -1650,7 +1651,7 @@ main.map-home
   gap: clamp(44px, 7vw, 112px)
   padding: clamp(24px, 4vw, 64px)
   overflow: hidden
-  background: radial-gradient(circle at 15% 12%, rgba(236, 107, 79, .13), transparent 30%), radial-gradient(circle at 88% 88%, rgba(76, 102, 115, .17), transparent 31%), #f4efe7
+  background: radial-gradient(circle at 15% 12%, rgba(236, 107, 79, .13), transparent 30%), radial-gradient(circle at 88% 88%, rgba(91, 131, 131, .17), transparent 31%), #f4efe7
   color: var(--egm-ink)
 
 .app-frame
@@ -1664,10 +1665,10 @@ main.map-home
   grid-template-rows: auto minmax(0, 1fr)
   position: relative
   overflow: hidden
-  border: 10px solid #17201f
+  border: 10px solid #162121
   border-radius: 42px
   background: #fffdf9
-  box-shadow: 0 36px 80px rgba(35, 48, 44, .24), inset 0 0 0 2px rgba(255,255,255,.18)
+  box-shadow: 0 36px 80px rgba(34, 49, 49, .24), inset 0 0 0 2px rgba(255,255,255,.18)
 
 .map-header
   position: relative
@@ -1716,13 +1717,13 @@ main.map-home
   border-radius: 14px
   background: var(--egm-green-800)
   color: #fffdf9
-  box-shadow: 0 3px 9px rgba(18, 94, 84, .18)
+  box-shadow: 0 3px 9px rgba(38, 74, 74, .18)
   cursor: pointer
   transition: transform 160ms ease, box-shadow 160ms ease
 
 .brand-home-button:hover
   transform: translateY(-1px)
-  box-shadow: 0 5px 12px rgba(18, 94, 84, .24)
+  box-shadow: 0 5px 12px rgba(38, 74, 74, .24)
 
 .brand-home-icon
   width: 42px
@@ -1769,7 +1770,7 @@ main.map-home
   margin: 0
   padding: 0
   border: 0
-  background: radial-gradient(ellipse at top, #e2f2ec, #fbfaf8 70%)
+  background: radial-gradient(ellipse at top, #e4f0eb, #fbfaf8 70%)
   color: var(--egm-ink)
 
 .member-picker[open]
@@ -1781,7 +1782,16 @@ main.map-home
   padding: 32px 20px
   text-align: center
 
+.member-picker-icon
+  width: 96px
+  height: 96px
+  display: block
+  margin: 0 auto 12px
+  border-radius: 22px
+  box-shadow: 0 14px 34px rgba(25, 51, 51, .16)
+
 .member-picker-brand
+  display: block
   color: var(--egm-green-800)
   font-size: 26px
   font-weight: 900
@@ -1805,7 +1815,7 @@ main.map-home
   justify-items: center
   gap: 12px
   padding: 16px 10px
-  border: 1px solid #cbded7
+  border: 1px solid #cbded6
   border-radius: 20px
   background: #fff
   color: var(--egm-green-900)
@@ -1814,7 +1824,7 @@ main.map-home
 
 .member-option:hover,
 .member-option-current
-  background: #e6f5ef
+  background: #e9f2ee
   border-color: var(--egm-green-700)
 
 .member-option .member-avatar-image
@@ -1880,10 +1890,10 @@ main.map-home
   max-height: min(45dvh, 320px)
   overflow-y: auto
   padding: 6px
-  border: 1px solid rgba(21, 37, 35, .1)
+  border: 1px solid rgba(19, 39, 39, .1)
   border-radius: 15px
   background: #fffdf9
-  box-shadow: 0 12px 28px rgba(4, 48, 44, .22)
+  box-shadow: 0 12px 28px rgba(18, 34, 34, .22)
   color: var(--egm-ink)
 
 .search-suggestion
@@ -1904,7 +1914,7 @@ main.map-home
 .search-suggestion:hover,
 .search-suggestion:focus-visible
   outline: 0
-  background: #e8f2ef
+  background: #e8f2ee
 
 .suggestion-icon
   flex: 0 0 auto
@@ -1944,7 +1954,7 @@ main.map-home
 
 .filter-chip.active
   border-color: transparent
-  background: #d4eee7
+  background: #d9e9e2
   color: var(--egm-green-900)
 
 .filter-chip-icon
@@ -1983,7 +1993,7 @@ main.map-home
   border: 1px solid rgba(255,255,255,.9)
   border-radius: 20px
   background: rgba(255,253,249,.98)
-  box-shadow: 0 15px 38px rgba(31,46,42,.25)
+  box-shadow: 0 15px 38px rgba(29, 48, 48,.25)
   backdrop-filter: blur(14px)
 
 .favorite-detail-header
@@ -2001,7 +2011,7 @@ main.map-home
   display: grid
   place-items: center
   border-radius: 12px
-  background: linear-gradient(145deg, #d9e2df, #aebdb9)
+  background: linear-gradient(145deg, #d7e4df, #acbebe)
   color: white
   font-size: 24px
 
@@ -2051,10 +2061,10 @@ main.map-home
   gap: 6px
   min-width: 64px
   padding: 5px 9px 5px 6px
-  border: 1px solid #10a69b
+  border: 1px solid #3d7979
   border-radius: 10px
-  background: #effaf7
-  color: #078d84
+  background: #f2f7f5
+  color: #326262
   font-size: 11px
   font-weight: 800
   white-space: nowrap
@@ -2066,7 +2076,7 @@ main.map-home
   display: grid
   place-items: center
   border-radius: 50%
-  background: #08a99d
+  background: #3b7676
   color: white
   font-size: 12px
   font-weight: 900
@@ -2092,8 +2102,8 @@ main.map-home
   cursor: pointer
 
 .favorite-detail-tabs button.active
-  border-bottom-color: #00a99d
-  color: #008e84
+  border-bottom-color: #397070
+  color: #305e5e
 
 .favorite-detail-panel
   min-height: 0
@@ -2114,8 +2124,8 @@ main.map-home
   display: grid
   place-items: center
   border-radius: 9px
-  background: #e5f4f0
-  color: #078d84
+  background: #e7f2ed
+  color: #326262
 
 .favorite-info-row strong
   font-size: 12px
@@ -2188,22 +2198,22 @@ main.map-home
 .comment-content strong
   display: block
   margin: 0 0 3px 7px
-  color: #34413d
+  color: #334242
   font-size: 10px
 
 .comment-content p
   margin: 0
   padding: 8px 11px
   border-radius: 14px 14px 14px 4px
-  background: #edf0ef
-  color: #2f3936
+  background: #ecf1ef
+  color: #2e3a3a
   font-size: 12px
   line-height: 1.45
   overflow-wrap: anywhere
 
 .comment-row.mine .comment-content p
   border-radius: 14px 14px 4px 14px
-  background: #d8f3ef
+  background: #deede7
 
 .comment-content time
   display: block
@@ -2234,7 +2244,7 @@ main.map-home
 .comment-composer button
   border: 0
   border-radius: 10px
-  background: #08a99d
+  background: #3b7676
   color: white
   font-size: 16px
   cursor: pointer
@@ -2331,7 +2341,7 @@ main.map-home
 .mock-field-label
   display: grid
   gap: 5px
-  color: #46534f
+  color: #455454
   font-size: 10px
   font-weight: 800
 
@@ -2342,7 +2352,7 @@ main.map-home
   border: 1px solid #d6dad6
   border-radius: 9px
   background: white
-  color: #34413d
+  color: #334242
   font: inherit
 
 .checkin-date-fields
@@ -2403,7 +2413,7 @@ main.map-home
   min-height: 36px
   border: 0
   border-radius: 10px
-  background: #08a99d
+  background: #3b7676
   color: white
   font-size: 12px
   font-weight: 800
@@ -2431,10 +2441,10 @@ main.map-home
 
 .record-actions button
   padding: 3px 7px
-  border: 1px solid #c8d5d1
+  border: 1px solid #c6d7d0
   border-radius: 999px
   background: white
-  color: #51716a
+  color: #4e7474
   font-size: 9px
   cursor: pointer
 
@@ -2451,14 +2461,14 @@ main.map-home
   margin-bottom: 12px
   padding: 5px
   border-radius: 15px
-  background: #e6eeea
+  background: #e6eeeb
 
 .favorite-list-tabs button
   padding: 9px 4px
   border: 0
   border-radius: 11px
   background: transparent
-  color: #315d57
+  color: #305e5e
   font: inherit
   font-size: 12px
   font-weight: 800
@@ -2466,15 +2476,15 @@ main.map-home
 
 .favorite-list-tabs button.selected
   background: #fffdf9
-  color: #394d57
-  box-shadow: 0 2px 7px rgba(20, 52, 47, .12)
+  color: #376768
+  box-shadow: 0 2px 7px rgba(24, 48, 48, .12)
 
 .favorite-pagination
   display: flex
   align-items: center
   gap: 12px
   margin: 14px 0
-  color: #315d57
+  color: #305e5e
   font-size: 11px
 
 .favorite-page-nav
@@ -2485,10 +2495,10 @@ main.map-home
 .favorite-pagination button,
 .favorite-page-size-face
   padding: 7px 10px
-  border: 1px solid #c7dcd5
+  border: 1px solid #c7dcd3
   border-radius: 9px
   background: #fffdf9
-  color: #394d57
+  color: #376768
   font: inherit
   cursor: pointer
 
@@ -2514,15 +2524,15 @@ main.map-home
   cursor: pointer
 
 .favorite-page-size:focus-within .favorite-page-size-face
-  outline: 2px solid #394d57
+  outline: 2px solid #376768
   outline-offset: 2px
 
 .favorites-notice
   margin: 0 0 12px
   padding: 10px 12px
   border-radius: 12px
-  background: #e5f1ee
-  color: #386c66
+  background: #e5f1ec
+  color: #376d6d
   font-size: 11px
   line-height: 1.6
 
@@ -2536,10 +2546,10 @@ main.map-home
   align-items: center
   gap: 10px
   padding: 11px
-  border: 1px solid rgba(35,48,44,.08)
+  border: 1px solid rgba(34, 49, 49,.08)
   border-radius: 17px
   background: #fffdf9
-  box-shadow: 0 5px 14px rgba(35,48,44,.07)
+  box-shadow: 0 5px 14px rgba(34, 49, 49,.07)
 
 .favorite-thumb
   width: 54px
@@ -2623,7 +2633,7 @@ main.map-home
   min-width: 0
   margin-top: 5px
   padding: 6px 8px
-  border: 1px solid #c8d9d3
+  border: 1px solid #c8d9d2
   border-radius: 8px
   background: white
   color: var(--egm-ink)
@@ -2642,7 +2652,7 @@ main.map-home
   align-items: center
   justify-content: center
   gap: 6px
-  border: 1px solid #c8d9d3
+  border: 1px solid #c8d9d2
   border-radius: 9px
   background: white
   color: #64706c
@@ -2658,10 +2668,10 @@ main.map-home
   object-fit: contain
 
 .favorite-category-picker button.selected
-  border-color: #079d91
-  background: #e3f5f1
-  color: #087d75
-  box-shadow: inset 0 0 0 1px #079d91
+  border-color: #376d6d
+  background: #e7f1ed
+  color: #2d5858
+  box-shadow: inset 0 0 0 1px #376d6d
 
 .favorite-edit-hint
   margin: 5px 0 0 !important
@@ -2700,7 +2710,7 @@ main.map-home
   width: 56px
   height: 56px
   border-radius: 18px
-  background: #e5f1ee
+  background: #e5f1ec
   color: var(--egm-green-700)
   font-size: 28px
 
@@ -2743,7 +2753,7 @@ main.map-home
   border: 1px solid rgba(255,255,255,.8)
   border-radius: 17px
   background: rgba(255,253,249,.94)
-  box-shadow: 0 12px 32px rgba(35,48,44,.18)
+  box-shadow: 0 12px 32px rgba(34, 49, 49,.18)
   color: var(--egm-ink)
   transform: translate(-50%, -50%)
   backdrop-filter: blur(12px)
@@ -2803,7 +2813,7 @@ main.map-home
 .district-label
   position: absolute
   z-index: 2
-  color: rgba(38, 55, 52, .7)
+  color: rgba(36, 57, 57, .7)
   font-size: 12px
   font-weight: 800
   text-shadow: 0 1px white
@@ -2816,7 +2826,7 @@ main.map-home
 
 .namba-label strong
   font-size: 25px
-  color: rgba(38, 55, 52, .74)
+  color: rgba(36, 57, 57, .74)
 
 .namba-label span
   font-size: 12px
@@ -2825,7 +2835,7 @@ main.map-home
   left: 42%
   top: 40%
   transform: rotate(-8deg)
-  color: #277f91
+  color: #3e7a7a
 
 .station-label
   left: 15%
@@ -2840,7 +2850,7 @@ main.map-home
   display: grid
   place-items: center
   border-radius: 5px
-  background: #355868
+  background: #356868
   color: white
   font-size: 9px
 
@@ -2856,7 +2866,7 @@ main.map-home
   padding: 8px 11px
   border-radius: 999px
   background: rgba(255,253,249,.92)
-  box-shadow: 0 10px 25px rgba(41, 54, 50, .16)
+  box-shadow: 0 10px 25px rgba(40, 55, 55, .16)
   backdrop-filter: blur(8px)
 
 .legend-card span
@@ -2889,7 +2899,7 @@ main.map-home
   display: grid
   place-items: center
   position: relative
-  filter: drop-shadow(0 5px 8px rgba(31, 46, 42, .22))
+  filter: drop-shadow(0 5px 8px rgba(29, 48, 48, .22))
 
 .map-marker.selected
   z-index: 6
@@ -2902,9 +2912,9 @@ main.map-home
   padding: 3px 7px
   border-radius: 7px
   background: rgba(255,255,255,.9)
-  color: #2b3936
+  color: #2a3a3a
   white-space: nowrap
-  box-shadow: 0 2px 7px rgba(40,50,46,.12)
+  box-shadow: 0 2px 7px rgba(39, 51, 51,.12)
   font-size: 10px
   font-weight: 900
 
@@ -2922,7 +2932,7 @@ main.map-home
   border-radius: 14px
   background: #fffdf9
   color: var(--egm-green-700)
-  box-shadow: 0 8px 22px rgba(31, 46, 42, .2)
+  box-shadow: 0 8px 22px rgba(29, 48, 48, .2)
   font-size: 24px
   cursor: pointer
 
@@ -2937,7 +2947,7 @@ main.map-home
   height: 48px
   display: block
   object-fit: contain
-  filter: drop-shadow(0 5px 8px rgba(31, 46, 42, .22))
+  filter: drop-shadow(0 5px 8px rgba(29, 48, 48, .22))
 
 .location-button:disabled
   cursor: wait
@@ -2979,7 +2989,7 @@ main.map-home
   gap: 10px
   padding: 10px 12px
   border-radius: 14px
-  background: rgba(57, 77, 87, .95)
+  background: rgba(55, 103, 104, .95)
   color: white
   font-size: 13px
   font-weight: 700
@@ -2991,7 +3001,7 @@ main.map-home
   border: 0
   border-radius: 999px
   background: white
-  color: #394d57
+  color: #376768
   font-weight: 800
 
 .location-message
@@ -3002,10 +3012,10 @@ main.map-home
   width: min(calc(100% - 32px), 340px)
   margin: 0
   padding: 11px 14px
-  border: 1px solid rgba(57, 77, 87,.16)
+  border: 1px solid rgba(55, 103, 104,.16)
   border-radius: 14px
   background: rgba(255,253,249,.97)
-  box-shadow: 0 8px 22px rgba(31,46,42,.18)
+  box-shadow: 0 8px 22px rgba(29, 48, 48,.18)
   color: var(--egm-ink)
   font-size: 12px
   font-weight: 700
@@ -3035,7 +3045,7 @@ main.map-home
   border: 1px solid rgba(255,255,255,.8)
   border-radius: 22px
   background: rgba(255,253,249,.96)
-  box-shadow: 0 16px 35px rgba(31, 46, 42, .23)
+  box-shadow: 0 16px 35px rgba(29, 48, 48, .23)
   backdrop-filter: blur(12px)
 
 .place-card.poi-action-card
@@ -3161,7 +3171,7 @@ main.map-home
   gap: 5px
 
 .place-category-picker button
-  border: 1px solid #b9d3cd
+  border: 1px solid #b9d3c8
   background: white
   color: #64736f
 
@@ -3188,7 +3198,7 @@ main.map-home
   padding: 5px 10px
   border-radius: 999px
   background: linear-gradient(105deg, var(--egm-green-800), var(--egm-green-900) 65%)
-  box-shadow: 0 6px 18px rgba(4, 48, 44, .28)
+  box-shadow: 0 6px 18px rgba(18, 34, 34, .28)
 
 .nav-item
   position: relative
@@ -3206,7 +3216,7 @@ main.map-home
   cursor: pointer
 
 .nav-item.active
-  background: #d2f5ea
+  background: #dcebe5
   color: var(--egm-green-900)
 
 .nav-icon
@@ -3236,7 +3246,7 @@ main.map-home
 .prototype-tag
   display: inline-flex
   padding: 7px 11px
-  border: 1px solid rgba(57, 77, 87,.24)
+  border: 1px solid rgba(55, 103, 104,.24)
   border-radius: 999px
   color: var(--egm-green-800)
   font-size: 10px
@@ -3265,7 +3275,7 @@ main.map-home
   display: flex
   align-items: center
   gap: 14px
-  color: #40504c
+  color: #3e5252
   font-size: 13px
   font-weight: 800
 
@@ -3275,7 +3285,7 @@ main.map-home
   display: grid
   place-items: center
   border-radius: 12px
-  background: rgba(57, 77, 87,.1)
+  background: rgba(55, 103, 104,.1)
   color: var(--egm-green-800)
   font-size: 10px
 

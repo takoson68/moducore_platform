@@ -51,8 +51,8 @@ function toggle(point) {
 <template lang="pug">
 svg.footprint-map(:viewBox="`0 0 ${width} ${height}`" role="img" :aria-label="label" preserveAspectRatio="xMidYMid meet")
   //- 裝飾底圖延伸到 viewBox 外，容器比例不同時留白區也有街道；標記一律在 viewBox 內完整顯示。
-  rect(x="-300" y="-200" width="900" height="560" fill="#eaf2e6")
-  path(d="M-310 120 C -200 150, -100 100, -10 132 C 50 112, 96 150, 150 128 S 250 92, 310 106 S 520 140, 610 110" fill="none" stroke="#bfdcec" stroke-width="16")
+  rect(x="-300" y="-200" width="900" height="560" fill="#edf3f0")
+  path(d="M-310 120 C -200 150, -100 100, -10 132 C 50 112, 96 150, 150 128 S 250 92, 310 106 S 520 140, 610 110" fill="none" stroke="#c6e5d8" stroke-width="16")
   g(stroke="#ffffff" stroke-width="5" opacity=".95")
     path(d="M-300 40 H600 M-300 92 H600 M-300 144 H600 M-300 -12 H600 M-116 -200 V360 M-38 -200 V360 M40 -200 V360 M118 -200 V360 M196 -200 V360 M262 -200 V360 M340 -200 V360 M418 -200 V360")
   g(stroke="#ffffff" stroke-width="2" opacity=".8")
@@ -61,15 +61,15 @@ svg.footprint-map(:viewBox="`0 0 ${width} ${height}`" role="img" :aria-label="la
   polyline(v-if="plotted.length > 1" :points="line" fill="none" stroke="#f0705a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round")
   g(v-for="point in markers" :key="point.id" :style="{ cursor: !compact && point.title ? 'pointer' : 'default' }" @click="toggle(point)")
     title(v-if="point.title") {{ point.number }} {{ point.title }}
-    circle(:cx="point.x" :cy="point.y" :r="point.id === focusId ? radius + 6 : radius" :fill="point.id === focusId ? '#394d57' : '#f0705a'" stroke="white" stroke-width="2.5")
+    circle(:cx="point.x" :cy="point.y" :r="point.id === focusId ? radius + 6 : radius" :fill="point.id === focusId ? '#376768' : '#f0705a'" stroke="white" stroke-width="2.5")
     text(:x="point.x" :y="point.y + 4.5" text-anchor="middle" fill="white" :font-size="compact ? 11 : 13" font-weight="800") {{ point.number }}
     //- 被指定的起點／終點：標記上方加「起」「終」小標。
     g(v-if="point.badge && !compact")
-      rect(:x="point.x - 10" :y="point.y - radius - 19" width="20" height="16" rx="5" :fill="point.badgeColor || (point.badge === '起' ? '#394d57' : '#34403d')" stroke="white" stroke-width="1.5")
+      rect(:x="point.x - 10" :y="point.y - radius - 19" width="20" height="16" rx="5" :fill="point.badgeColor || (point.badge === '起' ? '#376768' : '#334141')" stroke="white" stroke-width="1.5")
       text(:x="point.x" :y="point.y - radius - 7" text-anchor="middle" fill="white" font-size="10.5" font-weight="800") {{ point.badge }}
   g.footprint-label(v-if="selected" @click="selectedId = null; emit('select', null)")
-    rect(:x="labelX" :y="labelY" :width="labelWidth" height="24" rx="8" fill="white" stroke="#394d57" stroke-width="1.5")
-    text(:x="labelX + labelWidth / 2" :y="labelY + 16" text-anchor="middle" fill="#0d3f3a" font-size="12" font-weight="800") {{ selected.number }} {{ selected.title }}
+    rect(:x="labelX" :y="labelY" :width="labelWidth" height="24" rx="8" fill="white" stroke="#376768" stroke-width="1.5")
+    text(:x="labelX + labelWidth / 2" :y="labelY + 16" text-anchor="middle" fill="#193333" font-size="12" font-weight="800") {{ selected.number }} {{ selected.title }}
 </template>
 
 <style lang="sass">
