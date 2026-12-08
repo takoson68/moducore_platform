@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
   padding: 7px 11px
   border: 0
   border-radius: 999px
-  background: rgba(13, 105, 97, .92)
+  background: rgba(57, 77, 87, .92)
   color: white
   font-size: 12px
   font-weight: 700

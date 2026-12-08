@@ -657,7 +657,7 @@ aside.journal-prototype-note
   gap: clamp(44px, 7vw, 112px)
   padding: clamp(24px, 4vw, 64px)
   overflow: hidden
-  background: radial-gradient(circle at 15% 12%, rgba(236, 107, 79, .13), transparent 30%), radial-gradient(circle at 88% 88%, rgba(17, 129, 120, .17), transparent 31%), #f4efe7
+  background: radial-gradient(circle at 15% 12%, rgba(236, 107, 79, .13), transparent 30%), radial-gradient(circle at 88% 88%, rgba(76, 102, 115, .17), transparent 31%), #f4efe7
 
 .journal-page
   height: min(900px, calc(100dvh - 48px))
@@ -732,7 +732,7 @@ aside.journal-prototype-note
   border: 0
   background: #394d57
   color: white
-  box-shadow: 0 8px 18px rgba(13, 105, 97, .22)
+  box-shadow: 0 8px 18px rgba(57, 77, 87, .22)
 
 .journal-content .secondary
   display: flex
@@ -1439,7 +1439,7 @@ aside.journal-prototype-note
 .journal-prototype-tag
   display: inline-flex
   padding: 7px 11px
-  border: 1px solid rgba(13,105,97,.24)
+  border: 1px solid rgba(57, 77, 87,.24)
   border-radius: 999px
   color: #394d57
   font-size: 10px
@@ -1478,7 +1478,7 @@ aside.journal-prototype-note
   display: grid
   place-items: center
   border-radius: 12px
-  background: rgba(13,105,97,.1)
+  background: rgba(57, 77, 87,.1)
   color: #394d57
   font-size: 10px
 

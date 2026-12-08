@@ -1650,7 +1650,7 @@ main.map-home
   gap: clamp(44px, 7vw, 112px)
   padding: clamp(24px, 4vw, 64px)
   overflow: hidden
-  background: radial-gradient(circle at 15% 12%, rgba(236, 107, 79, .13), transparent 30%), radial-gradient(circle at 88% 88%, rgba(17, 129, 120, .17), transparent 31%), #f4efe7
+  background: radial-gradient(circle at 15% 12%, rgba(236, 107, 79, .13), transparent 30%), radial-gradient(circle at 88% 88%, rgba(76, 102, 115, .17), transparent 31%), #f4efe7
   color: var(--egm-ink)
 
 .app-frame
@@ -2979,7 +2979,7 @@ main.map-home
   gap: 10px
   padding: 10px 12px
   border-radius: 14px
-  background: rgba(13, 105, 97, .95)
+  background: rgba(57, 77, 87, .95)
   color: white
   font-size: 13px
   font-weight: 700
@@ -3002,7 +3002,7 @@ main.map-home
   width: min(calc(100% - 32px), 340px)
   margin: 0
   padding: 11px 14px
-  border: 1px solid rgba(13,105,97,.16)
+  border: 1px solid rgba(57, 77, 87,.16)
   border-radius: 14px
   background: rgba(255,253,249,.97)
   box-shadow: 0 8px 22px rgba(31,46,42,.18)
@@ -3236,7 +3236,7 @@ main.map-home
 .prototype-tag
   display: inline-flex
   padding: 7px 11px
-  border: 1px solid rgba(13,105,97,.24)
+  border: 1px solid rgba(57, 77, 87,.24)
   border-radius: 999px
   color: var(--egm-green-800)
   font-size: 10px
@@ -3275,7 +3275,7 @@ main.map-home
   display: grid
   place-items: center
   border-radius: 12px
-  background: rgba(13,105,97,.1)
+  background: rgba(57, 77, 87,.1)
   color: var(--egm-green-800)
   font-size: 10px
 
