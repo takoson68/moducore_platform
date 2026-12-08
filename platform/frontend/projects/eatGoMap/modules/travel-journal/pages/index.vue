@@ -808,8 +808,9 @@ aside.journal-prototype-note
   padding-top: 6px
 
 .journal-hero-icon
-  width: 52px
-  height: 52px
+  width: 120px
+  height: 120px
+  flex: none
   display: block
   border-radius: 13px
   object-fit: contain

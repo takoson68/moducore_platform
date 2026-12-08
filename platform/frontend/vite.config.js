@@ -133,6 +133,16 @@ function projectHtmlMetadata(project) {
           '<meta name="apple-mobile-web-app-status-bar-style" content="default" />',
           '<meta name="apple-mobile-web-app-title" content="EatGoMap" />'
         ].join('\n    ')
+      ).replace(
+        '<div id="app"></div>',
+        // 啟動畫面放在 #app 之外，程式下載期間即可顯示；樣式內嵌以免等待 CSS bundle。
+        // 由 eatGoMap Layout 掛載後依最少顯示時間淡出並移除。
+        [
+          '<div id="eatgomap-splash" aria-hidden="true" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#fff8ed;transition:opacity .32s ease">',
+          '  <img src="/eatgomap-icon.svg" alt="" width="132" height="132" style="width:132px;height:132px;border-radius:30px;box-shadow:0 14px 34px rgba(13,63,58,.16)" />',
+          '</div>',
+          '<div id="app"></div>'
+        ].join('\n    ')
       )
     }
   }
