@@ -55,7 +55,10 @@ async function selectMember(memberId) {
     showLocationMessage(error?.message || '登入失敗，請稍後再試。')
   }
 }
-const activeMode = ref('food')
+// 地圖分類篩選：all（美食／景點）→ food → attraction 循環切換，預設全部顯示。
+const MAP_MODE_SEQUENCE = ['all', 'food', 'attraction']
+const MAP_MODE_LABELS = { all: '美食／景點', food: '美食', attraction: '景點' }
+const activeMode = ref('all')
 const route = useRoute()
 const router = useRouter()
 const activeTab = ref(route.path === '/favorites' ? 'favorites' : 'map')
@@ -139,9 +142,17 @@ function favoritePlaceId(item) {
 }
 
 function brandMarkerAsset(category, done = false) {
-  const isSpot = category === 'attraction' || category === 'travel' || category === 'poi'
-  if (isSpot) return done ? spotDoneMarker : spotMarker
+  if (isSpotCategory(category)) return done ? spotDoneMarker : spotMarker
   return done ? foodDoneMarker : foodMarker
+}
+
+function isSpotCategory(category) {
+  return category === 'attraction' || category === 'travel' || category === 'poi'
+}
+
+function matchesMapMode(category) {
+  if (activeMode.value === 'all') return true
+  return activeMode.value === 'attraction' ? isSpotCategory(category) : !isSpotCategory(category)
 }
 
 function markerAssetForPlace(place) {
@@ -201,9 +212,17 @@ const favoriteListItems = computed(() => {
   return displayFavorites(all ? cached : cached.filter(item => withinRadius(item, currentCoordinates.value, selectedRadiusMeters())))
 })
 const favoriteListState = computed(() => favoriteListTab.value === 'all' ? favoriteStore.state.allSyncState : favoriteStore.state.syncState)
-const favoriteListPageCount = computed(() => Math.max(1, Math.ceil(favoriteListItems.value.length / 10)))
-const visibleFavoriteList = computed(() => favoriteListItems.value.slice((favoritePage.value - 1) * 10, favoritePage.value * 10))
-watch([favoriteListTab, favoriteListItems], () => { favoritePage.value = 1 })
+// 收藏列表每頁顯示筆數選項；預設 20 筆。
+const FAVORITE_PAGE_SIZE_OPTIONS = [10, 20, 30]
+const favoritePageSize = ref(20)
+const favoriteListPageCount = computed(() => Math.max(1, Math.ceil(favoriteListItems.value.length / favoritePageSize.value)))
+const visibleFavoriteList = computed(() => favoriteListItems.value.slice((favoritePage.value - 1) * favoritePageSize.value, favoritePage.value * favoritePageSize.value))
+watch([favoriteListTab, favoriteListItems, favoritePageSize], () => { favoritePage.value = 1 })
+const favoritesPageElement = ref(null)
+// 換頁後讓收藏列表捲回最上方，避免停在上一頁的底部位置。
+watch(favoritePage, () => {
+  favoritesPageElement.value?.scrollTo({ top: 0 })
+}, { flush: 'post' })
 
 let googleMap
 let mapInitializationPromise
@@ -291,10 +310,16 @@ const places = [
   }
 ]
 
-const visiblePlaces = computed(() => {
-  if (activeMode.value === 'attraction') return places
-  return places.filter(place => place.kind === 'food')
+const visiblePlaces = computed(() => places.filter(place => matchesMapMode(place.kind)))
+const mapModeIcon = computed(() => {
+  if (activeMode.value === 'food') return foodMarker
+  if (activeMode.value === 'attraction') return spotMarker
+  return '/eatgomap-icon.svg'
 })
+// 新收藏的預設分類跟隨目前篩選；全部顯示時預設美食。
+function defaultFavoriteCategory() {
+  return activeMode.value === 'attraction' ? 'attraction' : 'food'
+}
 
 const selectedPlace = computed(() => {
   return places.find(place => place.id === selectedPlaceId.value) || null
@@ -338,6 +363,10 @@ const selectedPlaceDetail = computed(() => {
   if (selectedMapPoi.value) return '地點名稱與地址請查看 Google 地圖資訊窗。'
   return searchedPlace.value?.address || selectedPlace.value?.detail || ''
 })
+// 尚未收藏的搜尋地點或底圖 POI，在小卡上選擇收藏分類。
+const showNewFavoriteCategoryPicker = computed(() => Boolean(
+  !selectedFavorite.value && !selectedPlaceIsSaved.value && (searchedPlace.value || selectedMapPoi.value)
+))
 const selectedPlaceAction = computed(() => {
   if (selectedFavorite.value) return '建立打卡'
   if (selectedMapPoi.value) return selectedPlaceIsSaved.value ? '已收藏' : '加入收藏'
@@ -688,7 +717,7 @@ async function handlePlacePrimaryAction() {
     try {
       await favoriteStore.addFavorite({
         placeId: selectedPoi.id,
-        category: activeMode.value === 'attraction' ? 'attraction' : 'food',
+        category: searchedFavoriteCategory.value,
         kind: 'poi',
         fetchDetails: fetchPlaceDetails
       })
@@ -714,8 +743,9 @@ async function handlePlacePrimaryAction() {
   await selectFavoritePlace(saved, { openCheckInForm: true })
 }
 
-function selectMode(mode) {
-  activeMode.value = mode
+function cycleMapMode() {
+  const index = MAP_MODE_SEQUENCE.indexOf(activeMode.value)
+  activeMode.value = MAP_MODE_SEQUENCE[(index + 1) % MAP_MODE_SEQUENCE.length]
 
   if (selectedPlaceId.value && !visiblePlaces.value.some(place => place.id === selectedPlaceId.value)) {
     selectedPlaceId.value = null
@@ -833,7 +863,7 @@ async function showGooglePlace(place, fallbackName = '', addSearchMarker = true)
   searchMessage.value = ''
   isSearching.value = false
   searchQuery.value = fallbackName
-  searchedFavoriteCategory.value = activeMode.value === 'attraction' ? 'attraction' : 'food'
+  searchedFavoriteCategory.value = defaultFavoriteCategory()
   searchedPlace.value = {
     id: place.id,
     name: fallbackName || '載入地點資訊…',
@@ -899,6 +929,7 @@ function handleGoogleMapClick(event) {
   selectedFavoriteId.value = null
   searchedPlace.value = null
   selectedMapPoi.value = { id: event.placeId }
+  searchedFavoriteCategory.value = defaultFavoriteCategory()
   searchQuery.value = ''
   searchSuggestions.value = []
   searchMessage.value = ''
@@ -1061,6 +1092,7 @@ function drawFavoriteMarkers() {
   favoriteMarkers = []
   if (!googleMap || !SearchMarkerElement) return
   favoriteMarkers = savedPlaces.value
+    .filter(place => matchesMapMode(place.category))
     .filter(place => place.coordinates && Number.isFinite(place.coordinates.lat) && Number.isFinite(place.coordinates.lng))
     .map(place => {
       const marker = new SearchMarkerElement({
@@ -1076,6 +1108,11 @@ function drawFavoriteMarkers() {
 }
 
 watch(savedPlaces, drawFavoriteMarkers, { deep: true })
+// 切換地圖分類時，原型地點與收藏 Marker 都依新篩選重畫。
+watch(activeMode, () => {
+  if (googleMap && SearchMarkerElement) drawGoogleMarkers(SearchMarkerElement)
+  drawFavoriteMarkers()
+})
 
 watch([visiblePlaces, selectedPlaceId], () => {
   if (!googleMap) return
@@ -1218,20 +1255,13 @@ main.map-home
             img.brand-home-icon(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
             span.brand-home-label(aria-hidden="true") EatGoMap
           .filter-row(aria-label="地圖篩選")
-            button.filter-chip(
+            button.filter-chip.mode-chip.active(
               type="button"
-              :class="{ active: activeMode === 'food' }"
-              @click="selectMode('food')"
+              :aria-label="`地圖分類：${MAP_MODE_LABELS[activeMode]}，點選切換`"
+              @click="cycleMapMode"
             )
-              img.filter-chip-icon(:src="foodMarker" alt="" aria-hidden="true")
-              span 美食
-            button.filter-chip(
-              type="button"
-              :class="{ active: activeMode === 'attraction' }"
-              @click="selectMode('attraction')"
-            )
-              img.filter-chip-icon(:src="spotMarker" alt="" aria-hidden="true")
-              span 景點
+              img.filter-chip-icon(:src="mapModeIcon" alt="" aria-hidden="true" :class="{ 'filter-chip-icon-brand': activeMode === 'all' }")
+              span {{ MAP_MODE_LABELS[activeMode] }}
             button.filter-chip.distance-chip(type="button" @click="cycleDistance")
               | {{ distance }}
               span.chevron(aria-hidden="true")
@@ -1495,8 +1525,8 @@ main.map-home
               @click="toggleSearchedPlaceSaved"
             ) {{ selectedPlaceIsSaved ? '◆' : '◇' }}
           p {{ selectedPlaceDetail }}
-          .place-actions(:class="{ 'single-action': selectedMapPoi || selectedFavorite || selectedPlaceIsSaved }")
-            .place-category-picker(v-if="searchedPlace && !selectedPlaceIsSaved" role="group" aria-label="收藏分類")
+          .place-actions(:class="{ 'single-action': !showNewFavoriteCategoryPicker }")
+            .place-category-picker(v-if="showNewFavoriteCategoryPicker" role="group" aria-label="收藏分類")
               button(
                 type="button"
                 :class="{ selected: searchedFavoriteCategory === 'food' }"
@@ -1515,7 +1545,7 @@ main.map-home
               @click="handlePlacePrimaryAction"
             ) {{ isSavingFavorite && selectedMapPoi ? '加入中…' : selectedPlaceAction }}
 
-    section.favorites-page(v-if="activeTab === 'favorites'" aria-label="收藏地點列表")
+    section.favorites-page(v-if="activeTab === 'favorites'" ref="favoritesPageElement" aria-label="收藏地點列表")
       .favorite-list-tabs(role="tablist" aria-label="收藏範圍")
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'nearby'" :class="{ selected: favoriteListTab === 'nearby' }" @click="favoriteListTab = 'nearby'") 附近收藏
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'all'" :class="{ selected: favoriteListTab === 'all' }" @click="favoriteListTab = 'all'") 所有收藏
@@ -1569,10 +1599,16 @@ main.map-home
               button.favorite-details-button(type="button" :disabled="favoriteListState !== 'ready' || !Place || loadingFavoriteIds.has(place.id) || place.detailsRefreshFailures >= 2" @click="refreshFavoriteDetails(place)")
                 | {{ loadingFavoriteIds.has(place.id) ? '更新中…' : place.detailsRefreshFailures >= 2 ? '已停止查詢（失敗 2 次）' : '重新查詢地點資料' }}
           button.remove-favorite(type="button" :disabled="favoriteListState !== 'ready'" :aria-label="`移除 ${place.displayName} 收藏`" @click="removeSavedPlace(place.id)") 移除
-      .favorite-pagination(v-if="favoriteListPageCount > 1")
-        button(type="button" :disabled="favoritePage <= 1" @click="favoritePage -= 1") 上一頁
-        span 第 {{ favoritePage }} / {{ favoriteListPageCount }} 頁
-        button(type="button" :disabled="favoritePage >= favoriteListPageCount" @click="favoritePage += 1") 下一頁
+      .favorite-pagination(v-if="favoriteListItems.length > FAVORITE_PAGE_SIZE_OPTIONS[0]")
+        .favorite-page-nav(v-if="favoriteListPageCount > 1")
+          button(type="button" :disabled="favoritePage <= 1" @click="favoritePage -= 1") 上一頁
+          span 第 {{ favoritePage }} / {{ favoriteListPageCount }} 頁
+          button(type="button" :disabled="favoritePage >= favoriteListPageCount" @click="favoritePage += 1") 下一頁
+        //- 外觀與換頁按鈕一致；透明原生選單疊在上方負責操作，字級 16px 避免 iOS 聚焦放大。
+        label.favorite-page-size
+          span.favorite-page-size-face(aria-hidden="true") 每頁 {{ favoritePageSize }} 筆 ▾
+          select(v-model.number="favoritePageSize" aria-label="每頁顯示筆數")
+            option(v-for="size in FAVORITE_PAGE_SIZE_OPTIONS" :key="size" :value="size") 每頁 {{ size }} 筆
       .favorites-empty(v-if="!visibleFavoriteList.length && (currentCoordinates || favoriteListTab === 'all') && (favoriteListState === 'ready' || (showFavoriteCache && favoriteCacheReady))")
         span.favorites-empty-icon(aria-hidden="true") ♢
         h2 還沒有收藏地點
@@ -1883,7 +1919,7 @@ main.map-home
 
 .filter-row
   display: grid
-  grid-template-columns: repeat(3, max-content)
+  grid-template-columns: repeat(2, max-content)
   gap: clamp(4px, 1.4vw, 8px)
 
 .filter-chip
@@ -1916,6 +1952,9 @@ main.map-home
   height: 22px
   flex: 0 0 auto
   object-fit: contain
+
+.filter-chip-icon-brand
+  border-radius: 6px
 
 .chevron
   width: 7px
@@ -2433,13 +2472,18 @@ main.map-home
 .favorite-pagination
   display: flex
   align-items: center
-  justify-content: center
   gap: 12px
   margin: 14px 0
   color: #315d57
   font-size: 11px
 
-.favorite-pagination button
+.favorite-page-nav
+  display: flex
+  align-items: center
+  gap: 12px
+
+.favorite-pagination button,
+.favorite-page-size-face
   padding: 7px 10px
   border: 1px solid #c7dcd5
   border-radius: 9px
@@ -2451,6 +2495,27 @@ main.map-home
 .favorite-pagination button:disabled
   opacity: .45
   cursor: default
+
+.favorite-page-size
+  position: relative
+  margin-left: auto
+
+.favorite-page-size-face
+  display: block
+
+.favorite-page-size select
+  position: absolute
+  inset: 0
+  width: 100%
+  height: 100%
+  opacity: 0
+  // iOS Safari 輸入元件小於 16px 會在聚焦時自動放大頁面
+  font-size: 16px
+  cursor: pointer
+
+.favorite-page-size:focus-within .favorite-page-size-face
+  outline: 2px solid #095d54
+  outline-offset: 2px
 
 .favorites-notice
   margin: 0 0 12px
