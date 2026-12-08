@@ -6,6 +6,24 @@ authority: work-state
 
 # 當前工作
 
+## 2026-12-08｜eatGoMap Staging v0.1.35 部署
+
+包含下方三項：首頁美食／景點循環篩選、收藏頁每頁筆數下拉選單、收藏頁換頁捲回頂端。部署白名單：`map-home/pages/index.vue`、eatGoMap `index.md`、`docs/PROJECT_BRIEF.md`；`platform/backend/public` 建置產物與未被引用的 `docs/assets/EatGoMap_行前規劃的流程.jpeg` 未納入。部署前 Gate：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。Commit `614d81306825e28192300b047450d65cc47947a2`、Tag `dep_eatgomap_v0.1.35`、Actions Run `47998535426`（plan、Deploy eatgomap-staging success），Cloudflare Version `2a9b0077-6170-4ecd-a313-106dbcc9c05c`，Release ZIP／manifest／SHA-256 完整；`/api/health` database ok；線上 bundle `index-oBWW2hzY.js` 與部署前本機建置一致，並含「美食／景點」與每頁筆數選單。iOS 實機操作待使用者確認。
+
+## 2026-12-08｜eatGoMap 首頁美食／景點循環篩選（Staging v0.1.35）
+
+`map-home/pages/index.vue` 將上方「美食」「景點」兩顆按鈕合併為一顆點選切換按鈕，`activeMode` 改為 `all`→`food`→`attraction` 循環，預設 `all`（使用者確認）；圖示依序為雙角色 App Icon、飯糰 Marker、山景 Marker。修正兩個既有問題：原本模式只篩選原型假資料，真實收藏 Marker 未被篩選，現在收藏與原型 Marker 都依模式重畫；原本點底圖 POI 加入收藏時以上方模式隱含決定分類，現在 POI 小卡與搜尋小卡一樣提供「美食／景點」選擇，預設跟隨目前篩選（全部時為美食）。收藏頁清單不受篩選影響。同步更新 `index.md` 與 `docs/PROJECT_BRIEF.md`。
+
+驗證：本機首頁 Marker 計數（含 1 個目前位置）——全部 30（美食 17、景點 12）、美食 18（17／0）、景點 13（0／12），循環回全部 30；按鈕標籤、圖示與 `aria-label` 隨狀態切換；點選「錢櫃 台北松江店」底圖地標，小卡顯示分類選擇且預設美食（未按加入收藏，未寫入資料）；截圖確認三種按鈕外觀。測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。合規複查：僅 `map-home` 頁面內 UI 狀態與收藏分類參數來源，收藏仍經既有 Store 呼叫合作方 API；未新增 Store／Storage、未涉及 Container 或其他模組。
+
+## 2026-12-08｜eatGoMap 收藏頁每頁筆數選擇（Staging v0.1.35）
+
+`map-home/pages/index.vue` 收藏列表原本寫死每頁 10 筆，改為下拉選單選擇 10／20／30 筆（預設 20，只保存在當前頁面狀態，重新載入回到 20）。選單與換頁按鈕同一列並靠右；收藏超過 10 筆即顯示整列，只有一頁時隱藏換頁按鈕、保留選單。外觀為與換頁按鈕相同樣式的「每頁 N 筆 ▾」標籤（11px、內距 7px 10px、1px 框、9px 圓角），上方疊透明原生 `select`（16px）負責操作，避免 iOS 聚焦放大；改變筆數時回到第 1 頁。驗證：本機「所有收藏」24 筆，預設 20 → 2 頁、10 → 3 頁、30 → 單頁並隱藏換頁按鈕；量測按鈕與選單 computed style、高度 31px 一致，同列靠右、無溢出，透明選單完整覆蓋外觀標籤；截圖確認。測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。合規複查：僅 `map-home` 頁面內 UI 狀態，未新增 Store／Storage、未涉及 Container、API 或其他模組。
+
+## 2026-12-08｜eatGoMap 收藏頁換頁捲回頂端（Staging v0.1.35）
+
+`map-home/pages/index.vue` 為收藏頁捲動容器 `.favorites-page` 加 ref，`favoritePage` 變動後（含上一頁、下一頁及切換頁籤重設為第 1 頁）以 `scrollTo({ top: 0 })` 捲回最上方。驗證：本機 `/favorites`「所有收藏」3 頁，捲到 1011px 後按下一頁 → 0、再按上一頁 → 0；測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。合規複查：僅 `map-home` 頁面內 UI 行為，未涉及 Container、Store／Storage、API 或其他模組。
+
 ## 2026-12-08｜eatGoMap 啟動畫面與日誌主標題 Icon（Staging v0.1.34）
 
 - 啟動畫面：`vite.config.js` 只在 eatGoMap 建置時於 `#app` 外注入 `#eatgomap-splash`（奶油底、置中 132px 圓角 App Icon，樣式內嵌），程式下載期間即顯示；`layout/LayoutRoot.vue` 掛載後自頁面開啟起補足最少 0.8 秒，再 0.32 秒淡出並移除。只在整頁載入出現，先於 Tako／Julie 登入選擇；站內換頁不再顯示。`layout/index.md` 已補說明。
