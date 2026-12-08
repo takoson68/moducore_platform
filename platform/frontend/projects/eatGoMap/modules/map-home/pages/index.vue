@@ -44,6 +44,7 @@ async function selectMember(memberId) {
     favoriteSessionReady = true
     void favoriteStore.hydrateAll()
     if (favoriteLocationSource.value === 'current') void refreshFavoritesForLocation(currentCoordinates.value)
+    if (!googleMap && mapInitializationPromise) await mapInitializationPromise
     if (!googleMap) await initializeMap()
     else await locateCurrentPosition()
   } catch (error) {
@@ -133,7 +134,7 @@ function favoritePlaceId(item) {
   return typeof id === 'string' && id.trim() ? id.trim() : null
 }
 
-const savedPlaceIds = computed(() => new Set(favoriteStore.state.items.map(favoritePlaceId).filter(Boolean)))
+const savedPlaceIds = computed(() => new Set(savedPlaces.value.map(favoritePlaceId).filter(Boolean)))
 function displayFavorites(items) {
   return items
   .filter(item => favoritePlaceId(item))
@@ -153,7 +154,15 @@ function displayFavorites(items) {
     }
   })
 }
-const savedPlaces = computed(() => displayFavorites(favoriteStore.state.items))
+// 後端清單尚未回應時，地圖先使用本機最後一次成功同步的收藏快照。
+// 快照只供顯示；後端一旦完成同步，立即切回正式清單。
+const savedPlaces = computed(() => displayFavorites(
+  favoriteStore.state.syncState === 'ready'
+    ? favoriteStore.state.items
+    : favoriteCacheReady.value
+      ? favoriteStore.state.cachedItems
+      : []
+))
 const favoriteListItems = computed(() => {
   const all = favoriteListTab.value === 'all'
   const backendState = all ? favoriteStore.state.allSyncState : favoriteStore.state.syncState
@@ -169,6 +178,7 @@ const visibleFavoriteList = computed(() => favoriteListItems.value.slice((favori
 watch([favoriteListTab, favoriteListItems], () => { favoritePage.value = 1 })
 
 let googleMap
+let mapInitializationPromise
 let googleMarkers = []
 let CurrentLocationMarker
 let currentLocationMarker
@@ -363,6 +373,7 @@ async function refreshFavoriteDetails(favorite, { quiet = false } = {}) {
 
 async function refreshExpiredFavoriteDetails() {
   if (automaticDetailsRefreshStarted) return
+  if (!favoriteStore.state.items.length) return
   automaticDetailsRefreshStarted = true
   for (const item of favoriteStore.state.items) {
     const fetchedAt = Number(item.google_details?.fetched_at || 0)
@@ -971,8 +982,12 @@ async function locateCurrentPosition() {
       })
     }
 
-    await refreshFavoritesForLocation(coordinates)
-    showLocationMessage(`已定位並更新附近 ${selectedRadiusKm()} 公里的收藏地點。`)
+    if (favoriteSessionReady) {
+      await refreshFavoritesForLocation(coordinates)
+      showLocationMessage(`已定位並更新附近 ${selectedRadiusKm()} 公里的收藏地點。`)
+    } else {
+      showLocationMessage('已取得目前位置；登入確認完成後會更新附近收藏。')
+    }
   } catch (error) {
     if (error?.code === 1) {
       showLocationMessage('請開啟裝置 GPS／定位服務，並允許瀏覽器存取此網站的位置。')
@@ -1055,13 +1070,14 @@ onMounted(async () => {
     void loadLastFavoriteLocation()
     void prefetchFavoriteLocation()
   }
+  // 地圖與 IndexedDB 快照不依賴合作方認證，避免 Render 休眠時整個首頁被 /me 阻塞。
+  mapInitializationPromise = initializeMap().finally(() => { mapInitializationPromise = null })
   try {
     const user = await memberStore.restoreSession()
     if (user) {
       favoriteSessionReady = true
-      void favoriteStore.hydrateAll()
+      void favoriteStore.hydrateAll().then(() => refreshExpiredFavoriteDetails())
       if (favoriteLocationSource.value === 'current') void refreshFavoritesForLocation(currentCoordinates.value)
-      await initializeMap()
     }
     else openMemberPicker()
   } catch {
