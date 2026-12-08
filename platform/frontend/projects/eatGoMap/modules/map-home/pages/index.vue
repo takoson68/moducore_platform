@@ -12,7 +12,7 @@ import spotMarker from '../assets/markers/spot.svg'
 import spotDoneMarker from '../assets/markers/spot-done.svg'
 import { eatGoMapMembers } from '../store.js'
 import { placeCoordinates, withinRadius } from '../favoriteDistance.js'
-import { buildRegionRanking, formatDistance, rankingDistricts, ratingLeadersByPlace } from '../regionRanking.js'
+import { buildRegionRanking, formatDistance, rankingDistricts, ratingIconUnits, ratingLeadersByPlace } from '../regionRanking.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import {
   createCheckIn,
@@ -359,11 +359,13 @@ function selectRankingPlace(place) {
   isRankingOpen.value = false
   void selectFavoritePlace(place)
 }
-// 評分以頭像顆數呈現：4.5 分為 4 顆完整加 1 顆半灰；同分時兩人輪流，先評分者為第一顆。
+// 評分以頭像顆數呈現，最小單位半顆（3.33 → 3.5 顆、3.25 → 3 顆）；半顆為左半彩色、右半灰。
+// 同分時兩人輪流，先評分者為第一顆。
 function rankingRatingIcons(row) {
   const leaders = rankingLeadersFor(row.item)
-  const whole = Math.floor(row.rating)
-  return Array.from({ length: Math.ceil(row.rating) }, (_, index) => ({
+  const units = ratingIconUnits(row.rating)
+  const whole = Math.floor(units)
+  return Array.from({ length: Math.ceil(units) }, (_, index) => ({
     icon: ratingIconForAvatarCode(leaders[index % leaders.length].avatar_code),
     half: index >= whole
   }))
@@ -3090,7 +3092,7 @@ main.map-home
   z-index: 10
   left: 12px
   bottom: calc(var(--egm-nav-clearance) + 76px)
-  width: min(300px, calc(100% - 24px))
+  width: min(330px, calc(100% - 24px))
   max-height: min(52vh, 420px, calc(100% - var(--egm-nav-clearance) - 150px))
   display: grid
   grid-template-rows: auto auto auto minmax(0, 1fr)
@@ -3237,9 +3239,9 @@ main.map-home
 
 .ranking-leaders .rating-character,
 .ranking-leaders .rating-character img
-  width: 20px
-  height: 20px
-  flex-basis: 20px
+  width: 26px
+  height: 26px
+  flex-basis: 26px
 
 .ranking-score.empty
   color: #9aa39e

@@ -92,3 +92,10 @@ export function ratingLeadersByPlace(checkIns) {
   }
   return leaders
 }
+
+// 評分頭像顆數以半顆為最小單位，取最接近的半顆；正好落在中間時往下取（3.25 → 3、3.33 → 3.5）。
+export function ratingIconUnits(rating) {
+  const value = Number(rating)
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return Math.max(0, Math.ceil(value * 2 - 0.5 - 1e-9) / 2)
+}

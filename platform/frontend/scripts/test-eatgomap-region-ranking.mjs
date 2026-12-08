@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildRegionRanking, districtFromAddress, formatDistance, rankingDistricts, ratingLeadersByPlace } from '../projects/eatGoMap/modules/map-home/regionRanking.js'
+import { buildRegionRanking, districtFromAddress, formatDistance, rankingDistricts, ratingIconUnits, ratingLeadersByPlace } from '../projects/eatGoMap/modules/map-home/regionRanking.js'
 
 const center = { lat: 25.0641, lng: 121.5336 }
 const place = (id, address, rating, lat) => ({ id, displayAddress: address, average_personal_rating: rating, latitude: lat, longitude: 121.5336 })
@@ -47,4 +47,17 @@ test('評分領先者：各人平均分最高者，同分依先評分排序', ()
   // tako 平均 4、julie 4 同分；tako 12/01 先評分，排第一
   assert.deepEqual(leaders.get('25').map(user => user.avatar_code), ['tako', 'julie'])
   assert.equal(leaders.has('28'), false)
+})
+
+test('評分頭像以半顆為單位取最接近值，中間值往下', () => {
+  assert.equal(ratingIconUnits(3.33), 3.5)
+  assert.equal(ratingIconUnits(3.25), 3)
+  assert.equal(ratingIconUnits('3.25'), 3)
+  assert.equal(ratingIconUnits(3.1), 3)
+  assert.equal(ratingIconUnits(3.4), 3.5)
+  assert.equal(ratingIconUnits(3.75), 3.5)
+  assert.equal(ratingIconUnits(3.8), 4)
+  assert.equal(ratingIconUnits(4.5), 4.5)
+  assert.equal(ratingIconUnits(5), 5)
+  assert.equal(ratingIconUnits(null), 0)
 })
