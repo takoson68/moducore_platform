@@ -39,7 +39,7 @@ async function upload() {
 
 <template lang="pug">
 button.favorite-upload(type="button" aria-label="上傳收藏" title="上傳收藏" :disabled="busy" @click="upload")
-  svg(viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true")
+  svg(viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true")
     path(d="M12 19V5m-6 6 6-6 6 6")
 p.favorite-upload-feedback(v-if="feedback" role="status") {{ feedback }}
 </template>
@@ -52,9 +52,10 @@ p.favorite-upload-feedback(v-if="feedback" role="status") {{ feedback }}
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 0;
+  box-sizing: border-box;
+  border: 3px solid transparent;
   border-radius: 50%;
-  background: #394d57;
+  background: #e58a69 padding-box;
   color: white;
   cursor: pointer;
 }
