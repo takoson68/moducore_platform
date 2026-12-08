@@ -12,6 +12,7 @@ import spotMarker from '../assets/markers/spot.svg'
 import spotDoneMarker from '../assets/markers/spot-done.svg'
 import { eatGoMapMembers } from '../store.js'
 import { placeCoordinates, withinRadius } from '../favoriteDistance.js'
+import { buildRegionRanking, formatDistance, rankingDistricts, ratingLeadersByPlace } from '../regionRanking.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import {
   createCheckIn,
@@ -319,6 +320,53 @@ const mapModeIcon = computed(() => {
 // 新收藏的預設分類跟隨目前篩選；全部顯示時預設美食。
 function defaultFavoriteCategory() {
   return activeMode.value === 'attraction' ? 'attraction' : 'food'
+}
+
+// 區域評分榜：只排序地圖上已載入的附近收藏，並跟隨美食／景點篩選。
+const RANKING_SORT_LABELS = { rating: '依評分由高到低', distance: '依距離由近到遠' }
+const isRankingOpen = ref(false)
+const rankingSort = ref('rating')
+const rankingDistrict = ref('all')
+const rankingSource = computed(() => savedPlaces.value.filter(place => matchesMapMode(place.category)))
+const rankingDistrictOptions = computed(() => rankingDistricts(rankingSource.value))
+const rankingRows = computed(() => buildRegionRanking(rankingSource.value, {
+  center: currentCoordinates.value,
+  sort: rankingSort.value,
+  district: rankingDistrict.value
+}))
+const rankingRegionLabel = computed(() => {
+  if (rankingDistrict.value !== 'all') return rankingDistrict.value
+  if (rankingDistrictOptions.value.length === 1) return rankingDistrictOptions.value[0]
+  return '附近收藏'
+})
+// 篩選後原本選的行政區不存在時回到全部。
+watch(rankingDistrictOptions, options => {
+  if (rankingDistrict.value !== 'all' && !options.includes(rankingDistrict.value)) rankingDistrict.value = 'all'
+})
+// 評分頭像：開啟榜單時讀取全部打卡，算出各地點給分最高的人；尚未取得時顯示星號。
+const rankingLeaders = ref(new Map())
+async function loadRankingLeaders() {
+  rankingLeaders.value = ratingLeadersByPlace(await listCheckIns().catch(() => []))
+}
+function rankingLeadersFor(place) {
+  return rankingLeaders.value.get(String(place.id)) || []
+}
+function toggleRanking() {
+  isRankingOpen.value = !isRankingOpen.value
+  if (isRankingOpen.value) void loadRankingLeaders()
+}
+function selectRankingPlace(place) {
+  isRankingOpen.value = false
+  void selectFavoritePlace(place)
+}
+// 評分以頭像顆數呈現：4.5 分為 4 顆完整加 1 顆半灰；同分時兩人輪流，先評分者為第一顆。
+function rankingRatingIcons(row) {
+  const leaders = rankingLeadersFor(row.item)
+  const whole = Math.floor(row.rating)
+  return Array.from({ length: Math.ceil(row.rating) }, (_, index) => ({
+    icon: ratingIconForAvatarCode(leaders[index % leaders.length].avatar_code),
+    half: index >= whole
+  }))
 }
 
 const selectedPlace = computed(() => {
@@ -1387,6 +1435,65 @@ main.map-home
           path.location-crosshair(d="M12 2v3M12 19v3M2 12h3M19 12h3")
           circle.location-ring(cx="12" cy="12" r="7.5")
           circle.location-center(cx="12" cy="12" r="2")
+
+      template(v-if="!hasSelectedPlace")
+        section.ranking-panel(v-if="isRankingOpen" id="region-ranking" aria-label="區域評分榜")
+          header.ranking-header
+            div
+              h2 區域評分榜（{{ rankingRegionLabel }}）
+              p {{ rankingRows.length }} 筆收藏
+            button.ranking-close(type="button" aria-label="關閉區域評分榜" @click="isRankingOpen = false") ×
+          .ranking-districts(v-if="rankingDistrictOptions.length > 1" role="group" aria-label="篩選行政區")
+            button(
+              v-for="option in ['all', ...rankingDistrictOptions]"
+              :key="option"
+              type="button"
+              :class="{ active: rankingDistrict === option }"
+              :aria-pressed="rankingDistrict === option"
+              @click="rankingDistrict = option"
+            ) {{ option === 'all' ? '全部' : option }}
+          label.ranking-sort
+            span.ranking-sort-face(aria-hidden="true") {{ RANKING_SORT_LABELS[rankingSort] }} ↓
+            select(v-model="rankingSort" aria-label="排序方式")
+              option(v-for="(label, key) in RANKING_SORT_LABELS" :key="key" :value="key") {{ label }}
+          ol.ranking-list(v-if="rankingRows.length")
+            li(v-for="row in rankingRows" :key="row.item.id")
+              button.ranking-row(type="button" @click="selectRankingPlace(row.item)")
+                img.ranking-marker(:src="markerAssetForPlace(row.item)" alt="" aria-hidden="true")
+                span.ranking-text
+                  strong {{ row.item.displayName }}
+                  span.ranking-meta
+                    span.ranking-score(v-if="row.rating !== null")
+                      span.ranking-leaders(
+                        v-if="rankingLeadersFor(row.item).length"
+                        :aria-label="`給分最高：${rankingLeadersFor(row.item).map(user => user.display_name).join('、')}`"
+                      )
+                        span.rating-character(
+                          v-for="(ratingIcon, index) in rankingRatingIcons(row)"
+                          :key="index"
+                          :class="{ half: ratingIcon.half }"
+                          aria-hidden="true"
+                        )
+                          img.rating-character-empty(:src="ratingIcon.icon" alt="")
+                          span.rating-character-fill
+                            img(:src="ratingIcon.icon" alt="")
+                      span.ranking-star(v-else aria-hidden="true") ★
+                      | {{ row.rating.toFixed(1) }}
+                    span.ranking-score.empty(v-else) 尚無評分
+                    span(v-if="row.meters !== null") {{ formatDistance(row.meters) }}
+                span.ranking-chevron(aria-hidden="true") ›
+          p.ranking-empty(v-else) 附近目前沒有符合的收藏。
+        button.ranking-fab(
+          type="button"
+          :aria-label="isRankingOpen ? '關閉區域評分榜' : '開啟區域評分榜'"
+          :aria-expanded="isRankingOpen"
+          aria-controls="region-ranking"
+          @click="toggleRanking"
+        )
+          svg(viewBox="0 0 24 24" aria-hidden="true" focusable="false")
+            //- 皇冠：象徵評分榜
+            path.ranking-fab-crown(d="M4 8.5 8.2 12 12 5.5l3.8 6.5L20 8.5 18.4 17H5.6Z")
+            path(d="M6 20h12")
 
       article.favorite-detail-sheet(v-if="selectedFavorite" aria-label="收藏地點詳情")
         header.favorite-detail-header
@@ -2948,6 +3055,206 @@ main.map-home
   display: block
   object-fit: contain
   filter: drop-shadow(0 5px 8px rgba(29, 48, 48, .22))
+
+// 區域評分榜：左下浮動按鈕與面板，飯糰橘呼應美食角色。
+.ranking-fab
+  position: absolute
+  z-index: 9
+  left: 15px
+  bottom: calc(var(--egm-nav-clearance) + 12px)
+  width: 52px
+  height: 52px
+  display: grid
+  place-items: center
+  padding: 0
+  border: 0
+  border-radius: 50%
+  background: #e58a69
+  box-shadow: 0 10px 24px rgba(229, 138, 105, .42)
+  cursor: pointer
+
+.ranking-fab svg
+  width: 26px
+  height: 26px
+  fill: none
+  stroke: white
+  stroke-width: 2
+  stroke-linecap: round
+  stroke-linejoin: round
+
+.ranking-fab .ranking-fab-crown
+  fill: white
+
+.ranking-panel
+  position: absolute
+  z-index: 10
+  left: 12px
+  bottom: calc(var(--egm-nav-clearance) + 76px)
+  width: min(300px, calc(100% - 24px))
+  max-height: min(52vh, 420px, calc(100% - var(--egm-nav-clearance) - 150px))
+  display: grid
+  grid-template-rows: auto auto auto minmax(0, 1fr)
+  padding: 14px 14px 6px
+  border-radius: 18px
+  background: rgba(255,253,249,.98)
+  box-shadow: 0 15px 38px rgba(29, 48, 48, .25)
+
+.ranking-header
+  display: flex
+  align-items: flex-start
+  justify-content: space-between
+  gap: 8px
+
+.ranking-header h2
+  margin: 0
+  color: var(--egm-green-900)
+  font-size: 16px
+  font-weight: 800
+
+.ranking-header p
+  margin: 3px 0 0
+  color: #7b847f
+  font-size: 11px
+
+.ranking-close
+  width: 28px
+  height: 28px
+  margin: -4px -4px 0 0
+  padding: 0
+  border: 0
+  background: none
+  color: #58635f
+  font-size: 22px
+  line-height: 1
+  cursor: pointer
+
+.ranking-districts
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+  margin-top: 10px
+
+.ranking-districts button
+  padding: 5px 11px
+  border: 0
+  border-radius: 999px
+  background: #f3e7dc
+  color: #6f5a4b
+  font-size: 12px
+  font-weight: 700
+  cursor: pointer
+
+.ranking-districts button.active
+  background: #e58a69
+  color: white
+
+.ranking-sort
+  position: relative
+  justify-self: end
+  margin-top: 8px
+
+.ranking-sort-face
+  display: block
+  padding: 4px 9px
+  border: 1px solid #e4ddd3
+  border-radius: 999px
+  background: white
+  color: #58635f
+  font-size: 11px
+  font-weight: 700
+
+.ranking-sort select
+  position: absolute
+  inset: 0
+  width: 100%
+  opacity: 0
+  font-size: 16px
+  cursor: pointer
+
+.ranking-list
+  min-height: 0
+  margin: 6px -4px 0
+  padding: 0
+  overflow-y: auto
+  list-style: none
+
+.ranking-list li + li
+  border-top: 1px solid #f0ebe4
+
+.ranking-row
+  width: 100%
+  display: grid
+  grid-template-columns: 38px minmax(0, 1fr) auto
+  align-items: center
+  gap: 10px
+  padding: 9px 4px
+  border: 0
+  background: none
+  text-align: left
+  cursor: pointer
+
+.ranking-marker
+  width: 38px
+  height: 38px
+  object-fit: contain
+
+.ranking-text
+  display: grid
+  gap: 3px
+  min-width: 0
+
+.ranking-text strong
+  overflow: hidden
+  color: #2f3734
+  font-size: 14px
+  font-weight: 800
+  text-overflow: ellipsis
+  white-space: nowrap
+
+.ranking-meta
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 2px 8px
+  color: #7b847f
+  font-size: 11px
+
+.ranking-score
+  color: #4c4237
+  font-weight: 800
+
+.ranking-score:not(.empty)
+  display: inline-flex
+  align-items: center
+  gap: 4px
+
+.ranking-star
+  color: #e6a23c
+
+.ranking-leaders
+  display: inline-flex
+  gap: 2px
+
+.ranking-leaders .rating-character,
+.ranking-leaders .rating-character img
+  width: 20px
+  height: 20px
+  flex-basis: 20px
+
+.ranking-score.empty
+  color: #9aa39e
+  font-weight: 600
+
+.ranking-chevron
+  color: #9aa39e
+  font-size: 22px
+  line-height: 1
+
+.ranking-empty
+  margin: 12px 0 10px
+  color: #7b847f
+  font-size: 12px
+  text-align: center
 
 .location-button:disabled
   cursor: wait
