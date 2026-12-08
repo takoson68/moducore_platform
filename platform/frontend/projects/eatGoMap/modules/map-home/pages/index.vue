@@ -3180,8 +3180,9 @@ main.map-home
   overflow-y: auto
   list-style: none
 
-.ranking-list li + li
-  border-top: 1px solid #f0ebe4
+// 單雙列以淡米色區隔，取代分隔線
+.ranking-list li:nth-child(even) .ranking-row
+  background: #f6f0e7
 
 .ranking-row
   width: 100%
@@ -3189,8 +3190,9 @@ main.map-home
   grid-template-columns: 38px minmax(0, 1fr) auto
   align-items: center
   gap: 10px
-  padding: 9px 4px
+  padding: 9px 6px
   border: 0
+  border-radius: 12px
   background: none
   text-align: left
   cursor: pointer
