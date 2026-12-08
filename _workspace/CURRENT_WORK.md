@@ -6,6 +6,22 @@ authority: work-state
 
 # 當前工作
 
+## 2026-12-08｜eatGoMap Staging v0.1.38 部署
+
+使用者選定青灰＋鼠尾草綠版本後發布，包含雙色系配色與成員選擇畫面 App Icon。白名單：`BottomNav.vue`、`map-canvas/footprint.js`、`map-home/pages/index.vue`、`FootprintMap.vue`、`JourneyMap.vue`、`travel-journal/pages/index.vue`。部署前 Gate：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。Commit `dfc528a9f936557b66ba436e4aaf92e4ba659dbb`、Tag `dep_eatgomap_v0.1.38`、Actions Run `48001982000`（plan、Deploy eatgomap-staging success），Cloudflare Version `be4ee31e-7556-4cf1-ba2f-a18873241614`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok；線上 `index-B-TeNSJk.js`／`style-CgG8hRBv.css` 與本機建置一致，CSS 含 `#376768` 35 處、舊 `#394d57` 0 處。
+
+## 2026-12-08｜eatGoMap 改用青灰＋鼠尾草綠雙色系（Staging v0.1.38，取代下方灰藍版）
+
+使用者提供兩組色系：A 青灰 `#5b8383`／`#376768`／`#1c3e3e`、B 鼠尾草綠 `#cce6db`／`#528972`／`#2a5342`。以灰藍版為基礎，依角色轉換 180 處（`map-home/pages/index.vue` 80、`travel-journal/pages/index.vue` 80、`FootprintMap.vue` 7、`BottomNav.vue` 6、`map-canvas/footprint.js` 4、`JourneyMap.vue` 3）：主色 `#394d57`→`#376768`、深 `#2c3c44`→`#1c3e3e`、亮 `#4c6673`→`#5b8383`；其餘色相 190°–210° 的顏色，亮度 < 75% 的骨架色轉色相 180°（A），亮度 ≥ 75% 的淺色填色轉色相 155°（B，飽和度 18%–37%）。例：選中底 `#d9e4e9`→`#d9e9e2`、標題 `#1b2a31`→`#193333`。B 的 `#528972`／`#2a5342` 尚未直接使用。轉換前的灰藍版六個檔案備份於 scratchpad `palette-slate-backup/`（暫存，可能被清除），轉換腳本 `apply_palette.py`。驗證：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過；瀏覽器目視首頁、收藏頁、日誌頁。合規複查：僅 Project 層樣式色碼。
+
+## 2026-12-08｜eatGoMap 輔助色統一為主色灰藍色調（未單獨部署，已併入 v0.1.38 雙色系）
+
+使用者反映主色改為 #394D57 後其餘綠色（薄荷底、青綠點綴、墨綠標題）顯得突兀。以程式統一轉換：色相 130°–187°、飽和度 > 8% 的十六進位與 rgba 色碼，色相改為主色的 200°，保留原亮度，飽和度上限 28%，共 124 處（`map-home/pages/index.vue` 66、`travel-journal/pages/index.vue` 51、`BottomNav.vue` 2、`FootprintMap.vue` 2、`map-canvas/footprint.js` 2、`JourneyMap.vue` 1）；例：`#0d3f3a`→`#1b2a31`、`#d4eee7`→`#d9e4e9`、`#08a99d`→`#406171`。迷你足跡地圖陸地底色 `#eaf2e6` 改 `#edf1f3`。保留：日誌三色顯示「全部」圖例 `#1f9d6b`、靜態地圖水域 `#b9e2e6`／`#8dccd2`、迷你地圖公園綠與河流藍、`mockPhotos.js` 插畫及 Icon／Marker 圖檔。驗證：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過；瀏覽器目視首頁、收藏頁、日誌頁、日誌卡片縮圖與成員選擇畫面已協調。合規複查：僅 Project 層樣式色碼，未涉及 Container、Store／Storage、API 或模組邊界。
+
+## 2026-12-08｜eatGoMap 成員選擇畫面加入 App Icon（Staging v0.1.38）
+
+`map-home/pages/index.vue` 成員選擇對話框在「EatGoMap」字樣上方加入 96px 圓角 App Icon（`/eatgomap-icon.svg`，陰影與啟動畫面一致），讓啟動畫面淡出後接續同一個 Icon。驗證：本機開啟對話框，Icon 載入成功、寬 96px，326px 寬視窗排版正常；測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。合規複查：僅 `map-home` 頁面樣式與靜態圖片，未涉及登入流程、Container、Store／Storage 或 API。
+
 ## 2026-12-08｜eatGoMap 深綠主色改為 #394D57（Staging v0.1.36／v0.1.37）
 
 Staging `v0.1.36` 已發布：Commit `ae224a4903bdfc1f93e257501b941060d9d04877`、Tag `dep_eatgomap_v0.1.36`、Actions Run `47999234961`（plan、Deploy eatgomap-staging success），Cloudflare Version `5db3f6bb-6808-4efe-aa5c-0b79c371cca0`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok，線上 bundle `index-C2GGZMFK.js` 與本機建置一致。部署前 Gate：測試 22/22、Build、`git diff --check` 通過。
