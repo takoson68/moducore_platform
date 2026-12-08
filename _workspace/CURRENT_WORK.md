@@ -6,6 +6,12 @@ authority: work-state
 
 # 當前工作
 
+## 2026-12-08｜eatGoMap 收藏數量徽章改用飯糰橘（Staging v0.1.39）
+
+Commit `955c023d67fe645238c653bd48e2add58ef9bc31`、Tag `dep_eatgomap_v0.1.39`、Actions Run `48002384610`（plan、Deploy eatgomap-staging success），Cloudflare Version `1b28b2a5-41f1-4bfd-828b-08ab96c8043f`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok；線上 `style-vxCpXMjf.css` 徽章為 `background:#e58a69`、`font-weight:800`。使用者表示配色調整到此為止，之後小改動先在本機累積再一次部署。
+
+依使用者指定，`layout/BottomNav.vue` 底部導覽「收藏」數量徽章底色由 `#5b8383` 改為飯糰 Marker 的橘色 `#e58a69`，字重改 800 提升白字在橘底上的可讀性。驗證：本機 computed background `rgb(229, 138, 105)`、字重 800，截圖確認；測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。合規複查：僅 Layout 視覺樣式，未涉及模組、Container、Store 或 API。
+
 ## 2026-12-08｜eatGoMap Staging v0.1.38 部署
 
 使用者選定青灰＋鼠尾草綠版本後發布，包含雙色系配色與成員選擇畫面 App Icon。白名單：`BottomNav.vue`、`map-canvas/footprint.js`、`map-home/pages/index.vue`、`FootprintMap.vue`、`JourneyMap.vue`、`travel-journal/pages/index.vue`。部署前 Gate：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。Commit `dfc528a9f936557b66ba436e4aaf92e4ba659dbb`、Tag `dep_eatgomap_v0.1.38`、Actions Run `48001982000`（plan、Deploy eatgomap-staging success），Cloudflare Version `be4ee31e-7556-4cf1-ba2f-a18873241614`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok；線上 `index-B-TeNSJk.js`／`style-CgG8hRBv.css` 與本機建置一致，CSS 含 `#376768` 35 處、舊 `#394d57` 0 處。
