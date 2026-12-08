@@ -6,6 +6,16 @@ authority: work-state
 
 # 當前工作
 
+## 2026-12-08｜eatGoMap 深綠主色改為 #394D57（Staging v0.1.36／v0.1.37）
+
+Staging `v0.1.36` 已發布：Commit `ae224a4903bdfc1f93e257501b941060d9d04877`、Tag `dep_eatgomap_v0.1.36`、Actions Run `47999234961`（plan、Deploy eatgomap-staging success），Cloudflare Version `5db3f6bb-6808-4efe-aa5c-0b79c371cca0`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok，線上 bundle `index-C2GGZMFK.js` 與本機建置一致。部署前 Gate：測試 22/22、Build、`git diff --check` 通過。
+
+部署後核對線上 CSS 發現仍有 5 處 `#0d6961`：來源是以 `rgba(13,105,97,…)` 撰寫的同色系（v0.1.36 只替換十六進位色碼）。已於工作樹補改 10 處 rgba（`map-home/pages/index.vue` 5、`travel-journal/pages/index.vue` 4、`travel-journal/components/JourneyMap.vue` 1，含日誌地圖標籤與首頁浮動元素實心底色、框線、陰影與頁面背景光暈）；重建後成品 CSS／JS 舊深綠色為 0，測試 22/22、Build、`git diff --check` 通過。發布 v0.1.37 的指令先被權限檢查擋下（「部署」授權範圍為 v0.1.36），使用者明確下達「部署 v0.1.37」後發布：Commit `c11bd6cc44135ef342f682572d3f19e7c8c01d5d`、Tag `dep_eatgomap_v0.1.37`、Actions Run `48000498629`（plan、Deploy eatgomap-staging success），Cloudflare Version `9bd1ea85-aa04-40a0-aaf1-7b5975e1b125`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok；線上 `style-B84u4bP5.css` 舊深綠色 0 處、`#394d57` 35 處。
+
+
+
+依使用者指定，eatGoMap 深綠主色 `#0d6961` 與 `#095d54` 改為 `#394d57`；同色系為保留漸層與深淺層次，`#0a514b`（深）改為 `#2c3c44`、`#118178`（亮）改為 `#4c6673`。共 41 處，範圍：`layout/BottomNav.vue`、`map-canvas/footprint.js`、`map-home/pages/index.vue`（含 `--egm-green-900/800/700`）、`travel-journal/pages/index.vue`、`travel-journal/components/FootprintMap.vue`。未改：淺薄荷底色（`--egm-green-100 #dcece7`、`#d4eee7` 等）、日誌標題 `#0d3f3a`、其他青綠點綴色與 `mockPhotos.js`；CSS 變數名稱仍為 `--egm-green-*`。驗證：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過；瀏覽器目視首頁品牌膠囊、底部導覽與日誌頁主要按鈕已套用新色。合規複查：僅 Project 層樣式色碼，未涉及 Container、Store／Storage、API 或模組邊界。
+
 ## 2026-12-08｜eatGoMap Staging v0.1.35 部署
 
 包含下方三項：首頁美食／景點循環篩選、收藏頁每頁筆數下拉選單、收藏頁換頁捲回頂端。部署白名單：`map-home/pages/index.vue`、eatGoMap `index.md`、`docs/PROJECT_BRIEF.md`；`platform/backend/public` 建置產物與未被引用的 `docs/assets/EatGoMap_行前規劃的流程.jpeg` 未納入。部署前 Gate：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。Commit `614d81306825e28192300b047450d65cc47947a2`、Tag `dep_eatgomap_v0.1.35`、Actions Run `47998535426`（plan、Deploy eatgomap-staging success），Cloudflare Version `2a9b0077-6170-4ecd-a313-106dbcc9c05c`，Release ZIP／manifest／SHA-256 完整；`/api/health` database ok；線上 bundle `index-oBWW2hzY.js` 與部署前本機建置一致，並含「美食／景點」與每頁筆數選單。iOS 實機操作待使用者確認。
