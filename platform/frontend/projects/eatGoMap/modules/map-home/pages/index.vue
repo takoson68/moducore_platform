@@ -1635,9 +1635,9 @@ main.map-home
 
 <style lang="sass">
 .map-home
-  --egm-green-900: #0a514b
-  --egm-green-800: #0d6961
-  --egm-green-700: #118178
+  --egm-green-900: #2c3c44
+  --egm-green-800: #394d57
+  --egm-green-700: #4c6673
   --egm-green-100: #dcece7
   --egm-coral: #ec6b4f
   --egm-ink: #152523
@@ -2466,7 +2466,7 @@ main.map-home
 
 .favorite-list-tabs button.selected
   background: #fffdf9
-  color: #095d54
+  color: #394d57
   box-shadow: 0 2px 7px rgba(20, 52, 47, .12)
 
 .favorite-pagination
@@ -2488,7 +2488,7 @@ main.map-home
   border: 1px solid #c7dcd5
   border-radius: 9px
   background: #fffdf9
-  color: #095d54
+  color: #394d57
   font: inherit
   cursor: pointer
 
@@ -2514,7 +2514,7 @@ main.map-home
   cursor: pointer
 
 .favorite-page-size:focus-within .favorite-page-size-face
-  outline: 2px solid #095d54
+  outline: 2px solid #394d57
   outline-offset: 2px
 
 .favorites-notice
@@ -2991,7 +2991,7 @@ main.map-home
   border: 0
   border-radius: 999px
   background: white
-  color: #0d6961
+  color: #394d57
   font-weight: 800
 
 .location-message

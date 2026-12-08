@@ -8,7 +8,7 @@ function markerContent(point, focused) {
   node.textContent = String(point.number)
   node.style.cssText = [
     `width:${size}px`, `height:${size}px`, 'display:grid', 'place-items:center', 'border-radius:50%',
-    `background:${focused ? '#0d6961' : '#f0705a'}`, 'color:white', `font:800 ${focused ? 15 : 12}px/1 system-ui,sans-serif`,
+    `background:${focused ? '#394d57' : '#f0705a'}`, 'color:white', `font:800 ${focused ? 15 : 12}px/1 system-ui,sans-serif`,
     'border:2.5px solid white', 'box-shadow:0 2px 6px rgba(0,0,0,.3)'
   ].join(';')
   if (!point.badge) return node
@@ -31,7 +31,7 @@ function infoContent(point) {
   node.style.cssText = 'display:grid;gap:3px;min-width:120px;font:13px/1.4 system-ui,sans-serif;color:#1d2c29'
   const title = document.createElement('strong')
   title.textContent = `${point.number}　${point.title || ''}`.trim()
-  title.style.cssText = 'font-size:14px;color:#0d6961'
+  title.style.cssText = 'font-size:14px;color:#394d57'
   node.append(title)
   if (point.subtitle) {
     const subtitle = document.createElement('span')

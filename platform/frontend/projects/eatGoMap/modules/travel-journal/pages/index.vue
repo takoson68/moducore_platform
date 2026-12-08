@@ -54,7 +54,7 @@ function sortByTime(items) {
   return [...items].sort((a, b) => checkInTimestamp(a) - checkInTimestamp(b) || String(a.id).localeCompare(String(b.id)))
 }
 // 起訖標示顏色：手動指定為深色，自動為淡色。
-const BADGE_COLORS = { start: { manual: '#0d6961', auto: '#7fb3aa' }, end: { manual: '#34403d', auto: '#97a29f' } }
+const BADGE_COLORS = { start: { manual: '#394d57', auto: '#7fb3aa' }, end: { manual: '#34403d', auto: '#97a29f' } }
 // 足跡點：只畫有位置的打卡，依起訖設定排序，附上地點名稱與時間作者（點選標記時顯示），頭尾的起點／終點加上標示。
 function pointsOf(items, routeAnchors = null) {
   const route = orderRoute(items.filter(hasLocation), routeAnchors)
@@ -680,12 +680,12 @@ aside.journal-prototype-note
   padding: 12px 16px
   border-bottom: 1px solid #dededb
   background: #fbfaf8
-  color: #0d6961
+  color: #394d57
 
 .journal-header .back
   border: 0
   background: transparent
-  color: #0d6961
+  color: #394d57
 
 .journal-content
   max-width: 600px
@@ -730,19 +730,19 @@ aside.journal-prototype-note
 
 .journal-content .primary
   border: 0
-  background: #0d6961
+  background: #394d57
   color: white
   box-shadow: 0 8px 18px rgba(13, 105, 97, .22)
 
 .journal-content .secondary
   display: flex
   justify-content: center
-  border: 1.5px solid #0d6961
+  border: 1.5px solid #394d57
   background: white
-  color: #0d6961
+  color: #394d57
 
 .journal-header-bar
-  background: #0d6961
+  background: #394d57
   color: white
   border-bottom: 0
 
@@ -775,7 +775,7 @@ aside.journal-prototype-note
   gap: 5px
   padding: 4px 9px 4px 4px
   border-radius: 14px
-  background: #0d6961
+  background: #394d57
   color: #fffdf9
   box-shadow: 0 3px 9px rgba(18, 94, 84, .18)
 
@@ -830,7 +830,7 @@ aside.journal-prototype-note
   border-radius: 999px
   padding: 5px 10px
   background: white
-  color: #0d6961
+  color: #394d57
   font-size: 12px
 
 .journal-card
@@ -871,7 +871,7 @@ aside.journal-prototype-note
   width: 15px
   height: 15px
   fill: none
-  stroke: #0d6961
+  stroke: #394d57
   stroke-width: 2
   stroke-linejoin: round
 
@@ -948,7 +948,7 @@ aside.journal-prototype-note
 .field-notes dt
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace
   font-weight: 700
-  color: #0d6961
+  color: #394d57
 
 .field-notes dd
   margin: 0
@@ -1003,7 +1003,7 @@ aside.journal-prototype-note
   font-size: 12px
 
 .anchor-tag.start
-  background: #0d6961
+  background: #394d57
 
 .anchor-tag.end
   background: #34403d
@@ -1086,7 +1086,7 @@ aside.journal-prototype-note
   border: 1.5px dashed #9cc2b6
   border-radius: 50%
   background: #f5faf8
-  color: #0d6961
+  color: #394d57
   font-size: 18px
   font-weight: 800
   line-height: 1
@@ -1097,7 +1097,7 @@ aside.journal-prototype-note
   gap: 10px
   margin: 4px 0
   padding: 12px
-  border: 1.5px solid #0d6961
+  border: 1.5px solid #394d57
   border-radius: 14px
   background: #f5faf8
 
@@ -1105,7 +1105,7 @@ aside.journal-prototype-note
   display: flex
   align-items: center
   justify-content: space-between
-  color: #0d6961
+  color: #394d57
 
 .supplement-close
   width: 28px
@@ -1174,7 +1174,7 @@ aside.journal-prototype-note
   padding: 8px 14px
   border: 0
   border-radius: 9px
-  background: #0d6961
+  background: #394d57
   color: white
   font-weight: 800
 
@@ -1204,7 +1204,7 @@ aside.journal-prototype-note
   border: 1px dashed #9cc2b6
   border-radius: 10px
   background: transparent
-  color: #0d6961
+  color: #394d57
   font-weight: 700
 
 .display-legend
@@ -1245,7 +1245,7 @@ aside.journal-prototype-note
   display: grid
   place-items: center
   background: #e3efe9
-  color: #0d6961
+  color: #394d57
   font-weight: 800
 
 .row-body
@@ -1259,7 +1259,7 @@ aside.journal-prototype-note
   font-size: 14.5px
 
 .row-body .time
-  color: #0d6961
+  color: #394d57
 
 .author
   display: flex
@@ -1299,8 +1299,8 @@ aside.journal-prototype-note
   font-weight: 700
 
 .date-tabs button.active
-  border-color: #0d6961
-  background: #0d6961
+  border-color: #394d57
+  background: #394d57
   color: white
 
 .timeline
@@ -1321,7 +1321,7 @@ aside.journal-prototype-note
   top: 16px
   width: 10px
   height: 10px
-  border: 2px solid #0d6961
+  border: 2px solid #394d57
   border-radius: 50%
   background: white
 
@@ -1338,7 +1338,7 @@ aside.journal-prototype-note
   text-align: left
 
 .timeline-card.focused
-  border-color: #0d6961
+  border-color: #394d57
   background: #e6f3ed
 
 .comment
@@ -1441,7 +1441,7 @@ aside.journal-prototype-note
   padding: 7px 11px
   border: 1px solid rgba(13,105,97,.24)
   border-radius: 999px
-  color: #0d6961
+  color: #394d57
   font-size: 10px
   font-weight: 900
   letter-spacing: .18em
@@ -1479,7 +1479,7 @@ aside.journal-prototype-note
   place-items: center
   border-radius: 12px
   background: rgba(13,105,97,.1)
-  color: #0d6961
+  color: #394d57
   font-size: 10px
 
 

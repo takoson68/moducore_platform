@@ -61,14 +61,14 @@ svg.footprint-map(:viewBox="`0 0 ${width} ${height}`" role="img" :aria-label="la
   polyline(v-if="plotted.length > 1" :points="line" fill="none" stroke="#f0705a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round")
   g(v-for="point in markers" :key="point.id" :style="{ cursor: !compact && point.title ? 'pointer' : 'default' }" @click="toggle(point)")
     title(v-if="point.title") {{ point.number }} {{ point.title }}
-    circle(:cx="point.x" :cy="point.y" :r="point.id === focusId ? radius + 6 : radius" :fill="point.id === focusId ? '#0d6961' : '#f0705a'" stroke="white" stroke-width="2.5")
+    circle(:cx="point.x" :cy="point.y" :r="point.id === focusId ? radius + 6 : radius" :fill="point.id === focusId ? '#394d57' : '#f0705a'" stroke="white" stroke-width="2.5")
     text(:x="point.x" :y="point.y + 4.5" text-anchor="middle" fill="white" :font-size="compact ? 11 : 13" font-weight="800") {{ point.number }}
     //- 被指定的起點／終點：標記上方加「起」「終」小標。
     g(v-if="point.badge && !compact")
-      rect(:x="point.x - 10" :y="point.y - radius - 19" width="20" height="16" rx="5" :fill="point.badgeColor || (point.badge === '起' ? '#0d6961' : '#34403d')" stroke="white" stroke-width="1.5")
+      rect(:x="point.x - 10" :y="point.y - radius - 19" width="20" height="16" rx="5" :fill="point.badgeColor || (point.badge === '起' ? '#394d57' : '#34403d')" stroke="white" stroke-width="1.5")
       text(:x="point.x" :y="point.y - radius - 7" text-anchor="middle" fill="white" font-size="10.5" font-weight="800") {{ point.badge }}
   g.footprint-label(v-if="selected" @click="selectedId = null; emit('select', null)")
-    rect(:x="labelX" :y="labelY" :width="labelWidth" height="24" rx="8" fill="white" stroke="#0d6961" stroke-width="1.5")
+    rect(:x="labelX" :y="labelY" :width="labelWidth" height="24" rx="8" fill="white" stroke="#394d57" stroke-width="1.5")
     text(:x="labelX + labelWidth / 2" :y="labelY + 16" text-anchor="middle" fill="#0d3f3a" font-size="12" font-weight="800") {{ selected.number }} {{ selected.title }}
 </template>
 
