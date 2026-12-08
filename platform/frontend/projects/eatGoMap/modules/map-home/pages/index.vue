@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
+import FavoriteUploadButton from '../components/FavoriteUploadButton.vue'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
 import manRatingIcon from '../assets/man-icon.svg'
@@ -1362,7 +1363,9 @@ main.map-home
       .page-header(v-else)
         h1 {{ activeTab === 'favorites' ? '我的最愛' : '旅遊日誌' }}
         span(v-if="activeTab === 'favorites'") {{ savedPlaceCount }} 個收藏地點
+        FavoriteUploadButton(v-if="activeTab === 'favorites'")
         IdbBox(
+          v-else
           class="eatgomap-backup-button"
           mode="data"
           :url="indexedDbBackupUrl"
@@ -1792,6 +1795,7 @@ main.map-home
   padding-bottom: 12px
 
 .page-header
+  flex-wrap: wrap
   display: flex
   align-items: baseline
   justify-content: space-between

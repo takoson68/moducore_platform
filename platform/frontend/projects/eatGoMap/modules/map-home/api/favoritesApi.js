@@ -1,5 +1,12 @@
 import { requestPartnerApi } from './partnerApi.js'
 
+export function importFavoritePlaces(places) {
+  return requestPartnerApi('/place-imports', {
+    method: 'POST',
+    body: JSON.stringify(places)
+  })
+}
+
 export async function listFavorites({ latitude, longitude, radius } = {}) {
   const items = []
   let page = 1
