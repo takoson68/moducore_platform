@@ -6,6 +6,34 @@ authority: work-state
 
 # 當前工作
 
+## 2026-12-08｜eatGoMap iOS 主畫面與瀏覽器 Icon
+
+暫選使用者提供的 `EatGoMap_A`「Little Explorers」版本：App Icon 固定使用飯糰與山景兩個角色同框的 `EatGoMap_app`，Project 專屬 `public/` 保存 SVG、1024 母版、512／192 Manifest 圖示、180 Apple Touch Icon 與 32 favicon；新增 `eatgomap.webmanifest`，Vite 只在 eatGoMap 建置注入 favicon、Apple Touch Icon、Manifest、theme color 與 iOS Web App metadata，其他 Project 不受影響。首頁與日誌頁左上品牌均改為雙角色 Icon 在左、EatGoMap 白色小字在右，使用綠底圓角膠囊呈現；日誌主標題旁的舊地圖插圖也改用雙角色 Icon，旅程足跡縮圖則保留其路線資訊。地圖內則使用同套單角色圖示，分成美食收藏、美食已打卡、景點收藏、景點已打卡四種狀態，已套用至首頁美食／景點篩選按鈕、Google 地圖 Marker、靜態備援地圖、圖例、搜尋地點小卡、收藏清單左側縮圖與收藏詳情；搜尋小卡會隨美食／景點選擇切換，已收藏時則反映打卡狀態。另保留 `docs/APP_ICON_DESIGN_PROMPT.md`，記錄中心思想、尺寸規格、可交給其他 AI 的候選設計 Prompt 與評選標準。
+
+驗證：`node --test scripts/test-eatgomap-favorite-distance.mjs scripts/test-eatgomap-journal.mjs` 22/22；`VITE_PROJECT=eatGoMap npm run build:cloudflare -- --outDir /tmp/eatgomap-a-icon-build` 成功（127 modules），成品 `index.html` 已含 Project 專屬 metadata，五個 PNG、SVG 與有效 Web App Manifest 均進入 Build；`git diff --check` 通過。瀏覽器已目視確認首頁與日誌頁橫向雙角色品牌、日誌主標題 Icon、兩個分類按鈕、四種圖例、地圖 Marker、搜尋地點小卡與收藏清單四種狀態圖示正常顯示。合規複查：視覺與 metadata 限於 eatGoMap Project；未改 World、Module、Container、Store／Storage 或 API，Vite 共用變更僅依 build-time Project 選擇專屬資產，未造成跨 Project 品牌共享。
+
+Staging `v0.1.33` 已發布：功能 Commit `ec879a08189ab1a0512bce2c75896f76db059170`、Tag `dep_eatgomap_v0.1.33`、GitHub Actions Run `47985548295`（plan、Deploy eatgomap-staging 均 success）。部署白名單為上述 Icon／Marker／頁面、`vite.config.js`、eatGoMap `index.md`、`docs/index.md` 及其引用的 `APP_ICON_DESIGN_PROMPT.md`、`COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md`；`platform/backend/public` 建置產物與未被引用的 `docs/assets/EatGoMap_行前規劃的流程.jpeg` 未納入。部署前 Gate：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過。Cloudflare Version ID `6696e379-d8cc-4bbf-b4b0-2053976ff1a9`；Release ZIP／manifest／SHA-256 完整；`/api/health` database ok；線上首頁含 Apple Touch Icon 與 Manifest metadata，bundle `index-D1C9q4f5.js` 與本機建置一致；favicon、Apple Touch Icon、192／512 圖示均 200 `image/png`，Manifest 為 `application/manifest+json`。iOS 實機「加入主畫面」外觀待使用者確認。
+
+## 2026-12-08｜eatGoMap 首頁解除 `/me` 後端喚醒阻塞
+
+修正 v0.1.31 只讓收藏頁使用 IndexedDB 快照、但首頁仍 `await /me` 後才初始化地圖的缺口。`map-home` 現在掛載後立即並行載入 IndexedDB 收藏快照與 Google 地圖，不再等待合作方 Render `/me`；後端收藏尚未完成同步時，地圖先顯示本機最後一次成功同步的收藏 Marker，正式清單回應後立即切回後端資料。定位仍可先取得，但只有合作方 session 驗證完成後才送出附近收藏 API，避免未認證請求。登入選擇器與收藏寫入仍以合作方認證為準，快照沒有升格為事實來源。
+
+驗證：`node --test scripts/test-eatgomap-favorite-distance.mjs scripts/test-eatgomap-journal.mjs` 22/22；`VITE_PROJECT=eatGoMap npm run build:cloudflare -- --outDir /tmp/eatgomap-nonblocking-startup` 成功（122 modules）；`git diff --check` 通過。瀏覽器重新載入 `http://localhost:5180/` 後，Google 地圖與 IndexedDB 收藏 Marker 已直接顯示，不再停在「正在連接 Google 地圖」等待 `/me`。合規複查：變更只在 eatGoMap `map-home` 頁面初始化與顯示投影；Container／Module 註冊、平台 Runtime、API 契約均未變，後端仍是收藏事實來源，符合 World 的 Project、Store 投影與 API 邊界。
+
+Staging `v0.1.32` 已發布：功能 Commit `8d48bff4bb788e05e563b0daa2714ad96e07e9a9`、Tag `dep_eatgomap_v0.1.32`、GitHub Actions Run `47967850545` 全部成功。Workflow 完成獨立建置、前端 API token transport、Worker 測試與 bundle 驗證、D1 相容檢查／Migration、Worker 與 Static Assets 部署、公開端點及 eatGoMap persistence Smoke、Release 三資產與 Deployment 紀錄；Cloudflare Version ID 為 `c27ef78f-e110-4c2b-a04e-4509446ec122`，GitHub Deployment `8366440451` 記錄 `smoke: passed`。線上 `/api/health` 回傳 database ok，首頁 HTTP 200，bundle `index-CNo4XGNR.js` 已包含本次非阻塞啟動分支。Staging：https://eatgomap-staging.takoson68.workers.dev/ 。
+
+## 2026-12-07｜eatGoMap 收藏快照方案改為瀏覽器本機資料
+
+使用者確認更簡單的優先方案：不新增 Cloudflare 收藏 API、不請合作方後端推送快照；沿用瀏覽器 IndexedDB 顯示上次成功取得的收藏。`/me` 與後端收藏清單在背景等待，後端回應後以後端資料更新畫面及本機快照；新增收藏成功後也更新本機快照。不同裝置短時間看到不同舊資料可接受，快照永不升格為正式事實。分頁前景使用期間約 10 分鐘沒有真正呼叫 Render 才補輕量請求，背景停止。此段取代下方早期 Cloudflare 共同快照討論，詳見 [`COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md`](../platform/frontend/projects/eatGoMap/docs/COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md)。本次只修需求紀錄，未修改程式或部署。
+
+同日新增收藏頁需求：分「附近收藏」與「所有收藏」兩頁籤；前者由位置／半徑查詢，開站等待後端時可暫以本機完整快照篩選；後者不帶位置／半徑，讀完全部分頁後才可依後端 `id` 同步 IndexedDB，保留 Google 詳情並清掉已不存在的收藏快照。附近或不完整結果不得清本機資料。登入恢復時預設先開啟本機收藏畫面，再等後端資料更新；IndexedDB 備份上傳不可順手清除這份開站快照。尚未實作，詳見同一需求紀錄。
+
+## 2026-12-07｜eatGoMap 收藏快照與使用期間喚醒討論紀錄
+
+使用者確認需求方向，已記於 [`COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md`](../platform/frontend/projects/eatGoMap/docs/COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md)：有本機 Token 時 `/me` 非阻塞發出，Cloudflare 收藏快照先顯示，認證成功後取合作方最新收藏覆蓋並刷新快照；僅分頁在前景使用期間，約 10 分鐘未真正呼叫 Render 才補輕量請求，切到背景停止。無快照、後端資料重開、Token 失效、快照權限與更新責任均列為待定。這是需求紀錄，未修改程式、未部署，後續須另依 World／Worker／API 導讀形成執行書。
+
+同日補充確認並依使用者修正：Tako、Julie 共用一份由 Cloudflare API 管理的收藏快照；**只有合作方已確認的資料可寫入快照，合作方完整清單應是覆蓋快照的依據**。先前「把同步中收藏寫進共同快照、阻止後端清單覆蓋」的說法已撤回。若要即時回饋，僅在當前畫面暫示「處理中」，不作共同事實。仍需處理較舊的後端回應晚到、新舊資料與權限的技術細節。
+
 ## 2026-12-07｜eatGoMap 旅遊日誌 M1／M2 結案，待 M3 試用
 
 已發布 Staging `dep_eatgomap_v0.1.30`，Commit `1747faf868b11ad6418f2a2cf362e77ee2797fe3`：M3 第 1 輪回饋「補打卡時間與打卡者破版」已修正（兩欄 `minmax(0, 1fr)`、輸入框 16px、340px 以下上下排列），Chrome 390／360／320px 無溢出；iOS 實機待使用者確認。Actions run `47769382776` 成功，Release 資產完整，線上載入 `style-Cxkmy2Yq.css`。
@@ -1113,3 +1141,29 @@ CI https://github.com/takoson68/moducore_platform/actions/runs/38692452088 在 S
 - 瀏覽器確認台北樣本日誌 5 筆打卡、日期篩選 3 筆、詳情返回地圖聚焦。`test:eatgomap-journal`、eatGoMap Cloudflare Build、`git diff --check` 通過（新增時間測試後須重跑）。
 - M1 未結案：真實收藏與打卡回歸、模組拔除驗證尚未完成。M2 未結案：新建／編輯／排除、零筆與手機流程尚待完整驗收。後端 API 契約仍未定。
 - 早前一般 Build 產生的 `platform/backend/public` 資產變動仍留在工作樹，來源與保留方式待確認；本輪未清理或覆蓋。
+
+## 2026-12-07｜eatGoMap 收藏雙頁籤與後端休眠等待
+
+- `map-home` 新增「附近收藏／所有收藏」頁籤；完整清單以無位置參數讀取後端所有分頁，頁面每 10 筆分頁。附近清單仍使用位置與半徑查詢。
+- 進站立即讀取本機 IndexedDB，但等候後端逾 2 秒才顯示快取；後端成功回應後改用後端清單。快取顯示期間停用編輯與移除；無位置時提示切到所有收藏。
+- 完整清單成功後才以其校正 `places` IndexedDB：保留本機 Google Details，更新現有紀錄並清除後端已不存在的收藏。附近或失敗回應不做整庫清除。
+- 合規複查：修改侷限於 eatGoMap `map-home` Store／Page；後端 API 仍為收藏事實來源，IndexedDB 僅為暫時投影；未變更 World、共用平台、Container 註冊或後端。符合本輪 World 00–09、Engineering 與模組邊界檢查點。
+- 驗證：`VITE_PROJECT=eatGoMap npm run build:cloudflare`、`git diff --check` 通過。尚未以真實後端休眠與瀏覽器定位狀態做端到端驗證。既有 `platform/backend/public` 變動來源未明，本輪未處理。
+
+### 收藏頁驗收補記
+
+- 本機模擬 API：快速回應直接顯示後端 12 筆；延遲 4.5 秒時先看到載入狀態，約 2 秒後顯示 IndexedDB 12 筆且編輯／移除停用，完整兩頁回應後切換成後端排序並啟用操作；HTTP 503 時保留快取並顯示錯誤狀態。
+- 真實 API 的瀏覽器驗收：無定位時附近頁顯示位置提示；所有收藏取得 20 筆並分成兩頁，下一頁有 10 筆。驗收時修正頁首／導覽原先顯示附近數量 0 的問題，改以完整清單 20 筆計數，複查通過。
+- 修正後 eatGoMap Cloudflare Build 與 `git diff --check` 通過；修改仍只在 `map-home`，快取不取代後端真實資料。真實伺服器休眠與定位授權的端到端情境尚未測試；模擬測試已覆蓋時間切換及故障行為。
+
+### 附近收藏快取修正
+
+- 使用者實測發現附近頁仍會卡頓。查明本機距離篩選只讀 `google_details.coordinates`，但許多收藏僅有後端 `latitude`／`longitude`；且定位要等待 `/me` 與地圖初始化。
+- `map-home/favoriteDistance.js` 改為優先 Google Details 座標，缺少時用後端收藏座標；加入有效範圍檢查。收藏頁進入時便開始定位，可在 `/me` 等待中計算本機附近收藏。保存兩小時內的上次位置至本 Project IndexedDB 作為定位尚未完成時的暫時範圍，介面明示使用上次位置；取得新位置後更新並再向後端查詢。未登入時不發出收藏 API 請求。
+- 驗證：`node --test scripts/test-eatgomap-favorite-distance.mjs` 2/2；eatGoMap Cloudflare Build 通過。真實裝置定位授權與慢速網路仍待使用者實測。合規複查：變更只在 eatGoMap `map-home` 頁面、純函式與測試；IndexedDB 僅作暫時顯示與位置提示，後端收藏資料仍是準確來源，未改 World／平台／API 契約。
+
+### 2026-12-07｜附近快取慢速驗收與 Staging 發布
+
+- 用獨立本機測試站模擬固定定位及 `/me`、收藏 API 各延遲 4.5 秒：先見到 IndexedDB 的 3 筆舊附近收藏且編輯停用，後端回應後變成 2 筆新收藏，已刪除項目從畫面消失。測試中修正有卡片時仍顯示「還沒有收藏地點」的空狀態問題；臨時 Vite 測試設定已移除，模擬伺服器已停止。
+- 部署白名單：`map-home/pages/index.vue`、`map-home/store.js`、`map-home/favoriteDistance.js`、`scripts/test-eatgomap-favorite-distance.mjs`。其他既有工作樹變更未納入。`node --test scripts/test-eatgomap-favorite-distance.mjs scripts/test-eatgomap-journal.mjs` 22/22、eatGoMap Cloudflare Build、`git diff --cached --check` 通過。依 World／Engineering 檢查，責任仍在 Project Module，IndexedDB 僅供短暫投影，收藏 API 仍為事實來源；未更動平台或 World。
+- Commit `8c026ada52380e6cbd2ee2fe6c3521136f82ce86` 已推送 `world-oop`；新 Tag `dep_eatgomap_v0.1.31` 已推送。GitHub Actions Run `47800703552` 成功，Release ZIP／manifest／checksum 已建立；GitHub Deployment `8345043548` 記錄 `staging/eatgomap-staging`、`smoke: passed`、Cloudflare Version `9028c01d-eb73-4428-8ac0-bee406d72ccd`。Staging `/` 與 `/favorites` 回應 HTTP 200。
