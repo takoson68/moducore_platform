@@ -1,10 +1,14 @@
 ---
 status: active
-updated: 2026-12-06
+updated: 2026-12-08
 authority: work-state
 ---
 
 # 當前工作
+
+## 2026-12-08｜eatGoMap 區域評分榜與評分頭像（Staging v0.1.40）
+
+Commit `c1c57fa`（功能）＋ `68b0e8344612407289f9483e720780304173c129`（頭像 26px、半顆取整）、Tag `dep_eatgomap_v0.1.40`、Actions Run `48024765473`（plan、Deploy eatgomap-staging success），Cloudflare Version `62fe6c87-f0a0-454a-98db-48af6df3433c`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok；線上 `index-DlZfE_Mv.js`、`style-CeAYecET.css` 與本機建置一致，含 `.ranking-fab` 與 26px 評分頭像。功能：地圖左下皇冠按鈕開啟區域評分榜，依平均分或距離排序、行政區 Chip 篩選；開啟時 `GET /check-ins` 一次取雙方打卡，以給分最高者頭像顆數呈現（半顆為最小單位、中間往下），同分兩人輪流、先評分者在前。測試 27/27。
 
 ## 2026-12-08｜eatGoMap 收藏數量徽章改用飯糰橘（Staging v0.1.39）
 
