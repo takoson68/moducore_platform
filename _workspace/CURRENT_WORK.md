@@ -6,6 +6,14 @@ authority: work-state
 
 # 當前工作
 
+## 2026-12-08｜eatGoMap 啟動畫面與日誌主標題 Icon（Staging v0.1.34）
+
+- 啟動畫面：`vite.config.js` 只在 eatGoMap 建置時於 `#app` 外注入 `#eatgomap-splash`（奶油底、置中 132px 圓角 App Icon，樣式內嵌），程式下載期間即顯示；`layout/LayoutRoot.vue` 掛載後自頁面開啟起補足最少 0.8 秒，再 0.32 秒淡出並移除。只在整頁載入出現，先於 Tako／Julie 登入選擇；站內換頁不再顯示。`layout/index.md` 已補說明。
+- 日誌主標題：`.journal-hero-icon` 改為 120×120px，加 `flex: none` 避免窄螢幕壓縮。
+- 驗證：測試 22/22、eatGoMap Cloudflare Build、`git diff --check` 通過；project-a Build 不含啟動畫面（未跨 Project）。本機 5180 量測啟動畫面約 34ms 出現、1142ms 移除，目視外觀正常；線上 Staging 約 202ms 出現、1162ms 移除。
+- 部署：Commit `15fa3224182c9dab394943293d73d0b125c5196b`、Tag `dep_eatgomap_v0.1.34`、Actions Run `47987219134`（plan、Deploy eatgomap-staging success），Cloudflare Version `8b3b66f2-e961-4a49-89fb-2828b4b2f192`，Release ZIP／manifest／SHA-256 完整，`/api/health` database ok，線上首頁含 `#eatgomap-splash`、bundle `index-BJCa-KbM.js`。未納入：`platform/backend/public` 建置產物、未被引用的 `docs/assets/EatGoMap_行前規劃的流程.jpeg`。
+- 合規複查：Layout 只做視覺殼層，未 import 模組、未解析 Container、未讀 Store／API（World 03_LAYOUT_WORLD §5）；HTML 注入於 build-time 依 Project 決定（INV-13），不影響其他 Project（INV-02）；未改 Container 註冊、Store／Storage 或 API。iOS 實機啟動體驗待使用者確認。
+
 ## 2026-12-08｜eatGoMap iOS 主畫面與瀏覽器 Icon
 
 暫選使用者提供的 `EatGoMap_A`「Little Explorers」版本：App Icon 固定使用飯糰與山景兩個角色同框的 `EatGoMap_app`，Project 專屬 `public/` 保存 SVG、1024 母版、512／192 Manifest 圖示、180 Apple Touch Icon 與 32 favicon；新增 `eatgomap.webmanifest`，Vite 只在 eatGoMap 建置注入 favicon、Apple Touch Icon、Manifest、theme color 與 iOS Web App metadata，其他 Project 不受影響。首頁與日誌頁左上品牌均改為雙角色 Icon 在左、EatGoMap 白色小字在右，使用綠底圓角膠囊呈現；日誌主標題旁的舊地圖插圖也改用雙角色 Icon，旅程足跡縮圖則保留其路線資訊。地圖內則使用同套單角色圖示，分成美食收藏、美食已打卡、景點收藏、景點已打卡四種狀態，已套用至首頁美食／景點篩選按鈕、Google 地圖 Marker、靜態備援地圖、圖例、搜尋地點小卡、收藏清單左側縮圖與收藏詳情；搜尋小卡會隨美食／景點選擇切換，已收藏時則反映打卡狀態。另保留 `docs/APP_ICON_DESIGN_PROMPT.md`，記錄中心思想、尺寸規格、可交給其他 AI 的候選設計 Prompt 與評選標準。
