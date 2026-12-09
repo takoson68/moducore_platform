@@ -1,5 +1,7 @@
 import { requestPartnerApi } from './partnerApi.js'
 
+const listRequests = new Map()
+
 export function importFavoritePlaces(places) {
   return requestPartnerApi('/place-imports', {
     method: 'POST',
@@ -7,7 +9,16 @@ export function importFavoritePlaces(places) {
   })
 }
 
-export async function listFavorites({ latitude, longitude, radius } = {}) {
+export function listFavorites({ latitude, longitude, radius } = {}) {
+  const requestKey = JSON.stringify({ latitude: latitude ?? null, longitude: longitude ?? null, radius: radius ?? null })
+  if (listRequests.has(requestKey)) return listRequests.get(requestKey)
+  const request = listFavoritesPages({ latitude, longitude, radius })
+    .finally(() => listRequests.delete(requestKey))
+  listRequests.set(requestKey, request)
+  return request
+}
+
+async function listFavoritesPages({ latitude, longitude, radius } = {}) {
   const items = []
   let page = 1
   let firstMeta = null

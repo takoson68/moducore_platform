@@ -3,6 +3,8 @@ import { onMounted, ref } from 'vue'
 import world from '@/world.js'
 import { importFavoritePlaces } from '../api/favoritesApi.js'
 
+const emit = defineEmits(['uploaded'])
+
 const busy = ref(true)
 const feedback = ref('')
 onMounted(async () => {
@@ -29,6 +31,7 @@ async function upload() {
     if (!window.confirm(`確定上傳 ${places.length} 筆收藏資料？`)) return
     await importFavoritePlaces(places)
     feedback.value = '收藏資料已上傳。'
+    emit('uploaded')
   } catch (error) {
     feedback.value = error.message || '收藏上傳失敗。'
   } finally {
@@ -44,21 +47,26 @@ button.favorite-upload(type="button" aria-label="上傳收藏" title="上傳收�
 p.favorite-upload-feedback(v-if="feedback" role="status") {{ feedback }}
 </template>
 
-<style scoped>
-.favorite-upload {
-  display: inline-grid;
-  place-items: center;
-  align-self: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  box-sizing: border-box;
-  border: 3px solid transparent;
-  border-radius: 50%;
-  background: #e58a69 padding-box;
-  color: white;
-  cursor: pointer;
-}
-.favorite-upload:disabled { opacity: .6; }
-.favorite-upload-feedback { flex-basis: 100%; margin: 4px 0; font-size: 13px; }
+<style lang="sass">
+.favorite-upload
+  display: inline-grid
+  place-items: center
+  align-self: center
+  width: 44px
+  height: 44px
+  padding: 0
+  box-sizing: border-box
+  border: 3px solid transparent
+  border-radius: 50%
+  background: #e58a69 padding-box
+  color: white
+  cursor: pointer
+
+  &:disabled
+    opacity: .6
+
+.favorite-upload-feedback
+  flex-basis: 100%
+  margin: 4px 0
+  font-size: 13px
 </style>

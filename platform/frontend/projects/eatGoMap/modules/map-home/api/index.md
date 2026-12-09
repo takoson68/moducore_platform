@@ -7,7 +7,7 @@
 ## 閱讀順序
 
 1. `partnerApi.js`：使用者清單、登入、`/me`、token 保存及撤銷。
-2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除請求及分頁回應。
+2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除、批次匯入請求及分頁回應。
 3. `activityApi.js`：Check-in CRUD 與 Place 留言讀取、新增、修改、刪除；列表自動讀完分頁。
 4. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
@@ -15,6 +15,9 @@
 
 - Base URL 預設為合作方 Production API；可由 `VITE_EATGOMAP_API_BASE_URL` 覆寫。
 - 所有受保護的收藏請求使用 `Authorization: Bearer <token>`。
+- 同一組 `latitude`、`longitude`、`radius`（完整清單則三者皆空）的進行中 `GET /places` 會共用同一個 Promise；完成後才移除，避免頁面生命週期、定位與手動更新同時發出重複請求。
+- 收藏頁的上傳按鈕先透過平台 IndexedDB 能力擷取本 Project 的 `places` 匯出資料，經使用者確認後，以 `POST /place-imports` 送往合作方 API；本機資料只作為匯入輸入，實際收藏仍以合作方 API 回應與後續 `GET /places` 為準。
+- 地圖頁採自動同步：進入頁面、回到前景且距上次成功同步超過 3 分鐘、前景使用每 5 分鐘、定位移動超過 400 公尺、切換半徑或收藏異動後同步；頁面隱藏或裝置鎖定時停止前景計時器與位置監看，失敗依 5、10、20 分鐘退避。收藏頁不因進入、回前景、計時、移動或收藏異動自動呼叫清單 API，只由頁首「更新」按鈕手動同步完整與附近收藏。
 - 登入、切換使用者或還原有效 session 後，頁面會先取得 GPS 位置，再以 `latitude`、`longitude` 與公尺制 `radius` 強制 hydrate `GET /places`；UI 的 1／3／5 公里會分別送出 1000／3000／5000，右下角重新定位及半徑切換沿用相同流程。
 - `/me` 回 HTTP 401 時視為 session 已失效，立即清除本機 token 並回到使用者選擇器；撤銷已失效 token 的 401 視同已登出，不阻止重新登入。
 - `GET /places` 每頁保留相同 `latitude`、`longitude`、`radius` 查詢，依 `{ data, meta, links }` 讀取共同收藏列表，並依 `meta.last_page` 用 HTTPS base URL 自行請求全部頁面，不跟隨回應內目前錯誤的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
