@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
-import FavoriteUploadButton from '../components/FavoriteUploadButton.vue'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
 import manRatingIcon from '../assets/man-icon.svg'
@@ -897,7 +896,10 @@ async function synchronizeFavorites(reason = 'automatic') {
     lastFavoriteSyncCoordinates = currentCoordinates.value ? { ...currentCoordinates.value } : lastFavoriteSyncCoordinates
     favoriteSyncFailures = 0
     clearFavoriteRetry()
+    // 先補齊本機地點資料，再把後端缺座標的收藏批次送去補齊（取代原本的手動上傳按鈕）
     void fillFavoriteDetails()
+      .then(() => favoriteStore.backfillPlaceDetails())
+      .catch(() => { /* 補送失敗不影響同步結果，下次開頁會再嘗試 */ })
     if (reason === 'manual') showLocationMessage('收藏資料已更新。')
   } catch (error) {
     favoriteSyncFailures += 1
@@ -1554,7 +1556,6 @@ main.map-home
             title="重新整理收藏"
             @click="synchronizeFavorites('manual')"
           ) {{ isRefreshingFavorites ? '更新中' : '更新' }}
-          FavoriteUploadButton(@uploaded="handleFavoriteMutation")
         IdbBox(
           v-else
           class="eatgomap-backup-button"

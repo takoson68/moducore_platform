@@ -16,7 +16,7 @@
 - Base URL 預設為合作方 Production API；可由 `VITE_EATGOMAP_API_BASE_URL` 覆寫。
 - 所有受保護的收藏請求使用 `Authorization: Bearer <token>`。
 - 同一組 `latitude`、`longitude`、`radius`（前端內部名稱，公尺；完整清單則三者皆空）的進行中 `GET /places` 會共用同一個 Promise；完成後才移除，避免頁面生命週期、定位與手動更新同時發出重複請求。
-- 收藏頁的上傳按鈕先透過平台 IndexedDB 能力擷取本 Project 的 `places` 匯出資料，經使用者確認後，以 `POST /place-imports` 送往合作方 API；本機資料只作為匯入輸入，實際收藏仍以合作方 API 回應與後續 `GET /places` 為準。
+- `POST /place-imports`（API 契約第十一節）以 `google_place_id` 對應既有收藏，只補目前為 null 的 `custom_*`、`latitude`、`longitude`，不建立、不恢復、不覆蓋。收藏成功後立即送該筆的 Google 名稱、地址、電話與座標；每次完整同步後，後端缺經緯度且本機已有完整 Google 資料者批次補送（單批最多 500 筆，同一次開頁不重送）。原收藏頁手動上傳按鈕已移除。後端缺座標的收藏不會出現在附近查詢結果，其 id 列於 `meta.missing_coordinates_place_ids`。
 - 地圖頁採自動同步：進入頁面、回到前景且距上次成功同步超過 5 分鐘、前景使用每 10 分鐘、切換半徑或收藏異動後同步完整與附近清單；定位移動超過 400 公尺只重抓附近清單，且兩次移動同步至少間隔 2 分鐘；頁面隱藏或裝置鎖定時停止前景計時器與位置監看，失敗依 5、10、20 分鐘退避。收藏頁不因進入、回前景、計時、移動或收藏異動自動呼叫清單 API，只由頁首「更新」按鈕手動同步完整與附近收藏。
 - 登入、切換使用者或還原有效 session 後，頁面會先取得 GPS 位置，再以 `latitude`、`longitude` 與公尺制 `radius_meters` 強制 hydrate `GET /places`（帶座標時 `radius_meters` 為必填，缺少會回 HTTP 422）；UI 下拉選單的 1／3／5／10／20／100 公里會分別送出 1000～100000 公尺（2026-12-09 本機實測 100000 後端接受），右下角重新定位及半徑切換沿用相同流程。
 - `/me` 回 HTTP 401 時視為 session 已失效，立即清除本機 token 並回到使用者選擇器；撤銷已失效 token 的 401 視同已登出，不阻止重新登入。

@@ -1,5 +1,5 @@
 import world from '@/world.js'
-import { createFavorite, deleteFavorite, listFavorites, updateFavorite } from './api/favoritesApi.js'
+import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
 import { getPartnerMe, listPartnerUsers, loginPartnerUser, revokePartnerToken } from './api/partnerApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
@@ -152,6 +152,20 @@ async function mergeRemotePlaces(remoteFavorites, known, inventory) {
   return { items, changed }
 }
 
+// POST /place-imports 單筆格式：後端以 google_place_id 對應既有收藏，只補目前為 null 的欄位、不覆蓋已有內容
+function placeImportPayload(item) {
+  const details = item.google_details || {}
+  return {
+    google_place_id: item.google_place_id,
+    category: item.category,
+    custom_name: details.name || null,
+    custom_address: details.address || null,
+    custom_phone: details.phone || null,
+    latitude: details.coordinates?.lat ?? null,
+    longitude: details.coordinates?.lng ?? null
+  }
+}
+
 function hasCompleteDetails(details) {
   return Boolean(details?.name && details?.address && details?.coordinates &&
     Number.isFinite(details.coordinates.lat) && Number.isFinite(details.coordinates.lng))
@@ -235,6 +249,8 @@ export function createEatGoMapFavoriteStore() {
   // 所有收藏寫入／刪除都經 writePlace／deletePlace，確保清單與 IndexedDB 一致，不另存一份表。
   const localInventory = new Map()
   let inventoryLoad = null
+  // 本次開頁已送過補資料的收藏 id；後端沒有補上時不在同一次開頁內反覆送出
+  const importedPlaceIds = new Set()
 
   async function loadInventory() {
     const entries = await world.iDB.list({ module: 'map-home', category: 'places' })
@@ -379,7 +395,12 @@ export function createEatGoMapFavoriteStore() {
         const remote = await createFavorite({ googlePlaceId: placeId, category: favorite.category || 'food' })
         if (!remote) throw new Error('新增收藏回應沒有 Place 資料')
         await clearRefreshFailures(placeId)
-        return store.persistPlace(normalizePlaceRecord(remote, { ...existing, google_details: details }))
+        const persisted = await store.persistPlace(normalizePlaceRecord(remote, { ...existing, google_details: details }))
+        // 收藏成功後立即把 Google 名稱、地址、電話與座標送給後端補齊，讓另一位使用者與附近查詢可用；
+        // 失敗不影響收藏本身，之後完整同步會由 backfillPlaceDetails 補送
+        importedPlaceIds.add(persisted.id)
+        void importFavoritePlaces([placeImportPayload(persisted)]).catch(() => importedPlaceIds.delete(persisted.id))
+        return persisted
       },
       async savePersonalFields(store, { placeId, category, customName, customAddress, customPhone, customNote }) {
         const id = backendPlaceId(placeId)
@@ -403,6 +424,16 @@ export function createEatGoMapFavoriteStore() {
         await deleteFavorite(id)
         await deletePlace(id)
         store.set({ ...store.get(), items: store.get().items.filter(item => item.id !== id), allItems: store.get().allItems.filter(item => item.id !== id), cachedItems: store.get().cachedItems.filter(item => item.id !== id), syncState: 'ready' })
+      },
+      // 後端缺經緯度、但本機已有完整 Google 資料的收藏，批次送 POST /place-imports 補齊（單批最多 500 筆）。
+      // 後端只補 null 欄位，不會覆蓋任何一方已編輯的內容；回傳送出的筆數。
+      async backfillPlaceDetails(store) {
+        const targets = store.get().allItems.filter(item => (item.latitude == null || item.longitude == null) &&
+          hasCompleteDetails(item.google_details) && !importedPlaceIds.has(item.id)).slice(0, 500)
+        if (!targets.length) return 0
+        targets.forEach(item => importedPlaceIds.add(item.id))
+        await importFavoritePlaces(targets.map(placeImportPayload))
+        return targets.length
       },
       // 依本機清單列出資料不齊、且查詢失敗未達 2 次的收藏，供頁面排隊補查 Google 地點資料
       incompletePlaces(store) {
