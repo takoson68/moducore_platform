@@ -1,5 +1,5 @@
 import { HttpError, json, readJson } from './response.js'
-import { authenticateEatGoMapPartner, fetchPartnerPlace, parsePartnerPlaceId, requireEatGoMapUser } from './eatgomap-partner.js'
+import { authenticateEatGoMapPartner, fetchPartnerPlace, hasPartnerUserRated, parsePartnerPlaceId, requireEatGoMapUser } from './eatgomap-partner.js'
 
 // eatGoMap 店的附加屬性 API（待吃／推薦標記、排行與記名投票）。合作方 Place 與打卡仍是事實來源；
 // 這裡只保存合作方 id、誰在何時做了什麼，不複製店名或地址。
@@ -82,7 +82,8 @@ export async function listEatGoMapPlaceExtras(request, env) {
   return json({ items, settings: { voting } })
 }
 
-// 標記自己對某間店「想吃」或「推薦」；店必須是合作方現存的收藏。重複標記視為成功。
+// 標記自己對某間店「新店探索」（kind=want）或「推薦」；店必須是合作方現存的收藏。重複標記視為成功。
+// 新店探索只收本人還沒吃過（沒有評分過）的店；推薦是給對方的建議，不限是否吃過。
 export async function putEatGoMapPlaceMark(request, env) {
   const user = await requireEatGoMapUser(request, env)
   const body = await readJson(request)
@@ -90,6 +91,14 @@ export async function putEatGoMapPlaceMark(request, env) {
   const placeId = parsePartnerPlaceId(body.placeId)
   const kind = parseMarkKind(body.kind)
   await fetchPartnerPlace(request, env, placeId)
+  if (kind === 'want') {
+    const existing = await env.DB.prepare('SELECT 1 AS ok FROM eatgomap_place_marks WHERE place_id=? AND user_id=? AND kind=?')
+      .bind(placeId, user.id, kind).first()
+    // 已在新店探索的店重複加入仍視為成功；新加入時才檢查是否吃過
+    if (!existing && await hasPartnerUserRated(request, env, placeId, user.id)) {
+      throw new HttpError(422, 'ALREADY_RATED', '你已經評分過這間店，新店探索只收還沒吃過的店')
+    }
+  }
   const [, inserted] = await env.DB.batch([
     ensureExtrasStatement(env, placeId),
     env.DB.prepare('INSERT INTO eatgomap_place_marks (place_id, user_id, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')

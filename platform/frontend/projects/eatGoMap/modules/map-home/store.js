@@ -231,7 +231,7 @@ export function createEatGoMapMapPreferenceStore() {
   })
 }
 
-// 店的附加屬性（待吃／推薦標記、排行與記名投票）：事實來源是我們的 eatGoMap Worker，Store 只保存 API 回應。
+// 店的附加屬性（新店探索／推薦標記、排行與記名投票）：事實來源是我們的 eatGoMap Worker，Store 只保存 API 回應。
 // items 以合作方 Place id 為 key：{ [placeId]: { want: [...], recommend: [...], ranking: { ranked, ranked_by, votes, total_votes } } }
 export const PLACE_MARK_KINDS = ['want', 'recommend']
 const DEFAULT_VOTING = { votes_per_user: 20, max_votes_per_place: 5 }
@@ -281,7 +281,7 @@ export function createEatGoMapPlaceExtrasStore() {
             })
             return true
           } catch (error) {
-            store.set({ ...store.get(), syncState: store.get().syncState === 'ready' ? 'ready' : 'error', error: error?.message || '待吃名單載入失敗' })
+            store.set({ ...store.get(), syncState: store.get().syncState === 'ready' ? 'ready' : 'error', error: error?.message || '新店探索載入失敗' })
             return false
           }
         })().finally(() => { hydration = null })

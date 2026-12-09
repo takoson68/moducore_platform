@@ -98,8 +98,8 @@ function applyRouteSearch() {
   searchQuery.value = keyword
   updateSearchSuggestions()
 }
-// 待吃／推薦標記：資料來自我們的 Worker（eatGoMapPlaceExtrasStore），本人標記由後端依 token 判定
-const MARK_LABELS = { want: '想吃', recommend: '推薦' }
+// 新店探索／推薦標記：資料來自我們的 Worker（eatGoMapPlaceExtrasStore），本人標記由後端依 token 判定
+const MARK_LABELS = { want: '想去', recommend: '推薦' }
 const markSaving = ref('')
 const markMessage = ref('')
 const currentPartnerUserId = computed(() => Number(memberStore.state.partnerUser?.id) || null)
@@ -134,41 +134,65 @@ async function toggleMark(place, kind) {
   }
 }
 
-// 待吃名單面板（地圖左下角入口）：列出有任何標記的收藏；在標記之後打過卡的店視為已吃，預設隱藏。
-// 資料保留在後端，只控制顯示；已吃判斷以合作方打卡的造訪日期時間為準。
+// 新店探索面板（地圖左下角入口），分兩個分頁：
+// - 新店探索：我標記想去（kind=want）的店；我在標記之後留下有評分的打卡即收起
+// - 推薦給我：對方推薦（kind=recommend）的店；我在推薦之後留下有評分的打卡即收起
+// 「吃過」以有評分的打卡為準（只打卡沒評分不算）；資料保留在後端，只控制顯示。
 const isWishlistOpen = ref(false)
+const wishlistTab = ref('explore')
 const showEatenWishlist = ref(false)
 const wishlistCheckIns = ref([])
-function earliestMarkTime(marks) {
-  const times = [...marks.want, ...marks.recommend].map(mark => Date.parse(mark.created_at)).filter(Number.isFinite)
-  return times.length ? Math.min(...times) : null
-}
 function visitedTime(checkIn) {
   const time = Date.parse(`${checkIn?.visited_date}T${checkIn?.visited_time || '23:59:59'}`)
   return Number.isFinite(time) ? time : null
 }
-const wishlistRows = computed(() => {
+function isMyRatedCheckIn(checkIn) {
+  return Number(checkIn?.user?.id) === currentPartnerUserId.value &&
+    checkIn?.personal_rating !== null && checkIn?.personal_rating !== undefined
+}
+function iVisitedAfter(placeId, markedAt) {
+  return markedAt !== null && wishlistCheckIns.value.some(checkIn =>
+    String(checkIn?.place?.id ?? checkIn?.place_id) === placeId &&
+    isMyRatedCheckIn(checkIn) &&
+    (visitedTime(checkIn) ?? 0) > markedAt)
+}
+function wishlistRowsFor(tab) {
   const favorites = new Map([...favoriteStore.state.cachedItems, ...favoriteStore.state.allItems].map(item => [String(item.id), item]))
+  const me = currentPartnerUserId.value
   return Object.entries(placeExtrasStore.state.items)
     .map(([placeId, marks]) => {
       const item = favorites.get(placeId)
-      if (!item || (!marks.want.length && !marks.recommend.length)) return null
-      const markedAt = earliestMarkTime(marks)
-      const eaten = markedAt !== null && wishlistCheckIns.value.some(checkIn =>
-        String(checkIn?.place?.id ?? checkIn?.place_id) === placeId && (visitedTime(checkIn) ?? 0) > markedAt)
+      const relevant = tab === 'explore'
+        ? marks.want.filter(mark => mark.user_id === me)
+        : marks.recommend.filter(mark => mark.user_id !== me)
+      if (!item || !relevant.length) return null
+      const times = relevant.map(mark => Date.parse(mark.created_at)).filter(Number.isFinite)
+      const markedAt = times.length ? Math.min(...times) : null
       const [place] = displayFavorites([item])
-      return place ? { place, marks, eaten, markedAt } : null
+      const recommenders = relevant.map(mark => markUserName(mark.user_id)).join('、')
+      return place ? { place, eaten: iVisitedAfter(placeId, markedAt), markedAt, note: tab === 'explore' ? '想去' : `${recommenders} 推薦` } : null
     })
     .filter(Boolean)
     .sort((a, b) => (b.markedAt || 0) - (a.markedAt || 0))
-})
+}
+const wishlistRows = computed(() => wishlistRowsFor(wishlistTab.value))
 const visibleWishlistRows = computed(() => wishlistRows.value.filter(row => showEatenWishlist.value || !row.eaten))
 const eatenWishlistCount = computed(() => wishlistRows.value.filter(row => row.eaten).length)
+const wishlistTabCounts = computed(() => ({
+  explore: wishlistRowsFor('explore').filter(row => !row.eaten).length,
+  recommended: wishlistRowsFor('recommended').filter(row => !row.eaten).length
+}))
 async function toggleWishlist() {
   isWishlistOpen.value = !isWishlistOpen.value
   if (!isWishlistOpen.value) return
   void placeExtrasStore.hydrate()
   wishlistCheckIns.value = await listCheckIns().catch(() => wishlistCheckIns.value)
+}
+// 新店探索只收本人沒吃過（沒有評分過）的店；卡片依已讀取的打卡紀錄停用加入按鈕（後端仍會再檢查）
+const iCheckedInSelected = computed(() => selectedCheckIns.value.some(isMyRatedCheckIn))
+function markButtonDisabled(kind) {
+  if (markSaving.value) return true
+  return kind === 'want' && !hasMyMark(selectedFavorite.value?.id, 'want') && iCheckedInSelected.value
 }
 function selectWishlistPlace(place) {
   isWishlistOpen.value = false
@@ -1688,12 +1712,15 @@ main.map-home
           circle.location-center(cx="12" cy="12" r="2")
 
       template(v-if="!hasSelectedPlace")
-        section.wishlist-panel(v-if="isWishlistOpen" id="wishlist-panel" aria-label="待吃名單")
+        section.wishlist-panel(v-if="isWishlistOpen" id="wishlist-panel" aria-label="新店探索")
           header.wishlist-header
             div
-              h2 待吃名單
+              h2 新店探索
               p {{ visibleWishlistRows.length }} 間{{ eatenWishlistCount ? `，已吃過 ${eatenWishlistCount} 間` : '' }}
-            button.wishlist-close(type="button" aria-label="關閉待吃名單" @click="isWishlistOpen = false") ×
+            button.wishlist-close(type="button" aria-label="關閉新店探索" @click="isWishlistOpen = false") ×
+          .wishlist-tabs(role="tablist" aria-label="名單分類")
+            button(type="button" role="tab" :class="{ active: wishlistTab === 'explore' }" :aria-selected="wishlistTab === 'explore'" @click="wishlistTab = 'explore'") 新店探索 {{ wishlistTabCounts.explore }}
+            button(type="button" role="tab" :class="{ active: wishlistTab === 'recommended' }" :aria-selected="wishlistTab === 'recommended'" @click="wishlistTab = 'recommended'") 推薦給我 {{ wishlistTabCounts.recommended }}
           label.wishlist-eaten-toggle(v-if="eatenWishlistCount")
             input(v-model="showEatenWishlist" type="checkbox")
             span 顯示已吃過的店
@@ -1706,21 +1733,22 @@ main.map-home
                   strong {{ row.place.displayName }}
                   span.wishlist-meta
                     span(v-if="row.eaten") 已吃過 ·
-                    | {{ markSummary(row.place.id) }}
+                    | {{ row.note }}
                 span.wishlist-chevron(aria-hidden="true") ›
-          p.wishlist-empty(v-else) {{ placeExtrasStore.state.syncState === 'loading' ? '載入中…' : '還沒有待吃的店。打開收藏的店家卡片，按「加入待吃名單」或「推薦」。' }}
-        //- 待吃名單入口（原皇冠位置）；排行改由底部導覽「排行」進入
+          p.wishlist-empty(v-else) {{ placeExtrasStore.state.syncState === 'loading' ? '載入中…' : wishlistTab === 'explore' ? '還沒有想去的新店。打開還沒吃過的收藏店家，按「加入新店探索」。' : '對方還沒有推薦店家給你。' }}
+        //- 新店探索入口（原皇冠位置）；排行改由底部導覽「排行」進入
         button.ranking-fab(
           type="button"
-          :aria-label="isWishlistOpen ? '關閉待吃名單' : '開啟待吃名單'"
+          :aria-label="isWishlistOpen ? '關閉新店探索' : '開啟新店探索'"
           :aria-expanded="isWishlistOpen"
           aria-controls="wishlist-panel"
-          title="待吃名單"
+          title="新店探索"
           @click="toggleWishlist"
         )
           svg(viewBox="0 0 24 24" aria-hidden="true" focusable="false")
-            //- 愛心：待吃名單
-            path.ranking-fab-crown(d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z")
+            //- 指南針：新店探索
+            circle(cx="12" cy="12" r="8.5")
+            path.ranking-fab-crown(d="m15.5 8.5-2 5-5 2 2-5Z")
 
       article.favorite-detail-sheet(v-if="selectedFavorite" aria-label="收藏地點詳情")
         header.favorite-detail-header
@@ -1739,7 +1767,7 @@ main.map-home
               span 打卡
           button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
 
-        //- 待吃／推薦：已收藏的店才會出現在這張卡片，因此按鈕只在收藏後顯示
+        //- 新店探索／推薦：已收藏的店才會出現在這張卡片，因此按鈕只在收藏後顯示
         .favorite-mark-bar
           button.favorite-mark-button(
             v-for="kind in ['want', 'recommend']"
@@ -1747,12 +1775,14 @@ main.map-home
             type="button"
             :class="{ active: hasMyMark(selectedFavorite.id, kind), [kind]: true }"
             :aria-pressed="hasMyMark(selectedFavorite.id, kind)"
-            :disabled="Boolean(markSaving)"
+            :disabled="markButtonDisabled(kind)"
+            :title="kind === 'want' && markButtonDisabled('want') && !markSaving ? '你已經評分過這間店，新店探索只收還沒吃過的店' : ''"
             @click="toggleMark(selectedFavorite, kind)"
           )
-            template(v-if="kind === 'want'") {{ hasMyMark(selectedFavorite.id, 'want') ? '♥ 在待吃名單' : '＋ 加入待吃名單' }}
+            template(v-if="kind === 'want'") {{ hasMyMark(selectedFavorite.id, 'want') ? '🧭 在新店探索' : '＋ 加入新店探索' }}
             template(v-else) {{ hasMyMark(selectedFavorite.id, 'recommend') ? '👍 已推薦' : '推薦' }}
           span.favorite-mark-summary(v-if="markSummary(selectedFavorite.id)") {{ markSummary(selectedFavorite.id) }}
+          span.favorite-mark-summary(v-else-if="iCheckedInSelected && !hasMyMark(selectedFavorite.id, 'want')") 你已吃過（有評分），不列入新店探索
           span.favorite-mark-error(v-if="markMessage" role="alert") {{ markMessage }}
 
         nav.favorite-detail-tabs(role="tablist" aria-label="地點內容")
@@ -1801,6 +1831,7 @@ main.map-home
               input(v-model="checkInDraft.timezone" type="text" required placeholder="Asia/Taipei")
             .mock-field-label
               span 這次評幾分？
+              small.rating-hint 有評分才算吃過；只打卡沒評分的店仍可放在新店探索
               .rating-picker(role="group" aria-label="選擇整數評分")
                 button(
                   v-for="rating in 5"
@@ -2391,7 +2422,7 @@ main.map-home
   right: 12px
   bottom: var(--egm-nav-clearance)
   display: grid
-  // 標頭、待吃／推薦列、分頁、內容
+  // 標頭、新店探索／推薦列、分頁、內容
   grid-template-rows: auto auto auto minmax(150px, 1fr)
   max-height: min(61vh, 510px)
   min-height: 320px
@@ -3389,7 +3420,7 @@ main.map-home
 .ranking-fab .ranking-fab-crown
   fill: white
 
-// 待吃名單面板：位於左下角入口上方
+// 新店探索面板：位於左下角入口上方
 .wishlist-panel
   position: absolute
   z-index: 10
@@ -3398,7 +3429,7 @@ main.map-home
   width: min(330px, calc(100% - 24px))
   max-height: min(52vh, 420px, calc(100% - var(--egm-nav-clearance) - 150px))
   display: grid
-  grid-template-rows: auto auto minmax(0, 1fr)
+  grid-template-rows: auto auto auto minmax(0, 1fr)
   padding: 14px 14px 6px
   border-radius: 18px
   background: rgba(255,253,249,.98)
@@ -3432,6 +3463,36 @@ main.map-home
   font-size: 22px
   line-height: 1
   cursor: pointer
+
+.rating-hint
+  display: block
+  margin: 2px 0 4px
+  color: #8a6f5c
+  font-size: 10px
+  font-weight: 600
+
+.wishlist-tabs
+  display: grid
+  grid-template-columns: 1fr 1fr
+  gap: 4px
+  margin-top: 10px
+  padding: 3px
+  border-radius: 999px
+  background: #f3e7dc
+
+.wishlist-tabs button
+  padding: 6px 0
+  border: 0
+  border-radius: 999px
+  background: none
+  color: #6f5a4b
+  font-size: 12px
+  font-weight: 800
+  cursor: pointer
+
+.wishlist-tabs button.active
+  background: #e58a69
+  color: white
 
 .wishlist-eaten-toggle
   display: flex
@@ -3503,7 +3564,7 @@ main.map-home
   font-size: 12px
   line-height: 1.6
 
-// 卡片上的待吃／推薦按鈕列
+// 卡片上的新店探索／推薦按鈕列
 .favorite-mark-bar
   display: flex
   flex-wrap: wrap

@@ -19,10 +19,19 @@ function partner(request) {
   if (partnerDown) return new Response('down', { status: 503 })
   if (!users[authorization]) return Response.json({ message: 'Unauthenticated.' }, { status: 401 })
   if (url.pathname === '/api/v1/me') return Response.json({ data: users[authorization] })
+  // 打卡查詢：Tako（user 1）在 Place 30 有評分打卡（吃過）、在 Place 31 只打卡沒評分；其餘皆無
+  if (url.pathname === '/api/v1/check-ins') {
+    const place = url.searchParams.get('place_id')
+    const isTako = users[authorization].id === 1 && url.searchParams.get('user_id') === '1'
+    const data = isTako && place === '30' ? [{ id: 900, personal_rating: 4.5 }]
+      : isTako && place === '31' ? [{ id: 901, personal_rating: null }] : []
+    return Response.json({ data, meta: { total: data.length } })
+  }
   const match = url.pathname.match(/^\/api\/v1\/places\/(\d+)$/)
   if (match && match[1] === '12') return Response.json({ data: { id: 12, check_ins_count: 0, is_archived: false } })
   if (match && match[1] === '13') return Response.json({ data: { id: 13, check_ins_count: 2, is_archived: true } })
   // 20～29：已打卡的現存收藏，供排行與投票測試
+  if (match && (match[1] === '30' || match[1] === '31')) return Response.json({ data: { id: Number(match[1]), check_ins_count: 1, is_archived: false } })
   if (match && Number(match[1]) >= 20 && Number(match[1]) <= 29) return Response.json({ data: { id: Number(match[1]), check_ins_count: 1, is_archived: false } })
   return Response.json({ message: 'Not found' }, { status: 404 })
 }
@@ -210,4 +219,13 @@ test('設定表調整上限後立即生效，不需 Migration', async () => {
   } finally {
     await db.prepare(`UPDATE eatgomap_settings SET value='{"votes_per_user":20,"max_votes_per_place":5}' WHERE key='voting'`).run()
   }
+})
+
+test('新店探索只收本人沒評分過的店；只打卡沒評分仍可加入；對方吃過不影響；推薦不限', async () => {
+  const tako = await call('/api/eatgomap/place-marks', { method: 'PUT', token: 'token-tako', body: { placeId: 30, kind: 'want' } })
+  assert.equal(tako.status, 422)
+  assert.equal((await tako.json()).error.code, 'ALREADY_RATED')
+  assert.equal((await call('/api/eatgomap/place-marks', { method: 'PUT', token: 'token-tako', body: { placeId: 31, kind: 'want' } })).status, 200, '只打卡沒評分不算吃過')
+  assert.equal((await call('/api/eatgomap/place-marks', { method: 'PUT', token: 'token-julie', body: { placeId: 30, kind: 'want' } })).status, 200, 'Julie 沒去過可以加入')
+  assert.equal((await call('/api/eatgomap/place-marks', { method: 'PUT', token: 'token-tako', body: { placeId: 30, kind: 'recommend' } })).status, 200, '去過也能推薦')
 })

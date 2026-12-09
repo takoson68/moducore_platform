@@ -103,3 +103,17 @@ export async function fetchPartnerPlace(request, env, placeId, fetchImpl = fetch
   if (isArchived) throw new HttpError(404, 'PLACE_NOT_FOUND', '這個地點已取消收藏')
   return { id, checkInsCount: Math.max(0, Number(place.check_ins_count) || 0), isArchived }
 }
+
+// 查詢某位使用者是否「吃過」某間店：以有評分（personal_rating 不為 null）的打卡為準，
+// 只打卡沒評分（例如路過、排隊沒吃到）不算吃過。讀取該使用者在此店的打卡（最多 100 筆）判斷。
+export async function hasPartnerUserRated(request, env, placeId, userId, fetchImpl = fetch) {
+  const authorization = bearerAuthorization(request)
+  const id = parsePartnerPlaceId(placeId)
+  const query = new URLSearchParams({ place_id: String(id), user_id: String(userId), per_page: '100' })
+  const response = await requestPartner(env, `/check-ins?${query}`, authorization, fetchImpl, 'PARTNER_UNAVAILABLE', '合作方服務暫時無法使用，請稍後再試。')
+  if (response.status === 401) throw new HttpError(401, 'PARTNER_AUTH_INVALID', 'EatGoMap 登入已失效。')
+  if (!response.ok) throw new HttpError(502, 'PARTNER_FAILED', '合作方服務回應錯誤')
+  const payload = await response.json().catch(() => null)
+  if (!Array.isArray(payload?.data)) throw new HttpError(502, 'PARTNER_INVALID_RESPONSE', '合作方打卡回應無效')
+  return payload.data.some(checkIn => checkIn?.personal_rating !== null && checkIn?.personal_rating !== undefined)
+}

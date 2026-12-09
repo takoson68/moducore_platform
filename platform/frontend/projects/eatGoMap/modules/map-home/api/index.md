@@ -9,7 +9,7 @@
 1. `partnerApi.js`：使用者清單、登入、`/me`、token 保存及撤銷。
 2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除、批次匯入請求及分頁回應。
 3. `activityApi.js`：Check-in CRUD 與 Place 留言讀取、新增、修改、刪除；列表自動讀完分頁。
-4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的待吃／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`），以合作方 token 驗證；本機開發連 `http://localhost:8790`。
+4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的新店探索／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`），以合作方 token 驗證；本機開發連 `http://localhost:8790`。
 5. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
 ## 邊界
@@ -30,7 +30,7 @@
 - 收到完整清單時逐筆對照本機清單：本機沒有或指紋不同者寫入 IndexedDB，本機有但後端已無者刪除；附近清單只寫入，不據此刪除。本機缺名稱、地址或座標時，先採用後端回應的 `map_details`（或 `google_details`／`details`）；仍不齊全者，由頁面在每次完整同步後依 `incompletePlaces()` 逐筆查 Google Place Details 補齊，失敗 2 次即停止；Google 資料超過 30 天者一併更新。
 - 後端 Place 清單是收藏事實來源；分頁 metadata 由 API client 保留，不把未載入頁面誤判成完整清單。
 - `store.js` 的 `hydrate`／`hydrateAll` 只有第一次載入會進入 `loading`；已有資料時為背景更新（`refreshing`／`allRefreshing`），畫面沿用現有清單。後端回應與 Store 內容相同時不更新 Store、不寫 IndexedDB；有差異時只寫回變更的地點。背景更新失敗保留原清單並記錄 `error`／`allError`，兩者回傳布林值表示是否成功，由頁面決定提示與退避重試。
-- 待吃／推薦標記的事實來源是我們的 Worker＋D1（`eatgomap_place_extras`、`eatgomap_place_marks`），`eatGoMapPlaceExtrasStore` 只保存 API 回應；Worker 以 token 決定 user id，並向合作方確認地點為現存收藏才接受標記。卡片上的按鈕只出現在已收藏地點；待吃名單在標記之後有打卡（依造訪日期時間）即視為已吃並預設隱藏，資料不刪除。
+- 新店探索（`kind=want`）／推薦（`kind=recommend`）標記的事實來源是我們的 Worker＋D1（`eatgomap_place_extras`、`eatgomap_place_marks`），`eatGoMapPlaceExtrasStore` 只保存 API 回應；Worker 以 token 決定 user id，並向合作方確認地點為現存收藏才接受標記。「吃過」以本人有評分（`personal_rating` 不為 null）的打卡為準：新店探索只收本人沒評分過的店（Worker 以合作方 `GET /check-ins?place_id=&user_id=` 檢查，回 422 `ALREADY_RATED`）；推薦不限是否吃過。面板分「新店探索」（本人的 want）與「推薦給我」（他人的 recommend）兩頁，本人在標記之後留下有評分的打卡即收起，資料不刪除。
 - `eatGoMapFavoriteStore.listAllCheckIns()` 以不帶篩選的 `GET /check-ins` 讀取全部共同打卡（實測回傳兩位使用者的紀錄），供排行模組經 Container 顯示各地點給分最高者頭像；結果不寫入 Store。
 - 地點詳情的「打卡」以 `GET /check-ins?place_id={id}` 讀取；建立支援 realtime／backfill，前端評分只送 1–5 整數，心得最多 2,000 字。只有作者本人顯示修改與刪除操作。
 - 地點詳情的「留言」使用 `/places/{place}/comments`；`content` 最多 2,000 字，列表依後端排序顯示，只有作者本人顯示修改與刪除操作。

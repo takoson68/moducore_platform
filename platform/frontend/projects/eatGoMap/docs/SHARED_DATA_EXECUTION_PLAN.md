@@ -263,7 +263,18 @@ Staging 就是實際資料，沒有另一個環境可先測，因此：
 - Worker：Migration `0007_place_ranking_votes.sql`（`eatgomap_place_extras` 新增 `ranked_by`、`ranked_at`；新增 `eatgomap_place_votes`、`eatgomap_settings`，初始 `voting` 為每人 20 票、單店 5 票）。`GET /api/eatgomap/place-extras` 每店加回 `ranking { ranked, ranked_by, ranked_at, votes, total_votes }` 並附 `settings.voting`；`PUT`／`DELETE /api/eatgomap/place-ranking`（加入限合作方打卡數 ≥ 1，重複加入保留原加入者；移出限零票）；`PUT /api/eatgomap/place-votes`（`{ placeId, votes }`，0 表示收回，單店上限與總票數在同一 SQL 陳述式內檢查並寫入）。
 - 前端：排行頁啟用「票選榜」：剩餘票數、從已打卡店家加入、依總票數排名（同票比投票人數，仍同則並列）、各人票數、自己的票數加減、零票可移出；`eatGoMapPlaceExtrasStore` 新增 `setRanked`、`setVotes` 與 `voting`。
 - 驗證：Worker `npm test` 107/107（新增：未打卡不可加入、重複加入不改加入者、單店上限與整數、改票取代不累加、0 票收回、5 筆同時投票只成功 4 筆且總數恰為 20、有票不可移出、移出後不可投票、設定表改為 40 立即生效）；Wrangler 對本機 D1 套用 0007 成功；`npm run check` 與 eatGoMap dry-run 通過。前端 Build 與測試 2/2、20/20、5/5、3/3（新增 `scripts/test-eatgomap-vote-ranking.mjs`）通過；本機瀏覽器以真實登入完成加入排行、投 3 票與 5 票、第 6 票按鈕停用、剩餘票數正確、收回至 0 後移出、重新整理後資料保留，Console 無 error。
-- 待使用者決定：部署（會套用 Migration 0007 到 Staging，部署前先備份）。
+- 部署（2026-12-09，Staging v0.1.50）：部署前匯出 `_workspace/_reports/eatgomap-d1-backups/2026-12-09/eatgomap-staging-pre-0007.sql`（SHA-256 `07ddf76a64e80d63b992e9aeb564e87ffe9108db31d0ddf3ea888b1e8bfc399f`，已匯入臨時 SQLite 確認可還原，含使用者已建立的 2 筆標記），Time Travel 書籤 `00000060-00000000-0000513c-d3bbf5354dcc4940ff4d3b71c9e02eaa`。Commit `d6f19ee`、Tag `dep_eatgomap_v0.1.50`、Run `48254069445` success，Migration 0007 套用成功，Cloudflare Version `4f2c45ab-810d-4058-9f01-a85db3cf96d2`。線上驗證：health ok、`PUT /api/eatgomap/place-votes` 無 token 回 401、bundle 為 0.1.50、遠端 D1 最新 Migration 0007、既有 2 筆標記與 6 筆舊收藏保留、`voting` 設定為 20／5。
+
+## 新店探索與推薦規則調整（2026-12-09，本機完成，未部署）
+
+使用者回饋「推薦與待吃越來越重疊」，經討論確認：
+
+- 「待吃名單」更名為「**新店探索**」：只收**本人還沒吃過**的店；「吃過」定義為本人在該店有**評分**的打卡，只打卡沒評分（路過、排隊沒吃到）不算吃過。不改合作方 API（打卡本來就有可空的 `personal_rating`）。
+- 「推薦」單純是想推薦給對方，**不限是否吃過**，按鈕文字為「推薦」。
+- 面板分「新店探索」（本人想去）與「推薦給我」（對方推薦）兩頁；本人在標記之後留下有評分的打卡即收起，可切換「顯示已吃過的店」。
+- 地圖左下角入口改為指南針圖示；打卡表單評分欄加註「有評分才算吃過」。
+- Worker：`hasPartnerUserRated()` 查合作方本人在該店的打卡（最多 100 筆）判斷是否評分過；新加入新店探索時已吃過回 422 `ALREADY_RATED`，已在名單中的重複加入仍視為成功；推薦不檢查。不需 Migration，內部種類代號仍為 `want`／`recommend`。
+- 驗證：Worker `npm test` 109/109（新增：有評分不可加入、只打卡沒評分可加入、對方吃過不影響、推薦不限）；前端 Build 通過；本機瀏覽器確認已評分店家按鈕停用並說明、未評分店家可加入並出現在「新店探索」分頁、兩個分頁計數、評分提示與「推薦」按鈕文字，Console 無 error。
 
 ## 合規驗收
 

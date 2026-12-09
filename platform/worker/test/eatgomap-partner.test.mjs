@@ -4,6 +4,7 @@ import {
   authenticateEatGoMapPartner,
   clearEatGoMapIdentityCache,
   fetchPartnerPlace,
+  hasPartnerUserRated,
   parsePartnerPlaceId,
   requireEatGoMapUser
 } from '../src/eatgomap-partner.js'
@@ -85,4 +86,15 @@ test('自訂合作方 API 位址時去除結尾斜線', async () => {
     return Response.json({ data: { id: 1, display_name: 'Tako' } })
   })
   assert.equal(requested, 'https://partner.test/api/v1/me')
+})
+
+test('查詢本人是否吃過：有評分的打卡才算，帶 place_id 與 user_id', async () => {
+  let requested
+  const checkIns = data => async url => { requested = new URL(url); return Response.json({ data, meta: { total: data.length } }) }
+  assert.equal(await hasPartnerUserRated(withToken('token-i'), {}, 12, 1, checkIns([{ id: 1, personal_rating: 4 }])), true)
+  assert.equal(requested.searchParams.get('place_id'), '12')
+  assert.equal(requested.searchParams.get('user_id'), '1')
+  assert.equal(await hasPartnerUserRated(withToken('token-i'), {}, 12, 1, checkIns([{ id: 1, personal_rating: null }, { id: 2 }])), false, '只打卡沒評分不算')
+  assert.equal(await hasPartnerUserRated(withToken('token-i'), {}, 12, 1, checkIns([])), false)
+  await assert.rejects(hasPartnerUserRated(withToken('token-i'), {}, 12, 1, async () => Response.json({})), error => error.status === 502)
 })

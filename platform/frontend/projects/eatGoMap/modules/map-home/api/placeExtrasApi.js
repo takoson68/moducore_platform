@@ -1,12 +1,12 @@
 import { getPartnerToken } from './partnerApi.js'
 
-// 我們自己的 eatGoMap Worker（待吃／推薦標記）。以合作方 token 驗證身分；
+// 我們自己的 eatGoMap Worker（新店探索／推薦標記、排行與投票）。以合作方 token 驗證身分；
 // 本機開發連 8790 的本機 Worker，部署後走同網域 /api。
 const WORKER_BASE = import.meta.env.DEV ? 'http://localhost:8790' : ''
 
 async function requestWorker(path, options = {}) {
   const token = getPartnerToken()
-  if (!token) throw new Error('請先登入才能使用待吃名單')
+  if (!token) throw new Error('請先登入才能使用新店探索與排行')
   const response = await fetch(`${WORKER_BASE}${path}`, {
     ...options,
     headers: {
@@ -17,7 +17,7 @@ async function requestWorker(path, options = {}) {
   })
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
-    const error = new Error(payload?.error?.message || `待吃名單 API 請求失敗（HTTP ${response.status}）`)
+    const error = new Error(payload?.error?.message || `eatGoMap API 請求失敗（HTTP ${response.status}）`)
     error.status = response.status
     throw error
   }
