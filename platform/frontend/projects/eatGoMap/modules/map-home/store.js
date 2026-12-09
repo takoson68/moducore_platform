@@ -94,17 +94,59 @@ function knownPlaceMap(state) {
   return known
 }
 
-async function mergeRemotePlaces(remoteFavorites, known) {
+// 後端回應若帶有整理後的地點資料（上傳格式為 map_details），本機缺資料時直接採用，免查 Google
+function backendPlaceDetails(remote = {}) {
+  const nested = [remote.map_details, remote.google_details, remote.details].find(value => value && typeof value === 'object')
+  if (!nested) return null
+  const details = normalizeGoogleDetails(nested)
+  return hasCompleteDetails(details) ? details : null
+}
+
+// 畫面需要的名稱、地址、座標是否齊全；Google details 或後端自訂欄位任一來源齊全即可
+function isPlaceComplete(item = {}) {
+  if (hasCompleteDetails(item.google_details)) return true
+  const lat = Number(item.latitude)
+  const lng = Number(item.longitude)
+  return Boolean(item.custom_name && item.custom_address && item.latitude != null && item.longitude != null &&
+    Number.isFinite(lat) && Number.isFinite(lng))
+}
+
+// 內容指紋（FNV-1a 32 位元）：本機清單只保存 8 字元指紋，不在記憶體重複保存整筆資料
+function placeFingerprint(item) {
+  const text = placeSnapshot(item)
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+function inventoryEntry(item) {
+  return { fingerprint: placeFingerprint(item), complete: isPlaceComplete(item) }
+}
+
+// 只有以後端數字 id 為 key 的紀錄列入本機清單；舊版以 Google Place ID 為 key 的紀錄只供補資料，不列入也不刪除
+function isBackendRecordKey(id) {
+  return /^\d+$/.test(String(id))
+}
+
+// 將後端清單與本機清單逐筆對照：本機沒有或內容不同者列入 changed（需寫入 IndexedDB）
+async function mergeRemotePlaces(remoteFavorites, known, inventory) {
   const changed = []
   const items = (await Promise.all(remoteFavorites.map(async remote => {
     const id = backendPlaceId(remote)
     const placeId = googlePlaceId(remote)
     if (!id || !placeId) return null
-    const previous = known.get(id) || await world.iDB.get(placeRecord(id)) || null
-    const details = previous?.google_details || await readLegacyGoogleDetails(placeId) || {}
+    const previous = known.get(id) || (inventory.has(String(id)) ? await world.iDB.get(placeRecord(id)) : null) || null
+    const localDetails = previous?.google_details || await readLegacyGoogleDetails(placeId) || {}
+    const fromBackend = hasCompleteDetails(normalizeGoogleDetails(localDetails)) ? null : backendPlaceDetails(remote)
+    const details = fromBackend
+      ? { ...fromBackend, fetched_at: fromBackend.fetched_at || Date.now(), refresh_failures: 0, refresh_error: '' }
+      : localDetails
     const item = normalizePlaceRecord(remote, { ...(previous || {}), google_details: details })
-    // 只有內容真的不同才需要寫回 IndexedDB
-    if (!previous || placeSnapshot(normalizePlaceRecord(previous, previous)) !== placeSnapshot(item)) changed.push(item)
+    const entry = inventory.get(String(id))
+    if (!entry || entry.fingerprint !== placeFingerprint(item)) changed.push(item)
     return item
   }))).filter(Boolean)
   return { items, changed }
@@ -189,12 +231,46 @@ export function createEatGoMapFavoriteStore() {
   let allHydrationPromise = null
   let activeListFilters = {}
   const detailsRefreshes = new Map()
+  // 本機收藏清單（IndexedDB 收藏的目錄）：後端 id → { fingerprint, complete }，由 IndexedDB 收藏紀錄建立；
+  // 所有收藏寫入／刪除都經 writePlace／deletePlace，確保清單與 IndexedDB 一致，不另存一份表。
+  const localInventory = new Map()
+  let inventoryLoad = null
+
+  async function loadInventory() {
+    const entries = await world.iDB.list({ module: 'map-home', category: 'places' })
+    localInventory.clear()
+    for (const entry of entries) {
+      if (!isBackendRecordKey(entry.id)) continue
+      try {
+        const item = normalizePlaceRecord(entry.data)
+        localInventory.set(String(item.id), inventoryEntry(item))
+      } catch { /* 格式不完整的紀錄不列入清單，下次同步會由後端資料重寫 */ }
+    }
+    return entries
+  }
+
+  function ensureInventory() {
+    if (!inventoryLoad) inventoryLoad = loadInventory().catch(error => { inventoryLoad = null; throw error })
+    return inventoryLoad
+  }
+
+  async function writePlace(item) {
+    await world.iDB.save({ ...placeRecord(item.id), data: item })
+    localInventory.set(String(item.id), inventoryEntry(item))
+  }
+
+  async function deletePlace(id) {
+    await world.iDB.remove(placeRecord(id))
+    localInventory.delete(String(id))
+  }
+
   return world.createStore({
     name: 'eatGoMapFavoriteStore',
     defaultValue: { items: [], allItems: [], cachedItems: [], hydrated: false, syncState: 'loading', allSyncState: 'loading', refreshing: false, allRefreshing: false },
     actions: {
       async loadCached(store) {
-        const entries = await world.iDB.list({ module: 'map-home', category: 'places' })
+        inventoryLoad = loadInventory().catch(error => { inventoryLoad = null; throw error })
+        const entries = await inventoryLoad
         const cachedItems = entries.map(entry => {
           try { return normalizePlaceRecord(entry.data) } catch { return null }
         }).filter(Boolean)
@@ -210,18 +286,17 @@ export function createEatGoMapFavoriteStore() {
         allHydrationPromise = (async () => {
           try {
             const { items: remoteFavorites } = await listFavorites()
+            await ensureInventory()
             const current = store.get()
-            const { items, changed } = await mergeRemotePlaces(remoteFavorites, knownPlaceMap(current))
+            const { items, changed } = await mergeRemotePlaces(remoteFavorites, knownPlaceMap(current), localInventory)
+            // 完整清單是全部收藏：本機有、後端沒有的（已被刪除）一併移除；本機沒有或內容不同的寫入
+            const remoteIds = new Set(items.map(item => String(item.id)))
+            const removed = [...localInventory.keys()].filter(id => !remoteIds.has(id))
+            await Promise.all([...changed.map(writePlace), ...removed.map(deletePlace)])
             if (background && samePlaceList(items, current.allItems)) {
               store.set({ ...store.get(), allRefreshing: false })
               return true
             }
-            const knownIds = new Set(items.map(item => String(item.id)))
-            const oldEntries = await world.iDB.list({ module: 'map-home', category: 'places' })
-            await Promise.all([
-              ...changed.map(item => world.iDB.save({ ...placeRecord(item.id), data: item })),
-              ...oldEntries.filter(entry => !knownIds.has(entry.id)).map(entry => world.iDB.remove(placeRecord(entry.id)))
-            ])
             store.set({ ...store.get(), allItems: items, cachedItems: items, allSyncState: 'ready', allRefreshing: false })
             return true
           } catch (error) {
@@ -243,13 +318,15 @@ export function createEatGoMapFavoriteStore() {
         hydrationPromise = (async () => {
           try {
             const { items: remoteFavorites, meta, links } = await listFavorites(activeListFilters)
+            await ensureInventory()
             const current = store.get()
-            const { items, changed } = await mergeRemotePlaces(remoteFavorites, knownPlaceMap(current))
+            const { items, changed } = await mergeRemotePlaces(remoteFavorites, knownPlaceMap(current), localInventory)
+            // 附近清單只是部分收藏，只寫入缺少或變動的紀錄，不據此刪除
+            await Promise.all(changed.map(writePlace))
             if (background && samePlaceList(items, current.items)) {
               store.set({ ...store.get(), refreshing: false })
               return true
             }
-            await Promise.all(changed.map(item => world.iDB.save({ ...placeRecord(item.id), data: item })))
             store.set({ ...store.get(), items, meta, links, hydrated: true, syncState: 'ready', refreshing: false })
             return true
           } catch (error) {
@@ -263,7 +340,7 @@ export function createEatGoMapFavoriteStore() {
       async persistPlace(store, place) {
         const item = normalizePlaceRecord(place, place)
         const record = placeRecord(item.id)
-        await world.iDB.save({ ...record, data: item })
+        await writePlace(item)
         const persisted = normalizePlaceRecord(await world.iDB.get(record) || {}, {})
         if (persisted.id !== item.id || persisted.google_place_id !== item.google_place_id) {
           throw new Error('收藏資料寫入 IndexedDB 後讀回不一致')
@@ -324,8 +401,15 @@ export function createEatGoMapFavoriteStore() {
         const id = backendPlaceId(placeId)
         if (!id) throw new Error('移除收藏缺少後端 Place ID')
         await deleteFavorite(id)
-        await world.iDB.remove(placeRecord(id))
+        await deletePlace(id)
         store.set({ ...store.get(), items: store.get().items.filter(item => item.id !== id), allItems: store.get().allItems.filter(item => item.id !== id), cachedItems: store.get().cachedItems.filter(item => item.id !== id), syncState: 'ready' })
+      },
+      // 依本機清單列出資料不齊、且查詢失敗未達 2 次的收藏，供頁面排隊補查 Google 地點資料
+      incompletePlaces(store) {
+        return store.get().allItems.filter(item => {
+          const entry = localInventory.get(String(item.id))
+          return entry && !entry.complete && Number(item.google_details?.refresh_failures || 0) < 2
+        })
       },
       async refreshPlaceDetails(store, { placeId, fetchDetails }) {
         const id = backendPlaceId(placeId)

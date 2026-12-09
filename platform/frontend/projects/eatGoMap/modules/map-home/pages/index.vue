@@ -153,10 +153,14 @@ let favoriteLocationWatchId = null
 let lastFavoriteSyncAt = 0
 let lastFavoriteSyncCoordinates = null
 let favoriteSyncFailures = 0
+let lastMovementSyncAt = 0
 
-const FAVORITE_FOREGROUND_STALE_MS = 3 * 60 * 1000
-const FAVORITE_FOREGROUND_INTERVAL_MS = 5 * 60 * 1000
+// 收藏同步頻率：兩位使用者的收藏變動不頻繁，前景定時與回前景同步放寬，降低 API 呼叫次數
+const FAVORITE_FOREGROUND_STALE_MS = 5 * 60 * 1000
+const FAVORITE_FOREGROUND_INTERVAL_MS = 10 * 60 * 1000
 const FAVORITE_MOVE_THRESHOLD_METERS = 400
+// 移動同步只更新附近清單，且兩次之間至少間隔 2 分鐘，避免開車或搭車時連續呼叫
+const FAVORITE_MOVE_COOLDOWN_MS = 2 * 60 * 1000
 const FAVORITE_RETRY_DELAYS_MS = [5, 10, 20].map(minutes => minutes * 60 * 1000)
 
 function ratingIconForAvatarCode(avatarCode) {
@@ -269,7 +273,7 @@ let searchMarker
 let SearchMarkerElement
 let favoriteMarkers = []
 let mapPoiClickListener
-let automaticDetailsRefreshStarted = false
+let favoriteDetailsQueueRunning = false
 
 const mapCenter = { lat: 25.0641, lng: 121.5336 }
 const PLACE_DETAILS_TIMEOUT_MS = 15_000
@@ -510,15 +514,24 @@ async function refreshFavoriteDetails(favorite, { quiet = false } = {}) {
   }
 }
 
-async function refreshExpiredFavoriteDetails() {
-  if (automaticDetailsRefreshStarted) return
-  if (!favoriteStore.state.items.length) return
-  automaticDetailsRefreshStarted = true
-  for (const item of favoriteStore.state.items) {
-    const fetchedAt = Number(item.google_details?.fetched_at || 0)
-    if (!fetchedAt || Date.now() - fetchedAt >= 30 * 24 * 60 * 60 * 1000) {
+// 依 Store 的本機清單補齊收藏地點資料：資料不齊（例如其他使用者新增、後端也沒有地點資料）
+// 或 Google 資料超過 30 天者，逐筆查詢並寫回；每次完整同步後執行，同一時間只跑一輪。
+async function fillFavoriteDetails() {
+  if (favoriteDetailsQueueRunning || !Place) return
+  favoriteDetailsQueueRunning = true
+  try {
+    const expiredBefore = Date.now() - 30 * 24 * 60 * 60 * 1000
+    const targets = new Map(favoriteStore.incompletePlaces().map(item => [item.id, item]))
+    for (const item of favoriteStore.state.allItems) {
+      const fetchedAt = Number(item.google_details?.fetched_at || 0)
+      if (fetchedAt && fetchedAt < expiredBefore) targets.set(item.id, item)
+    }
+    for (const item of targets.values()) {
+      if (!favoritePageMounted || document.hidden) break
       await refreshFavoriteDetails(item, { quiet: true })
     }
+  } finally {
+    favoriteDetailsQueueRunning = false
   }
 }
 
@@ -884,6 +897,7 @@ async function synchronizeFavorites(reason = 'automatic') {
     lastFavoriteSyncCoordinates = currentCoordinates.value ? { ...currentCoordinates.value } : lastFavoriteSyncCoordinates
     favoriteSyncFailures = 0
     clearFavoriteRetry()
+    void fillFavoriteDetails()
     if (reason === 'manual') showLocationMessage('收藏資料已更新。')
   } catch (error) {
     favoriteSyncFailures += 1
@@ -910,7 +924,16 @@ function observeFavoriteLocation(position) {
   favoriteLocationSource.value = 'current'
   favoriteLocationState.value = 'ready'
   saveFavoriteLocation(coordinates)
-  if (movedFromLastSync(coordinates)) void synchronizeFavorites('movement')
+  if (movedFromLastSync(coordinates)) void synchronizeNearbyAfterMovement(coordinates)
+}
+
+// 移動後只呼叫附近清單 API（完整清單不受位置影響，交給定時同步）；冷卻期間略過，
+// 基準點未更新，冷卻結束後的下一次定位回報仍會觸發。
+async function synchronizeNearbyAfterMovement(coordinates) {
+  if (!favoriteSessionReady || document.hidden || !favoritePageMounted || activeTab.value !== 'map') return
+  if (isRefreshingFavorites.value || Date.now() - lastMovementSyncAt < FAVORITE_MOVE_COOLDOWN_MS) return
+  lastMovementSyncAt = Date.now()
+  await refreshFavoritesForLocation(coordinates)
 }
 
 function stopFavoriteLocationWatch() {
@@ -1337,7 +1360,7 @@ onMounted(async () => {
       favoriteSessionReady = true
       if (activeTab.value === 'map') {
         startFavoriteForegroundSync()
-        void synchronizeFavorites('initial').then(() => refreshExpiredFavoriteDetails())
+        void synchronizeFavorites('initial')
       }
     }
     else openMemberPicker()
@@ -1393,7 +1416,7 @@ async function initializeMap() {
       Place = placesLibrary.Place
       googleMap.setOptions({ clickableIcons: true })
       mapPoiClickListener = googleMap.addListener('click', handleGoogleMapClick)
-      await refreshExpiredFavoriteDetails()
+      void fillFavoriteDetails()
     } catch {
       // Places 不可用時仍保留底圖與既有地圖互動，並停用無法載入卡片的底圖 POI。
     }
