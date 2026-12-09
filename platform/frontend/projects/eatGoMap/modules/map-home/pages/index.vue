@@ -37,6 +37,9 @@ const indexedDbBackupUrl = import.meta.env.DEV
   ? 'http://localhost:8790/api/idb-backups'
   : '/api/idb-backups'
 const indexedDbBackupToken = computed(() => activeMember.value ? getPartnerToken() : '')
+const releaseVersionLabel = import.meta.env.VITE_RELEASE_VERSION
+  ? `v${import.meta.env.VITE_RELEASE_VERSION}`
+  : '本機版'
 
 function openMemberPicker() {
   memberDialog.value.showModal()
@@ -215,6 +218,7 @@ function displayFavorites(items) {
 }
 // 後端清單尚未回應時，地圖先使用本機最後一次成功同步的收藏快照。
 // 快照只供顯示；後端一旦完成同步，立即切回正式清單。
+// 背景同步由 Store 保持 syncState 為 ready 並沿用現有清單，這裡不需另外保留舊資料。
 const savedPlaces = computed(() => displayFavorites(
   favoriteStore.state.syncState === 'ready'
     ? favoriteStore.state.items
@@ -833,9 +837,10 @@ function selectedRadiusMeters() {
   return selectedRadiusKm() * 1000
 }
 
+// 回傳附近清單是否同步成功；失敗時 Store 保留原清單，由呼叫端決定提示或重試
 async function refreshFavoritesForLocation(coordinates) {
-  if (!coordinates) return
-  await favoriteStore.hydrate({
+  if (!coordinates) return true
+  const synced = await favoriteStore.hydrate({
     force: true,
     filters: {
       latitude: Number(coordinates.lat.toFixed(6)),
@@ -843,6 +848,9 @@ async function refreshFavoritesForLocation(coordinates) {
       radius: selectedRadiusMeters()
     }
   })
+  // 任何來源（定位按鈕、切換半徑、自動同步）成功取得附近清單後，都作為移動判斷的基準點
+  if (synced !== false) lastFavoriteSyncCoordinates = { ...coordinates }
+  return synced !== false
 }
 
 function clearFavoriteRetry() {
@@ -865,8 +873,8 @@ async function synchronizeFavorites(reason = 'automatic') {
   try {
     const tasks = [favoriteStore.hydrateAll()]
     if (currentCoordinates.value) tasks.push(refreshFavoritesForLocation(currentCoordinates.value))
-    await Promise.all(tasks)
-    if (favoriteStore.state.allSyncState === 'error' || (currentCoordinates.value && favoriteStore.state.syncState === 'error')) {
+    const results = await Promise.all(tasks)
+    if (results.some(result => result === false)) {
       throw new Error(favoriteStore.state.allError || favoriteStore.state.error || '收藏同步失敗')
     }
     lastFavoriteSyncAt = Date.now()
@@ -890,6 +898,10 @@ function movedFromLastSync(coordinates) {
 }
 
 function observeFavoriteLocation(position) {
+  // 手機低耗電定位在室內常以基地台／Wi-Fi 估算，誤差可達數百公尺；
+  // 精度比移動門檻還差的點不採用，避免位置來回跳動被誤判為移動而反覆同步。
+  const accuracy = Number(position.coords.accuracy)
+  if (Number.isFinite(accuracy) && accuracy > FAVORITE_MOVE_THRESHOLD_METERS) return
   const coordinates = { lat: position.coords.latitude, lng: position.coords.longitude }
   currentCoordinates.value = coordinates
   favoriteLocationSource.value = 'current'
@@ -944,8 +956,10 @@ async function cycleDistance() {
   distance.value = distances[(currentIndex + 1) % distances.length]
   if (currentCoordinates.value) {
     try {
-      await refreshFavoritesForLocation(currentCoordinates.value)
-      showLocationMessage(`已更新目前位置附近 ${selectedRadiusKm()} 公里的收藏地點。`)
+      const synced = await refreshFavoritesForLocation(currentCoordinates.value)
+      showLocationMessage(synced
+        ? `已更新目前位置附近 ${selectedRadiusKm()} 公里的收藏地點。`
+        : '收藏資料暫時無法更新，先顯示目前清單，稍後可再試一次。')
     } catch (error) {
       showLocationMessage(error?.message || '無法依新的顯示半徑更新收藏地點。')
     }
@@ -1215,8 +1229,10 @@ async function locateCurrentPosition() {
     }
 
     if (favoriteSessionReady && activeTab.value === 'map') {
-      await refreshFavoritesForLocation(coordinates)
-      showLocationMessage(`已定位並更新附近 ${selectedRadiusKm()} 公里的收藏地點。`)
+      const synced = await refreshFavoritesForLocation(coordinates)
+      showLocationMessage(synced
+        ? `已定位並更新附近 ${selectedRadiusKm()} 公里的收藏地點。`
+        : '已定位，但收藏資料暫時無法更新，先顯示目前清單。')
     } else if (!favoriteSessionReady) {
       showLocationMessage('已取得目前位置；登入確認完成後會更新附近收藏。')
     }
@@ -1253,13 +1269,29 @@ function drawGoogleMarkers(AdvancedMarkerElement) {
   })
 }
 
+// 記錄目前 Marker 的內容簽章；同步回來的資料若與畫面一致就不重建，避免每次同步都閃一下。
+let favoriteMarkerSignature = ''
+
 function drawFavoriteMarkers() {
-  favoriteMarkers.forEach(marker => { marker.map = null })
-  favoriteMarkers = []
-  if (!googleMap || !SearchMarkerElement) return
-  favoriteMarkers = savedPlaces.value
+  const drawablePlaces = savedPlaces.value
     .filter(place => matchesMapMode(place.category))
     .filter(place => place.coordinates && Number.isFinite(place.coordinates.lat) && Number.isFinite(place.coordinates.lng))
+  const signature = googleMap && SearchMarkerElement
+    ? drawablePlaces.map(place => [
+      place.id,
+      place.category,
+      Number(place.check_ins_count) > 0 ? 1 : 0,
+      place.coordinates.lat,
+      place.coordinates.lng,
+      place.displayName
+    ].join('|')).join('\n')
+    : ''
+  if (signature && signature === favoriteMarkerSignature) return
+  favoriteMarkers.forEach(marker => { marker.map = null })
+  favoriteMarkers = []
+  favoriteMarkerSignature = signature
+  if (!googleMap || !SearchMarkerElement) return
+  favoriteMarkers = drawablePlaces
     .map(place => {
       const marker = new SearchMarkerElement({
         map: googleMap,
@@ -1393,6 +1425,7 @@ onUnmounted(() => {
   googleMarkers = []
   favoriteMarkers.forEach(marker => { marker.map = null })
   favoriteMarkers = []
+  favoriteMarkerSignature = ''
   if (currentLocationMarker) currentLocationMarker.map = null
   currentLocationMarker = null
   googleMap = null
@@ -1425,7 +1458,9 @@ main.map-home
         .brand-row
           button.brand-home-button(type="button" aria-label="重新整理食旅地圖" title="重新整理網站" @click="refreshSite")
             img.brand-home-icon(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
-            span.brand-home-label(aria-hidden="true") EatGoMap
+            span.brand-home-copy(aria-hidden="true")
+              span.brand-home-label EatGoMap
+              span.brand-home-version {{ releaseVersionLabel }}
           .filter-row(aria-label="地圖篩選")
             button.filter-chip.mode-chip.active(
               type="button"
@@ -1995,10 +2030,25 @@ main.map-home
   object-fit: contain
 
 .brand-home-label
+  display: block
   font-size: 11px
   font-weight: 900
   line-height: 1
   letter-spacing: -.02em
+  white-space: nowrap
+
+.brand-home-copy
+  display: grid
+  gap: 2px
+  text-align: left
+
+.brand-home-version
+  display: block
+  color: rgba(255, 253, 249, .72)
+  font-size: 8px
+  font-weight: 700
+  letter-spacing: .04em
+  line-height: 1
   white-space: nowrap
 
 .search-row

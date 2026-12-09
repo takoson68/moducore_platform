@@ -15,17 +15,18 @@
 
 - Base URL 預設為合作方 Production API；可由 `VITE_EATGOMAP_API_BASE_URL` 覆寫。
 - 所有受保護的收藏請求使用 `Authorization: Bearer <token>`。
-- 同一組 `latitude`、`longitude`、`radius`（完整清單則三者皆空）的進行中 `GET /places` 會共用同一個 Promise；完成後才移除，避免頁面生命週期、定位與手動更新同時發出重複請求。
+- 同一組 `latitude`、`longitude`、`radius`（前端內部名稱，公尺；完整清單則三者皆空）的進行中 `GET /places` 會共用同一個 Promise；完成後才移除，避免頁面生命週期、定位與手動更新同時發出重複請求。
 - 收藏頁的上傳按鈕先透過平台 IndexedDB 能力擷取本 Project 的 `places` 匯出資料，經使用者確認後，以 `POST /place-imports` 送往合作方 API；本機資料只作為匯入輸入，實際收藏仍以合作方 API 回應與後續 `GET /places` 為準。
 - 地圖頁採自動同步：進入頁面、回到前景且距上次成功同步超過 3 分鐘、前景使用每 5 分鐘、定位移動超過 400 公尺、切換半徑或收藏異動後同步；頁面隱藏或裝置鎖定時停止前景計時器與位置監看，失敗依 5、10、20 分鐘退避。收藏頁不因進入、回前景、計時、移動或收藏異動自動呼叫清單 API，只由頁首「更新」按鈕手動同步完整與附近收藏。
-- 登入、切換使用者或還原有效 session 後，頁面會先取得 GPS 位置，再以 `latitude`、`longitude` 與公尺制 `radius` 強制 hydrate `GET /places`；UI 的 1／3／5 公里會分別送出 1000／3000／5000，右下角重新定位及半徑切換沿用相同流程。
+- 登入、切換使用者或還原有效 session 後，頁面會先取得 GPS 位置，再以 `latitude`、`longitude` 與公尺制 `radius_meters` 強制 hydrate `GET /places`（帶座標時 `radius_meters` 為必填，缺少會回 HTTP 422）；UI 的 1／3／5 公里會分別送出 1000／3000／5000，右下角重新定位及半徑切換沿用相同流程。
 - `/me` 回 HTTP 401 時視為 session 已失效，立即清除本機 token 並回到使用者選擇器；撤銷已失效 token 的 401 視同已登出，不阻止重新登入。
-- `GET /places` 每頁保留相同 `latitude`、`longitude`、`radius` 查詢，依 `{ data, meta, links }` 讀取共同收藏列表，並依 `meta.last_page` 用 HTTPS base URL 自行請求全部頁面，不跟隨回應內目前錯誤的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
+- `GET /places` 第一次請求不帶 `page`，後端直接回傳全部收藏（2026-12-09 使用者確認）；依 `{ data, meta, links }` 讀取，僅在 `meta.last_page` 大於 1 時才以相同 `latitude`、`longitude`、`radius_meters` 與 HTTPS base URL 補抓後續頁面，不跟隨回應內的 `http://` links；IndexedDB 以後端 `id` 為記錄 key，保存 `google_place_id`、`category`、`custom_*`、`created_by` 等 Place 欄位。
 - 前端不再呼叫暫用的 `/api/eatgomap/favorites`；該路徑若仍存在於平台 Worker，只是舊部署／回退相容入口，不是目前 eatGoMap 收藏資料來源。
 - `PATCH /places/{place}` 更新 `category` 與共同 `custom_name`、`custom_address`、`custom_phone`、`custom_note`、`custom_rating`；分類只送 `food` 或 `attraction`，空白自訂欄位明確送 `null` 清除，成功回應再寫入 IndexedDB，不先做本機假更新。
 - Google Places 的名稱、地址、電話與座標存放在 `google_details`，不改名或覆蓋後端 `latitude`／`longitude`。
 - 舊版以 Google Place ID 為 key 的 IndexedDB 紀錄只用來補入 `google_details`，不在讀取新清單時刪除。
 - 後端 Place 清單是收藏事實來源；分頁 metadata 由 API client 保留，不把未載入頁面誤判成完整清單。
+- `store.js` 的 `hydrate`／`hydrateAll` 只有第一次載入會進入 `loading`；已有資料時為背景更新（`refreshing`／`allRefreshing`），畫面沿用現有清單。後端回應與 Store 內容相同時不更新 Store、不寫 IndexedDB；有差異時只寫回變更的地點。背景更新失敗保留原清單並記錄 `error`／`allError`，兩者回傳布林值表示是否成功，由頁面決定提示與退避重試。
 - 區域評分榜開啟時以不帶篩選的 `GET /check-ins` 讀取全部共同打卡（實測回傳兩位使用者的紀錄），只用來顯示各地點給分最高者頭像。
 - 地點詳情的「打卡」以 `GET /check-ins?place_id={id}` 讀取；建立支援 realtime／backfill，前端評分只送 1–5 整數，心得最多 2,000 字。只有作者本人顯示修改與刪除操作。
 - 地點詳情的「留言」使用 `/places/{place}/comments`；`content` 最多 2,000 字，列表依後端排序顯示，只有作者本人顯示修改與刪除操作。

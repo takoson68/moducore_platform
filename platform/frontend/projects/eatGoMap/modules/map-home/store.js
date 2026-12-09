@@ -75,6 +75,41 @@ function normalizePlaceRecord(remote = {}, cached = {}) {
   }
 }
 
+// 收藏內容簽章：normalizePlaceRecord 的欄位順序固定，可直接序列化比對新舊資料是否相同
+function placeSnapshot(item) {
+  return JSON.stringify(item)
+}
+
+function samePlaceList(nextItems = [], currentItems = []) {
+  if (nextItems.length !== currentItems.length) return false
+  return nextItems.every((item, index) => placeSnapshot(item) === placeSnapshot(currentItems[index]))
+}
+
+// 以記憶體中已有的收藏作為 Google details 來源，只有記憶體沒有時才讀 IndexedDB／舊格式資料
+function knownPlaceMap(state) {
+  const known = new Map()
+  for (const item of [...(state.cachedItems || []), ...(state.allItems || []), ...(state.items || [])]) {
+    if (item?.id) known.set(item.id, item)
+  }
+  return known
+}
+
+async function mergeRemotePlaces(remoteFavorites, known) {
+  const changed = []
+  const items = (await Promise.all(remoteFavorites.map(async remote => {
+    const id = backendPlaceId(remote)
+    const placeId = googlePlaceId(remote)
+    if (!id || !placeId) return null
+    const previous = known.get(id) || await world.iDB.get(placeRecord(id)) || null
+    const details = previous?.google_details || await readLegacyGoogleDetails(placeId) || {}
+    const item = normalizePlaceRecord(remote, { ...(previous || {}), google_details: details })
+    // 只有內容真的不同才需要寫回 IndexedDB
+    if (!previous || placeSnapshot(normalizePlaceRecord(previous, previous)) !== placeSnapshot(item)) changed.push(item)
+    return item
+  }))).filter(Boolean)
+  return { items, changed }
+}
+
 function hasCompleteDetails(details) {
   return Boolean(details?.name && details?.address && details?.coordinates &&
     Number.isFinite(details.coordinates.lat) && Number.isFinite(details.coordinates.lng))
@@ -156,7 +191,7 @@ export function createEatGoMapFavoriteStore() {
   const detailsRefreshes = new Map()
   return world.createStore({
     name: 'eatGoMapFavoriteStore',
-    defaultValue: { items: [], allItems: [], cachedItems: [], hydrated: false, syncState: 'loading', allSyncState: 'loading' },
+    defaultValue: { items: [], allItems: [], cachedItems: [], hydrated: false, syncState: 'loading', allSyncState: 'loading', refreshing: false, allRefreshing: false },
     actions: {
       async loadCached(store) {
         const entries = await world.iDB.list({ module: 'map-home', category: 'places' })
@@ -166,57 +201,61 @@ export function createEatGoMapFavoriteStore() {
         if (store.get().allSyncState !== 'ready') store.set({ ...store.get(), cachedItems })
         return cachedItems
       },
+      // 完整收藏同步：第一次載入才進入 loading；之後為背景更新，畫面沿用現有資料。
+      // 後端回應與目前資料相同時不更新 Store、不寫 IndexedDB，避免畫面重繪。回傳是否成功。
       async hydrateAll(store) {
         if (allHydrationPromise) return allHydrationPromise
-        store.set({ ...store.get(), allSyncState: 'loading', allError: '' })
+        const background = store.get().allSyncState === 'ready'
+        store.set({ ...store.get(), ...(background ? { allRefreshing: true } : { allSyncState: 'loading' }), allError: '' })
         allHydrationPromise = (async () => {
           try {
             const { items: remoteFavorites } = await listFavorites()
-            const items = (await Promise.all(remoteFavorites.map(async remote => {
-              const id = backendPlaceId(remote)
-              const placeId = googlePlaceId(remote)
-              if (!id || !placeId) return null
-              const cached = await world.iDB.get(placeRecord(id)) || {}
-              const legacyDetails = await readLegacyGoogleDetails(placeId)
-              return normalizePlaceRecord(remote, { ...cached, google_details: cached.google_details || legacyDetails || {} })
-            }))).filter(Boolean)
+            const current = store.get()
+            const { items, changed } = await mergeRemotePlaces(remoteFavorites, knownPlaceMap(current))
+            if (background && samePlaceList(items, current.allItems)) {
+              store.set({ ...store.get(), allRefreshing: false })
+              return true
+            }
             const knownIds = new Set(items.map(item => String(item.id)))
             const oldEntries = await world.iDB.list({ module: 'map-home', category: 'places' })
             await Promise.all([
-              ...items.map(item => world.iDB.save({ ...placeRecord(item.id), data: item })),
+              ...changed.map(item => world.iDB.save({ ...placeRecord(item.id), data: item })),
               ...oldEntries.filter(entry => !knownIds.has(entry.id)).map(entry => world.iDB.remove(placeRecord(entry.id)))
             ])
-            store.set({ ...store.get(), allItems: items, cachedItems: items, allSyncState: 'ready' })
+            store.set({ ...store.get(), allItems: items, cachedItems: items, allSyncState: 'ready', allRefreshing: false })
+            return true
           } catch (error) {
-            store.set({ ...store.get(), allSyncState: 'error', allError: error?.message || '完整收藏載入失敗' })
+            const message = error?.message || '完整收藏載入失敗'
+            // 已有資料時保留畫面，只記錄錯誤；第一次載入失敗才進入 error 狀態
+            store.set({ ...store.get(), ...(background ? {} : { allSyncState: 'error' }), allRefreshing: false, allError: message })
+            return false
           }
         })().finally(() => { allHydrationPromise = null })
         return allHydrationPromise
       },
+      // 附近收藏同步：規則同 hydrateAll；已有附近清單時 force 只做背景更新，不把畫面切回 loading。回傳是否成功。
       async hydrate(store, { force = false, filters } = {}) {
         if (hydrationPromise) return hydrationPromise
-        if (store.get().hydrated && !force) return
+        if (store.get().hydrated && !force) return true
         if (filters) activeListFilters = { ...filters }
-        if (force) store.set({ ...store.get(), hydrated: false, syncState: 'loading', error: '' })
+        const background = store.get().syncState === 'ready'
+        if (force) store.set({ ...store.get(), ...(background ? { refreshing: true } : { hydrated: false, syncState: 'loading' }), error: '' })
         hydrationPromise = (async () => {
           try {
             const { items: remoteFavorites, meta, links } = await listFavorites(activeListFilters)
-            const items = await Promise.all(remoteFavorites.map(async remote => {
-              const id = backendPlaceId(remote)
-              const placeId = googlePlaceId(remote)
-              if (!id || !placeId) return null
-              const cached = await world.iDB.get(placeRecord(id)) || {}
-              const legacyDetails = await readLegacyGoogleDetails(placeId)
-              const item = normalizePlaceRecord(remote, {
-                ...cached,
-                google_details: cached.google_details || legacyDetails || {}
-              })
-              await world.iDB.save({ ...placeRecord(id), data: item })
-              return item
-            }))
-            store.set({ ...store.get(), items: items.filter(Boolean), meta, links, hydrated: true, syncState: 'ready' })
+            const current = store.get()
+            const { items, changed } = await mergeRemotePlaces(remoteFavorites, knownPlaceMap(current))
+            if (background && samePlaceList(items, current.items)) {
+              store.set({ ...store.get(), refreshing: false })
+              return true
+            }
+            await Promise.all(changed.map(item => world.iDB.save({ ...placeRecord(item.id), data: item })))
+            store.set({ ...store.get(), items, meta, links, hydrated: true, syncState: 'ready', refreshing: false })
+            return true
           } catch (error) {
-            store.set({ ...store.get(), hydrated: true, syncState: 'error', error: error?.message || '共同收藏載入失敗' })
+            const message = error?.message || '共同收藏載入失敗'
+            store.set({ ...store.get(), hydrated: true, ...(background ? {} : { syncState: 'error' }), refreshing: false, error: message })
+            return false
           }
         })().finally(() => { hydrationPromise = null })
         return hydrationPromise

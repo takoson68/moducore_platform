@@ -25,10 +25,12 @@ async function listFavoritesPages({ latitude, longitude, radius } = {}) {
   let firstLinks = null
   let lastPage = 1
   do {
-    const query = new URLSearchParams({ page: String(page) })
+    // 第一次不帶 page，後端會直接回傳全部收藏；僅在回應仍標示多頁時才補抓後續頁面，避免資料缺漏
+    const query = new URLSearchParams(page > 1 ? { page: String(page) } : {})
     if (Number.isFinite(latitude)) query.set('latitude', String(latitude))
     if (Number.isFinite(longitude)) query.set('longitude', String(longitude))
-    if (Number.isFinite(radius)) query.set('radius', String(radius))
+    // 合作方 API 以 radius_meters（公尺）作為位置篩選半徑；帶座標時為必填
+    if (Number.isFinite(radius)) query.set('radius_meters', String(radius))
     const payload = await requestPartnerApi(`/places?${query}`)
     items.push(...(Array.isArray(payload?.data) ? payload.data : []))
     if (page === 1) {
