@@ -51,8 +51,21 @@ const places = computed(() => {
     }
   })
 })
-const categoryPlaces = computed(() => places.value.filter(place => category.value === 'all' ||
-  (category.value === 'attraction' ? isSpotCategory(place.category) : !isSpotCategory(place.category))))
+// 主題篩選：只列出實際有店使用的主題；主題資料來自 Worker（經 Container 的 eatGoMapPlaceExtrasStore）
+const themeFilter = ref('all')
+const usedThemes = computed(() => {
+  if (!extrasStore) return []
+  const used = new Set(Object.values(extrasStore.state.items).flatMap(item => item.themes || []))
+  return extrasStore.state.themes.filter(theme => used.has(theme.id))
+})
+watch(usedThemes, themes => {
+  if (themeFilter.value !== 'all' && !themes.some(theme => theme.id === themeFilter.value)) themeFilter.value = 'all'
+})
+const categoryPlaces = computed(() => places.value
+  .filter(place => category.value === 'all' ||
+    (category.value === 'attraction' ? isSpotCategory(place.category) : !isSpotCategory(place.category)))
+  .filter(place => themeFilter.value === 'all' ||
+    (extrasStore?.state.items[String(place.id)]?.themes || []).includes(themeFilter.value)))
 const districtOptions = computed(() => rankingDistricts(categoryPlaces.value))
 const rows = computed(() => buildRegionRanking(categoryPlaces.value, { center: center.value, sort: sort.value, district: district.value }))
 const showingSnapshot = computed(() => listState.value !== 'ready' && places.value.length > 0)
@@ -202,6 +215,21 @@ main.ranking-page
           span.ranking-sort-face(aria-hidden="true") {{ SORT_LABELS[sort] }} ↓
           select(v-model="sort" aria-label="排序方式")
             option(v-for="(label, key) in SORT_LABELS" :key="key" :value="key" :disabled="key === 'distance' && !center") {{ label }}
+      .ranking-chips.ranking-themes(v-if="usedThemes.length" role="group" aria-label="篩選主題")
+        button(
+          type="button"
+          :class="{ active: themeFilter === 'all' }"
+          :aria-pressed="themeFilter === 'all'"
+          @click="themeFilter = 'all'"
+        ) 全部主題
+        button(
+          v-for="theme in usedThemes"
+          :key="theme.id"
+          type="button"
+          :class="{ active: themeFilter === theme.id }"
+          :aria-pressed="themeFilter === theme.id"
+          @click="themeFilter = theme.id"
+        ) # {{ theme.name }}
       .ranking-chips.ranking-districts(v-if="activeTab === 'rating' && districtOptions.length > 1" role="group" aria-label="篩選行政區")
         button(
           v-for="option in ['all', ...districtOptions]"
@@ -413,6 +441,14 @@ aside.ranking-prototype-note
 
 .ranking-chips button.active
   background: #e58a69
+  color: white
+
+.ranking-themes button
+  background: #e3eeea
+  color: #376768
+
+.ranking-themes button.active
+  background: #376768
   color: white
 
 .ranking-sort

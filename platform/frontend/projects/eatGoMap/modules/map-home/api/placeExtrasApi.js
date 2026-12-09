@@ -1,6 +1,6 @@
 import { getPartnerToken } from './partnerApi.js'
 
-// 我們自己的 eatGoMap Worker（新店探索／推薦標記、排行與投票）。以合作方 token 驗證身分；
+// 我們自己的 eatGoMap Worker（新店探索／推薦標記、排行與投票、主題）。以合作方 token 驗證身分；
 // 本機開發連 8790 的本機 Worker，部署後走同網域 /api。
 const WORKER_BASE = import.meta.env.DEV ? 'http://localhost:8790' : ''
 
@@ -26,13 +26,18 @@ async function requestWorker(path, options = {}) {
 
 export async function listPlaceExtras() {
   const payload = await requestWorker('/api/eatgomap/place-extras')
-  return { items: Array.isArray(payload?.items) ? payload.items : [], settings: payload?.settings || {} }
+  return {
+    items: Array.isArray(payload?.items) ? payload.items : [],
+    themes: Array.isArray(payload?.themes) ? payload.themes : [],
+    settings: payload?.settings || {}
+  }
 }
 
-export async function putPlaceMark(placeId, kind) {
+// 推薦需帶推薦指數 level（1 可以去、2 跟你說要去、3 必須去）；新店探索不帶
+export async function putPlaceMark(placeId, kind, level) {
   const payload = await requestWorker('/api/eatgomap/place-marks', {
     method: 'PUT',
-    body: JSON.stringify({ placeId, kind })
+    body: JSON.stringify(kind === 'recommend' ? { placeId, kind, level } : { placeId, kind })
   })
   return payload?.item
 }
@@ -62,4 +67,26 @@ export async function putPlaceVotes(placeId, votes) {
     method: 'PUT',
     body: JSON.stringify({ placeId, votes })
   })
+}
+
+export async function createTheme(name) {
+  const payload = await requestWorker('/api/eatgomap/themes', {
+    method: 'POST',
+    body: JSON.stringify({ name })
+  })
+  return payload?.theme
+}
+
+export async function putPlaceTheme(placeId, themeId) {
+  const payload = await requestWorker('/api/eatgomap/place-themes', {
+    method: 'PUT',
+    body: JSON.stringify({ placeId, themeId })
+  })
+  return payload?.item
+}
+
+export async function deletePlaceTheme(placeId, themeId) {
+  const query = new URLSearchParams({ placeId: String(placeId), themeId: String(themeId) })
+  const payload = await requestWorker(`/api/eatgomap/place-themes?${query}`, { method: 'DELETE' })
+  return payload?.item
 }

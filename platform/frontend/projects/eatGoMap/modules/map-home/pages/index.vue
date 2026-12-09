@@ -114,24 +114,54 @@ function hasMyMark(placeId, kind) {
   return placeMarks(placeId)[kind].some(mark => mark.user_id === currentPartnerUserId.value)
 }
 // 卡片上的標記摘要，例如「Tako 想吃 · Julie 推薦」
+// 推薦指數：彈窗由高到低列出；既有推薦未設定時視為「可以去」
+const RECOMMEND_LEVELS = [
+  { level: 3, label: '必須去' },
+  { level: 2, label: '跟你說要去' },
+  { level: 1, label: '可以去' }
+]
+function recommendLevelLabel(level) {
+  return RECOMMEND_LEVELS.find(option => option.level === Number(level))?.label || '可以去'
+}
+function myRecommendLevel(placeId) {
+  return placeMarks(placeId).recommend.find(mark => mark.user_id === currentPartnerUserId.value)?.level || null
+}
+// 推薦以「誰 + 指數」呈現，例如「Tako 必須去・Julie 可以去」
+function recommendText(marks) {
+  return marks.map(mark => `${markUserName(mark.user_id)} ${recommendLevelLabel(mark.level)}`).join('・')
+}
 function markSummary(placeId) {
   const marks = placeMarks(placeId)
-  return ['want', 'recommend']
-    .filter(kind => marks[kind].length)
-    .map(kind => `${marks[kind].map(mark => markUserName(mark.user_id)).join('、')} ${MARK_LABELS[kind]}`)
-    .join(' · ')
+  const parts = []
+  if (marks.want.length) parts.push(`${marks.want.map(mark => markUserName(mark.user_id)).join('、')} ${MARK_LABELS.want}`)
+  if (marks.recommend.length) parts.push(`推薦：${recommendText(marks.recommend)}`)
+  return parts.join(' · ')
 }
-async function toggleMark(place, kind) {
+async function saveMark(place, kind, enabled, level) {
   if (markSaving.value) return
   markSaving.value = kind
   markMessage.value = ''
   try {
-    await placeExtrasStore.setMark(place.id, kind, !hasMyMark(place.id, kind))
+    await placeExtrasStore.setMark(place.id, kind, enabled, level)
   } catch (error) {
     markMessage.value = error?.message || '標記失敗，請稍後再試。'
   } finally {
     markSaving.value = ''
   }
+}
+// 新店探索直接切換；推薦改由彈窗選擇指數
+const isRecommendPickerOpen = ref(false)
+function toggleMark(place, kind) {
+  if (kind === 'recommend') {
+    isRecommendPickerOpen.value = true
+    return
+  }
+  void saveMark(place, kind, !hasMyMark(place.id, kind))
+}
+// 點選指數或取消後立即存檔並關閉彈窗
+function chooseRecommendLevel(place, level) {
+  isRecommendPickerOpen.value = false
+  void saveMark(place, 'recommend', level !== null, level ?? undefined)
 }
 
 // 新店探索面板（地圖左下角入口），分兩個分頁：
@@ -176,11 +206,19 @@ function wishlistRowsFor(tab) {
       const times = relevant.map(mark => Date.parse(mark.created_at)).filter(Number.isFinite)
       const markedAt = times.length ? Math.min(...times) : null
       const [place] = displayFavorites([item])
-      const recommenders = relevant.map(mark => markUserName(mark.user_id)).join('、')
-      return place ? { place, eaten: ratedVisitAfter(placeId, markedAt, tab === 'explore'), markedAt, note: tab === 'explore' ? '想去' : `${recommenders} 推薦` } : null
+      const topLevel = tab === 'explore' ? 0 : Math.max(...relevant.map(mark => Number(mark.level) || 1))
+      // 推薦列最前面顯示推薦人頭像（依推薦先後，最多兩位）
+      const avatars = tab === 'explore' ? [] : relevant.slice(0, 2).map(mark => ({
+        userId: mark.user_id,
+        name: markUserName(mark.user_id),
+        icon: ratingIconForAvatarCode(placeExtrasStore.state.users[String(mark.user_id)]?.avatar_code ||
+          (mark.user_id === currentPartnerUserId.value ? memberStore.state.partnerUser?.avatar_code : ''))
+      }))
+      return place ? { place, eaten: ratedVisitAfter(placeId, markedAt, tab === 'explore'), markedAt, topLevel, avatars, note: tab === 'explore' ? '想去' : recommendText(relevant) } : null
     })
     .filter(Boolean)
-    .sort((a, b) => (b.markedAt || 0) - (a.markedAt || 0))
+    // 推薦依最高指數排序（必須去在前），同指數或新店探索依標記時間由新到舊
+    .sort((a, b) => b.topLevel - a.topLevel || (b.markedAt || 0) - (a.markedAt || 0))
 }
 const wishlistRows = computed(() => wishlistRowsFor(wishlistTab.value))
 const visibleWishlistRows = computed(() => wishlistRows.value.filter(row => showEatenWishlist.value || !row.eaten))
@@ -202,6 +240,53 @@ const visibleMarkKinds = computed(() => activityLoading.value || iCheckedInSelec
 function selectWishlistPlace(place) {
   isWishlistOpen.value = false
   void selectFavoritePlace(place)
+}
+
+// 主題：使用者自行新增的分類（火鍋、小吃…），存於我們的 Worker；一間店可有多個主題
+const isThemePickerOpen = ref(false)
+const newThemeName = ref('')
+const themeSaving = ref(false)
+const themeMessage = ref('')
+function placeThemes(placeId) {
+  const ids = placeExtrasStore.state.items[String(placeId)]?.themes || []
+  return ids.map(id => placeExtrasStore.state.themes.find(theme => theme.id === id)).filter(Boolean)
+}
+function availableThemes(placeId) {
+  const used = new Set(placeExtrasStore.state.items[String(placeId)]?.themes || [])
+  return placeExtrasStore.state.themes.filter(theme => !used.has(theme.id))
+}
+async function runThemeAction(action) {
+  if (themeSaving.value) return
+  themeSaving.value = true
+  themeMessage.value = ''
+  try {
+    await action()
+  } catch (error) {
+    themeMessage.value = error?.message || '主題更新失敗，請稍後再試。'
+  } finally {
+    themeSaving.value = false
+  }
+}
+function toggleThemePicker() {
+  isThemePickerOpen.value = !isThemePickerOpen.value
+  themeMessage.value = ''
+  if (isThemePickerOpen.value) void placeExtrasStore.hydrate()
+}
+function addThemeToPlace(place, theme) {
+  void runThemeAction(() => placeExtrasStore.setPlaceTheme(place.id, theme.id, true))
+}
+function removeThemeFromPlace(place, theme) {
+  void runThemeAction(() => placeExtrasStore.setPlaceTheme(place.id, theme.id, false))
+}
+// 新增主題後直接套用到目前這間店；同名主題由後端沿用既有的
+function createAndAddTheme(place) {
+  const name = newThemeName.value.trim()
+  if (!name) return
+  void runThemeAction(async () => {
+    const theme = await placeExtrasStore.createTheme(name)
+    await placeExtrasStore.setPlaceTheme(place.id, theme.id, true)
+    newThemeName.value = ''
+  })
 }
 
 // 其他模組可用 place 參數（後端 Place id）要求開啟某間收藏的卡片，例如排行頁點選店家。
@@ -247,6 +332,13 @@ const isSearching = ref(false)
 const searchMessage = ref('')
 const searchedPlace = ref(null)
 const selectedFavoriteId = ref(null)
+// 切換店家時收起主題選單
+watch(selectedFavoriteId, () => {
+  isRecommendPickerOpen.value = false
+  isThemePickerOpen.value = false
+  newThemeName.value = ''
+  themeMessage.value = ''
+})
 const favoriteDetailTab = ref('comments')
 const isCreatingCheckIn = ref(false)
 const editingCheckInId = ref(null)
@@ -1733,7 +1825,9 @@ main.map-home
           ol.wishlist-list(v-else-if="visibleWishlistRows.length")
             li(v-for="row in visibleWishlistRows" :key="row.place.id")
               button.wishlist-row(type="button" :class="{ eaten: row.eaten }" @click="selectWishlistPlace(row.place)")
-                img.wishlist-marker(:src="markerAssetForPlace(row.place)" alt="" aria-hidden="true")
+                span.wishlist-avatars(v-if="row.avatars.length" :class="{ pair: row.avatars.length > 1 }" :aria-label="`推薦人：${row.avatars.map(avatar => avatar.name).join('、')}`")
+                  img(v-for="avatar in row.avatars" :key="avatar.userId" :src="avatar.icon" alt="")
+                img.wishlist-marker(v-else :src="markerAssetForPlace(row.place)" alt="" aria-hidden="true")
                 span.wishlist-text
                   strong {{ row.place.displayName }}
                   span.wishlist-meta
@@ -1784,9 +1878,21 @@ main.map-home
             @click="toggleMark(selectedFavorite, kind)"
           )
             template(v-if="kind === 'want'") {{ hasMyMark(selectedFavorite.id, 'want') ? '🧭 在新店探索' : '＋ 加入新店探索' }}
-            template(v-else) {{ hasMyMark(selectedFavorite.id, 'recommend') ? '👍 已推薦' : '推薦' }}
+            template(v-else) {{ myRecommendLevel(selectedFavorite.id) ? `👍 ${recommendLevelLabel(myRecommendLevel(selectedFavorite.id))}` : '推薦' }}
           span.favorite-mark-summary(v-if="markSummary(selectedFavorite.id)") {{ markSummary(selectedFavorite.id) }}
           span.favorite-mark-error(v-if="markMessage" role="alert") {{ markMessage }}
+        .recommend-picker-backdrop(v-if="isRecommendPickerOpen" @click.self="isRecommendPickerOpen = false")
+          .recommend-picker(role="dialog" aria-modal="true" aria-label="選擇推薦指數")
+            strong 推薦指數
+            button.recommend-level(
+              v-for="option in RECOMMEND_LEVELS"
+              :key="option.level"
+              type="button"
+              :class="[`level-${option.level}`, { active: myRecommendLevel(selectedFavorite.id) === option.level }]"
+              @click="chooseRecommendLevel(selectedFavorite, option.level)"
+            ) {{ option.label }}
+            button.recommend-cancel(v-if="myRecommendLevel(selectedFavorite.id)" type="button" @click="chooseRecommendLevel(selectedFavorite, null)") 取消推薦
+            button.recommend-close(type="button" @click="isRecommendPickerOpen = false") 關閉
 
         nav.favorite-detail-tabs(role="tablist" aria-label="地點內容")
           button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'info'" :class="{ active: favoriteDetailTab === 'info' }" @click="favoriteDetailTab = 'info'") 資訊
@@ -1809,6 +1915,28 @@ main.map-home
             div
               strong 收藏備註
               p {{ selectedFavorite.personalNote || '還沒有留言，之後可以在收藏清單新增自己的備註。' }}
+          .favorite-info-row
+            span.detail-icon #
+            div.favorite-theme-block
+              strong 主題
+              .favorite-theme-chips
+                span.favorite-theme-chip(v-for="theme in placeThemes(selectedFavorite.id)" :key="theme.id")
+                  | {{ theme.name }}
+                  button(type="button" :aria-label="`拿掉主題 ${theme.name}`" :disabled="themeSaving" @click="removeThemeFromPlace(selectedFavorite, theme)") ×
+                button.favorite-theme-add(type="button" :aria-expanded="isThemePickerOpen" @click="toggleThemePicker") {{ isThemePickerOpen ? '完成' : '＋ 主題' }}
+              .favorite-theme-picker(v-if="isThemePickerOpen")
+                .favorite-theme-options(v-if="availableThemes(selectedFavorite.id).length")
+                  button(
+                    v-for="theme in availableThemes(selectedFavorite.id)"
+                    :key="theme.id"
+                    type="button"
+                    :disabled="themeSaving"
+                    @click="addThemeToPlace(selectedFavorite, theme)"
+                  ) ＋ {{ theme.name }}
+                form.favorite-theme-new(@submit.prevent="createAndAddTheme(selectedFavorite)")
+                  input(v-model="newThemeName" type="text" maxlength="20" placeholder="新增主題，例如：火鍋" aria-label="新增主題名稱")
+                  button(type="submit" :disabled="themeSaving || !newThemeName.trim()") 新增
+              p.favorite-theme-error(v-if="themeMessage" role="alert") {{ themeMessage }}
         p.activity-state(v-if="activityLoading") 正在讀取打卡與留言…
         p.activity-state.error(v-else-if="activityError" role="alert") {{ activityError }}
 
@@ -3467,6 +3595,163 @@ main.map-home
   line-height: 1
   cursor: pointer
 
+// 推薦指數彈窗：覆蓋整張地點卡片，點背景或關閉即收起
+.recommend-picker-backdrop
+  position: absolute
+  z-index: 5
+  inset: 0
+  display: grid
+  place-items: center
+  padding: 16px
+  background: rgba(19, 39, 39, .35)
+
+.recommend-picker
+  width: min(260px, 100%)
+  display: grid
+  gap: 8px
+  padding: 16px
+  border-radius: 18px
+  background: #fffdf9
+  box-shadow: 0 15px 38px rgba(29, 48, 48, .3)
+  text-align: center
+
+.recommend-picker strong
+  color: var(--egm-green-900)
+  font-size: 15px
+
+.recommend-level
+  padding: 11px
+  border: 2px solid transparent
+  border-radius: 12px
+  color: white
+  font-size: 15px
+  font-weight: 900
+  cursor: pointer
+
+.recommend-level.level-3
+  background: #d9573c
+
+.recommend-level.level-2
+  background: #e58a69
+
+.recommend-level.level-1
+  background: #f0b49b
+  color: #6f3b26
+
+.recommend-level.active
+  border-color: var(--egm-green-900)
+  box-shadow: inset 0 0 0 2px white
+
+.recommend-cancel, .recommend-close
+  padding: 8px
+  border: 0
+  border-radius: 10px
+  background: none
+  color: #6f7b78
+  font-size: 13px
+  font-weight: 700
+  cursor: pointer
+
+.recommend-cancel
+  color: #c4513c
+
+.favorite-theme-block
+  min-width: 0
+  flex: 1
+
+.favorite-theme-chips
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+  margin-top: 4px
+
+.favorite-theme-chip
+  display: inline-flex
+  align-items: center
+  gap: 2px
+  padding: 3px 4px 3px 10px
+  border-radius: 999px
+  background: #e3eeea
+  color: var(--egm-green-900)
+  font-size: 12px
+  font-weight: 800
+
+.favorite-theme-chip button
+  width: 20px
+  height: 20px
+  padding: 0
+  border: 0
+  border-radius: 50%
+  background: none
+  color: #58635f
+  font-size: 14px
+  line-height: 1
+  cursor: pointer
+
+.favorite-theme-add
+  padding: 3px 10px
+  border: 1px dashed #5b8383
+  border-radius: 999px
+  background: white
+  color: var(--egm-green-800)
+  font-size: 12px
+  font-weight: 800
+  cursor: pointer
+
+.favorite-theme-picker
+  display: grid
+  gap: 8px
+  margin-top: 8px
+  padding: 8px
+  border-radius: 12px
+  background: #f6f5f0
+
+.favorite-theme-options
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+
+.favorite-theme-options button
+  padding: 4px 10px
+  border: 0
+  border-radius: 999px
+  background: white
+  color: var(--egm-green-800)
+  font-size: 12px
+  font-weight: 700
+  cursor: pointer
+
+.favorite-theme-new
+  display: grid
+  grid-template-columns: minmax(0, 1fr) auto
+  gap: 6px
+
+// 16px 避免 iOS 聚焦時自動放大
+.favorite-theme-new input
+  min-width: 0
+  padding: 6px 10px
+  border: 1px solid #d9dcd7
+  border-radius: 10px
+  font-size: 16px
+
+.favorite-theme-new button
+  padding: 6px 14px
+  border: 0
+  border-radius: 10px
+  background: var(--egm-green-800)
+  color: white
+  font-weight: 800
+  cursor: pointer
+
+.favorite-theme-new button:disabled
+  opacity: .5
+  cursor: default
+
+.favorite-theme-error
+  margin: 6px 0 0
+  color: #c4513c
+  font-size: 11px
+
 .rating-hint
   display: block
   margin: 2px 0 4px
@@ -3535,6 +3820,31 @@ main.map-home
   width: 38px
   height: 38px
   object-fit: contain
+
+.wishlist-avatars
+  position: relative
+  width: 38px
+  height: 38px
+
+.wishlist-avatars img
+  position: absolute
+  top: 0
+  left: 0
+  width: 38px
+  height: 38px
+  border: 2px solid #fffdf9
+  border-radius: 50%
+  background: #f3e7dc
+  object-fit: contain
+
+// 兩位推薦人時縮小並錯開疊放
+.wishlist-avatars.pair img
+  width: 28px
+  height: 28px
+
+.wishlist-avatars.pair img:last-child
+  top: 10px
+  left: 10px
 
 .wishlist-text
   display: grid

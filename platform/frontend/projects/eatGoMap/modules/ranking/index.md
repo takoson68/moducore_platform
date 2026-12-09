@@ -15,6 +15,7 @@
 - 不引用其他模組的內部程式。收藏與登入資料經 Container 取得：先以 `world.hasStore` 確認 `eatGoMapFavoriteStore`、`eatGoMapMemberStore` 存在，缺席時顯示無法使用，不讓頁面錯誤。
 - 收藏清單使用 Store 的完整清單 `allItems`；後端尚未回應時先顯示 `cachedItems` 快照並標示。評分頭像透過 `eatGoMapFavoriteStore.listAllCheckIns()` 讀取全部打卡，失敗時退回星號。
 - 票選資料經 Container 的 `eatGoMapPlaceExtrasStore` 讀寫（`setRanked`、`setVotes`），缺席時顯示票選無法使用；加入排行、票數上限與移出規則一律由 Worker 裁決，前端只做按鈕停用等輔助。
+- 主題篩選套用到評分榜與票選榜，只列出實際有店使用的主題；主題資料經 Container 的 `eatGoMapPlaceExtrasStore` 取得。
 - 位置只在進入頁面時以低精度定位取得一次，用於距離排序；未授權時停用依距離排序。
 - 點選店家以 `/?place=<後端 Place id>` 回到地圖，由 `map-home` 開啟該收藏卡片。
 - 頭像與標記圖示複製自 `map-home/assets`，以維持模組互不依賴。

@@ -9,7 +9,7 @@
 1. `partnerApi.js`：使用者清單、登入、`/me`、token 保存及撤銷。
 2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除、批次匯入請求及分頁回應。
 3. `activityApi.js`：Check-in CRUD 與 Place 留言讀取、新增、修改、刪除；列表自動讀完分頁。
-4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的新店探索／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`），以合作方 token 驗證；本機開發連 `http://localhost:8790`，需先在 `platform/worker` 執行 `npm run dev:eatgomap`（新增 Migration 後先執行 `npm run db:migrate:eatgomap:local`），本機 D1 與 Staging 資料分開。
+4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的新店探索／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`、`POST /api/eatgomap/themes`、`PUT`／`DELETE /api/eatgomap/place-themes`），以合作方 token 驗證；本機開發連 `http://localhost:8790`，需先在 `platform/worker` 執行 `npm run dev:eatgomap`（新增 Migration 後先執行 `npm run db:migrate:eatgomap:local`），本機 D1 與 Staging 資料分開。
 5. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
 ## 邊界
@@ -34,3 +34,5 @@
 - `eatGoMapFavoriteStore.listAllCheckIns()` 以不帶篩選的 `GET /check-ins` 讀取全部共同打卡（實測回傳兩位使用者的紀錄），供排行模組經 Container 顯示各地點給分最高者頭像；結果不寫入 Store。
 - 地點詳情的「打卡」以 `GET /check-ins?place_id={id}` 讀取；建立支援 realtime／backfill，前端評分只送 1–5 整數，心得最多 2,000 字。只有作者本人顯示修改與刪除操作。
 - 地點詳情的「留言」使用 `/places/{place}/comments`；`content` 最多 2,000 字，列表依後端排序顯示，只有作者本人顯示修改與刪除操作。
+- 主題由使用者自行新增（名稱 1～20 字、不分大小寫唯一，同名沿用既有），一間店可有多個主題，任何人可加上或拿掉；第一版不提供主題改名與刪除。卡片「資訊」分頁可貼主題，排行頁依主題篩選。
+- 推薦需帶推薦指數 `level`（1 可以去、2 跟你說要去、3 必須去），可重送修改；新店探索不帶指數（帶了回 422）。卡片按「推薦」開啟彈窗選指數，點選即存檔關閉；「推薦」分頁依最高指數排序，列首顯示推薦人頭像。Migration 0009 將既有推薦預設為「可以去」。

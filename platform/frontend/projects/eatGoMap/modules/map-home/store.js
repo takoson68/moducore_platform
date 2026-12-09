@@ -2,7 +2,7 @@ import world from '@/world.js'
 import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
 import { getPartnerMe, listPartnerUsers, loginPartnerUser, revokePartnerToken } from './api/partnerApi.js'
 import { listCheckIns } from './api/activityApi.js'
-import { deletePlaceMark, deletePlaceRanking, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceVotes } from './api/placeExtrasApi.js'
+import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes } from './api/placeExtrasApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
 const PLACE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -231,7 +231,7 @@ export function createEatGoMapMapPreferenceStore() {
   })
 }
 
-// 店的附加屬性（新店探索／推薦標記、排行與記名投票）：事實來源是我們的 eatGoMap Worker，Store 只保存 API 回應。
+// 店的附加屬性（新店探索／推薦標記、排行與記名投票、主題）：事實來源是我們的 eatGoMap Worker，Store 只保存 API 回應。
 // items 以合作方 Place id 為 key：{ [placeId]: { want: [...], recommend: [...], ranking: { ranked, ranked_by, votes, total_votes } } }
 export const PLACE_MARK_KINDS = ['want', 'recommend']
 const DEFAULT_VOTING = { votes_per_user: 20, max_votes_per_place: 5 }
@@ -247,7 +247,8 @@ function marksFromItem(item) {
       ranked_by: ranking.ranked_by ?? null,
       votes: Array.isArray(ranking.votes) ? ranking.votes : [],
       total_votes: Number(ranking.total_votes) || 0
-    }
+    },
+    themes: Array.isArray(item?.themes) ? item.themes.map(Number) : []
   }
 }
 
@@ -260,7 +261,7 @@ export function createEatGoMapPlaceExtrasStore() {
   let hydration = null
   return world.createStore({
     name: 'eatGoMapPlaceExtrasStore',
-    defaultValue: { items: {}, users: {}, voting: DEFAULT_VOTING, syncState: 'idle', error: '' },
+    defaultValue: { items: {}, themes: [], users: {}, voting: DEFAULT_VOTING, syncState: 'idle', error: '' },
     actions: {
       // 讀取全部標記；同時取得合作方使用者清單，用來把 user id 顯示成名字
       async hydrate(store) {
@@ -268,12 +269,13 @@ export function createEatGoMapPlaceExtrasStore() {
         if (store.get().syncState !== 'ready') store.set({ ...store.get(), syncState: 'loading', error: '' })
         hydration = (async () => {
           try {
-            const [{ items, settings }, users] = await Promise.all([listPlaceExtras(), listPartnerUsers().catch(() => [])])
+            const [{ items, themes, settings }, users] = await Promise.all([listPlaceExtras(), listPartnerUsers().catch(() => [])])
             const nextItems = Object.fromEntries(items.map(item => [String(item.place_id), marksFromItem(item)]))
             const nextUsers = Object.fromEntries(users.map(user => [String(user.id), user]))
             store.set({
               ...store.get(),
               items: nextItems,
+              themes,
               users: Object.keys(nextUsers).length ? nextUsers : store.get().users,
               voting: votingFrom(settings, store.get().voting),
               syncState: 'ready',
@@ -287,16 +289,30 @@ export function createEatGoMapPlaceExtrasStore() {
         })().finally(() => { hydration = null })
         return hydration
       },
-      // 切換自己對某間店的標記；成功後以後端回傳的該店標記取代，不先做本機假更新
-      async setMark(store, placeId, kind, enabled) {
+      // 切換自己對某間店的標記（推薦需帶推薦指數）；成功後以後端回傳的該店標記取代，不先做本機假更新
+      async setMark(store, placeId, kind, enabled, level) {
         if (!PLACE_MARK_KINDS.includes(kind)) throw new Error('標記種類錯誤')
-        const item = enabled ? await putPlaceMark(placeId, kind) : await deletePlaceMark(placeId, kind)
+        const item = enabled ? await putPlaceMark(placeId, kind, level) : await deletePlaceMark(placeId, kind)
         store.set({ ...store.get(), items: { ...store.get().items, [String(placeId)]: marksFromItem(item) } })
         return item
       },
       // 加入或移出排行（加入限已打卡；移出限零票，由後端裁決）
       async setRanked(store, placeId, enabled) {
         const item = enabled ? await putPlaceRanking(placeId) : await deletePlaceRanking(placeId)
+        store.set({ ...store.get(), items: { ...store.get().items, [String(placeId)]: marksFromItem(item) } })
+        return item
+      },
+      // 新增主題（同名沿用既有），回傳主題物件並加入清單
+      async createTheme(store, name) {
+        const theme = await createTheme(name)
+        if (theme && !store.get().themes.some(entry => entry.id === theme.id)) {
+          store.set({ ...store.get(), themes: [...store.get().themes, theme] })
+        }
+        return theme
+      },
+      // 替店加上或拿掉主題
+      async setPlaceTheme(store, placeId, themeId, enabled) {
+        const item = enabled ? await putPlaceTheme(placeId, themeId) : await deletePlaceTheme(placeId, themeId)
         store.set({ ...store.get(), items: { ...store.get().items, [String(placeId)]: marksFromItem(item) } })
         return item
       },

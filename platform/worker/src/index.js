@@ -3,7 +3,8 @@ import { listEmployees, createEmployee, updateEmployee, deleteEmployee } from '.
 import { listEatGoMapFavorites, createEatGoMapFavorite, deleteEatGoMapFavorite } from './eatgomap-favorites.js'
 import {
   listEatGoMapPlaceExtras, putEatGoMapPlaceMark, deleteEatGoMapPlaceMark,
-  putEatGoMapPlaceRanking, deleteEatGoMapPlaceRanking, putEatGoMapPlaceVotes
+  putEatGoMapPlaceRanking, deleteEatGoMapPlaceRanking, putEatGoMapPlaceVotes,
+  createEatGoMapTheme, putEatGoMapPlaceTheme, deleteEatGoMapPlaceTheme
 } from './eatgomap-place-extras.js'
 import { errorResponse, HttpError, json } from './response.js'
 import { getYiLyReading } from './yi-ly-corpus.js'
@@ -24,6 +25,8 @@ const routes = new Map([
   ['/api/eatgomap/place-marks', { PUT: putEatGoMapPlaceMark, DELETE: deleteEatGoMapPlaceMark }],
   ['/api/eatgomap/place-ranking', { PUT: putEatGoMapPlaceRanking, DELETE: deleteEatGoMapPlaceRanking }],
   ['/api/eatgomap/place-votes', { PUT: putEatGoMapPlaceVotes }],
+  ['/api/eatgomap/themes', { POST: createEatGoMapTheme }],
+  ['/api/eatgomap/place-themes', { PUT: putEatGoMapPlaceTheme, DELETE: deleteEatGoMapPlaceTheme }],
   ['/api/yijing/reading', { GET: getYiLyReading }],
   ['/api/health', { GET: healthResponse }],
   ['/api/login', { POST: login }],
