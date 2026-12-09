@@ -98,7 +98,10 @@ function applyRouteSearch() {
 function goBackToReturnPath() {
   if (returnPath.value) router.push(returnPath.value)
 }
-const distance = ref('附近 1 公里')
+// 地圖附近收藏半徑（公里）；以下拉選單選擇，選項較多時不必反覆點選循環
+const DISTANCE_OPTIONS_KM = [1, 3, 5, 10, 20, 100]
+const selectedDistanceKm = ref(1)
+const distance = computed(() => `附近 ${selectedDistanceKm.value} 公里`)
 const currentCoordinates = ref(null)
 const favoriteLocationState = ref('loading')
 const favoriteLocationSource = ref('none')
@@ -830,7 +833,7 @@ function cycleMapMode() {
 }
 
 function selectedRadiusKm() {
-  return Number(distance.value.match(/\d+/)?.[0]) || 1
+  return selectedDistanceKm.value
 }
 
 function selectedRadiusMeters() {
@@ -950,10 +953,10 @@ function handleFavoriteMutation() {
   void synchronizeFavorites('mutation')
 }
 
-async function cycleDistance() {
-  const distances = ['附近 1 公里', '附近 3 公里', '附近 5 公里']
-  const currentIndex = distances.indexOf(distance.value)
-  distance.value = distances[(currentIndex + 1) % distances.length]
+async function changeDistance(event) {
+  const km = Number(event.target.value)
+  if (!DISTANCE_OPTIONS_KM.includes(km) || km === selectedDistanceKm.value) return
+  selectedDistanceKm.value = km
   if (currentCoordinates.value) {
     try {
       const synced = await refreshFavoritesForLocation(currentCoordinates.value)
@@ -1469,9 +1472,11 @@ main.map-home
             )
               img.filter-chip-icon(:src="mapModeIcon" alt="" aria-hidden="true" :class="{ 'filter-chip-icon-brand': activeMode === 'all' }")
               span {{ MAP_MODE_LABELS[activeMode] }}
-            button.filter-chip.distance-chip(type="button" @click="cycleDistance")
-              | {{ distance }}
+            label.filter-chip.distance-chip
+              span(aria-hidden="true") {{ distance }}
               span.chevron(aria-hidden="true")
+              select.distance-select(:value="selectedDistanceKm" aria-label="附近收藏顯示半徑" @change="changeDistance")
+                option(v-for="km in DISTANCE_OPTIONS_KM" :key="km" :value="km") 附近 {{ km }} 公里
         .search-row
           .search-area
             label.search-box
@@ -2277,6 +2282,24 @@ main.map-home
 
 .filter-chip-icon-brand
   border-radius: 6px
+
+.distance-chip
+  position: relative
+  cursor: pointer
+
+// 原生選單覆蓋在膠囊上且透明，手機點選時開啟系統選擇器，外觀仍維持膠囊樣式
+.distance-select
+  position: absolute
+  inset: 0
+  width: 100%
+  height: 100%
+  opacity: 0
+  cursor: pointer
+  font-size: 16px
+
+.distance-chip:focus-within
+  outline: 2px solid var(--egm-green-900)
+  outline-offset: 2px
 
 .chevron
   width: 7px
