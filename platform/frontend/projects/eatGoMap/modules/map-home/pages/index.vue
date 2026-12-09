@@ -136,7 +136,7 @@ async function toggleMark(place, kind) {
 
 // 新店探索面板（地圖左下角入口），分兩個分頁：
 // - 新店探索：我標記想去（kind=want）的店；我在標記之後留下有評分的打卡即收起
-// - 推薦給我：對方推薦（kind=recommend）的店；我在推薦之後留下有評分的打卡即收起
+// - 推薦：兩人共用的候選清單（kind=recommend，含自己推薦的），用來挑一間去吃；推薦之後任何人留下有評分的打卡即收起
 // 「吃過」以有評分的打卡為準（只打卡沒評分不算）；資料保留在後端，只控制顯示。
 const isWishlistOpen = ref(false)
 const wishlistTab = ref('explore')
@@ -150,10 +150,14 @@ function isMyRatedCheckIn(checkIn) {
   return Number(checkIn?.user?.id) === currentPartnerUserId.value &&
     checkIn?.personal_rating !== null && checkIn?.personal_rating !== undefined
 }
-function iVisitedAfter(placeId, markedAt) {
+function isRatedCheckIn(checkIn) {
+  return checkIn?.personal_rating !== null && checkIn?.personal_rating !== undefined
+}
+// onlyMe：新店探索只看本人；推薦是共用清單，看任何人
+function ratedVisitAfter(placeId, markedAt, onlyMe) {
   return markedAt !== null && wishlistCheckIns.value.some(checkIn =>
     String(checkIn?.place?.id ?? checkIn?.place_id) === placeId &&
-    isMyRatedCheckIn(checkIn) &&
+    (onlyMe ? isMyRatedCheckIn(checkIn) : isRatedCheckIn(checkIn)) &&
     (visitedTime(checkIn) ?? 0) > markedAt)
 }
 function wishlistRowsFor(tab) {
@@ -162,15 +166,18 @@ function wishlistRowsFor(tab) {
   return Object.entries(placeExtrasStore.state.items)
     .map(([placeId, marks]) => {
       const item = favorites.get(placeId)
+      // 新店探索只放本人沒吃過的店：本人在此店有任何評分打卡就完全不列出（不提供切換顯示）
+      if (tab === 'explore' && wishlistCheckIns.value.some(checkIn =>
+        String(checkIn?.place?.id ?? checkIn?.place_id) === placeId && isMyRatedCheckIn(checkIn))) return null
       const relevant = tab === 'explore'
         ? marks.want.filter(mark => mark.user_id === me)
-        : marks.recommend.filter(mark => mark.user_id !== me)
+        : marks.recommend
       if (!item || !relevant.length) return null
       const times = relevant.map(mark => Date.parse(mark.created_at)).filter(Number.isFinite)
       const markedAt = times.length ? Math.min(...times) : null
       const [place] = displayFavorites([item])
       const recommenders = relevant.map(mark => markUserName(mark.user_id)).join('、')
-      return place ? { place, eaten: iVisitedAfter(placeId, markedAt), markedAt, note: tab === 'explore' ? '想去' : `${recommenders} 推薦` } : null
+      return place ? { place, eaten: ratedVisitAfter(placeId, markedAt, tab === 'explore'), markedAt, note: tab === 'explore' ? '想去' : `${recommenders} 推薦` } : null
     })
     .filter(Boolean)
     .sort((a, b) => (b.markedAt || 0) - (a.markedAt || 0))
@@ -190,10 +197,8 @@ async function toggleWishlist() {
 }
 // 新店探索只收本人沒吃過（沒有評分過）的店；卡片依已讀取的打卡紀錄停用加入按鈕（後端仍會再檢查）
 const iCheckedInSelected = computed(() => selectedCheckIns.value.some(isMyRatedCheckIn))
-function markButtonDisabled(kind) {
-  if (markSaving.value) return true
-  return kind === 'want' && !hasMyMark(selectedFavorite.value?.id, 'want') && iCheckedInSelected.value
-}
+// 本人評分過的店不顯示「新店探索」按鈕；打卡紀錄讀取完成前也先不顯示，避免判斷前誤按
+const visibleMarkKinds = computed(() => activityLoading.value || iCheckedInSelected.value ? ['recommend'] : ['want', 'recommend'])
 function selectWishlistPlace(place) {
   isWishlistOpen.value = false
   void selectFavoritePlace(place)
@@ -1720,7 +1725,7 @@ main.map-home
             button.wishlist-close(type="button" aria-label="關閉新店探索" @click="isWishlistOpen = false") ×
           .wishlist-tabs(role="tablist" aria-label="名單分類")
             button(type="button" role="tab" :class="{ active: wishlistTab === 'explore' }" :aria-selected="wishlistTab === 'explore'" @click="wishlistTab = 'explore'") 新店探索 {{ wishlistTabCounts.explore }}
-            button(type="button" role="tab" :class="{ active: wishlistTab === 'recommended' }" :aria-selected="wishlistTab === 'recommended'" @click="wishlistTab = 'recommended'") 推薦給我 {{ wishlistTabCounts.recommended }}
+            button(type="button" role="tab" :class="{ active: wishlistTab === 'recommended' }" :aria-selected="wishlistTab === 'recommended'" @click="wishlistTab = 'recommended'") 推薦 {{ wishlistTabCounts.recommended }}
           label.wishlist-eaten-toggle(v-if="eatenWishlistCount")
             input(v-model="showEatenWishlist" type="checkbox")
             span 顯示已吃過的店
@@ -1735,7 +1740,7 @@ main.map-home
                     span(v-if="row.eaten") 已吃過 ·
                     | {{ row.note }}
                 span.wishlist-chevron(aria-hidden="true") ›
-          p.wishlist-empty(v-else) {{ placeExtrasStore.state.syncState === 'loading' ? '載入中…' : wishlistTab === 'explore' ? '還沒有想去的新店。打開還沒吃過的收藏店家，按「加入新店探索」。' : '對方還沒有推薦店家給你。' }}
+          p.wishlist-empty(v-else) {{ placeExtrasStore.state.syncState === 'loading' ? '載入中…' : wishlistTab === 'explore' ? '還沒有想去的新店。打開還沒吃過的收藏店家，按「加入新店探索」。' : '暫無推薦' }}
         //- 新店探索入口（原皇冠位置）；排行改由底部導覽「排行」進入
         button.ranking-fab(
           type="button"
@@ -1770,19 +1775,17 @@ main.map-home
         //- 新店探索／推薦：已收藏的店才會出現在這張卡片，因此按鈕只在收藏後顯示
         .favorite-mark-bar
           button.favorite-mark-button(
-            v-for="kind in ['want', 'recommend']"
+            v-for="kind in visibleMarkKinds"
             :key="kind"
             type="button"
             :class="{ active: hasMyMark(selectedFavorite.id, kind), [kind]: true }"
             :aria-pressed="hasMyMark(selectedFavorite.id, kind)"
-            :disabled="markButtonDisabled(kind)"
-            :title="kind === 'want' && markButtonDisabled('want') && !markSaving ? '你已經評分過這間店，新店探索只收還沒吃過的店' : ''"
+            :disabled="Boolean(markSaving)"
             @click="toggleMark(selectedFavorite, kind)"
           )
             template(v-if="kind === 'want'") {{ hasMyMark(selectedFavorite.id, 'want') ? '🧭 在新店探索' : '＋ 加入新店探索' }}
             template(v-else) {{ hasMyMark(selectedFavorite.id, 'recommend') ? '👍 已推薦' : '推薦' }}
           span.favorite-mark-summary(v-if="markSummary(selectedFavorite.id)") {{ markSummary(selectedFavorite.id) }}
-          span.favorite-mark-summary(v-else-if="iCheckedInSelected && !hasMyMark(selectedFavorite.id, 'want')") 你已吃過（有評分），不列入新店探索
           span.favorite-mark-error(v-if="markMessage" role="alert") {{ markMessage }}
 
         nav.favorite-detail-tabs(role="tablist" aria-label="地點內容")
