@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ProjectIndexedDbBackups, handleIndexedDbBackups, isLocalBackupRequest } from '../src/indexeddb-backups.js'
 import { authenticateEatGoMapPartner } from '../src/index.js'
+import { clearEatGoMapIdentityCache } from '../src/eatgomap-partner.js'
 
 function runtime(failChunk = false) {
   const objects = new Map()
@@ -75,8 +76,9 @@ test('eatGoMap 公開備份以合作方 me 驗證 Bearer Token', async () => {
     return Response.json({ data: { id: 9, display_name: 'Julie', avatar_code: 'julie' } })
   })
   assert.equal(forwarded, 'Bearer partner-token')
-  assert.deepEqual(identity, { username: 'Julie' })
+  assert.deepEqual(identity, { username: 'Julie', id: 9 })
   await assert.rejects(authenticateEatGoMapPartner(new Request(request.url), {}, async () => Response.json({})), error => error.status === 401)
+  clearEatGoMapIdentityCache()
   await assert.rejects(authenticateEatGoMapPartner(request, {}, async () => Response.json({ message: 'Unauthenticated.' }, { status: 401 })), error => error.status === 401)
 })
 

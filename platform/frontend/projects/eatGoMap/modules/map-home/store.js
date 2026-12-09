@@ -1,6 +1,8 @@
 import world from '@/world.js'
 import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
 import { getPartnerMe, listPartnerUsers, loginPartnerUser, revokePartnerToken } from './api/partnerApi.js'
+import { listCheckIns } from './api/activityApi.js'
+import { deletePlaceMark, listPlaceExtras, putPlaceMark } from './api/placeExtrasApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
 const PLACE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -208,6 +210,73 @@ export const eatGoMapMembers = [
   { id: 'male', label: 'Tako', avatarCode: 'tako' },
   { id: 'female', label: 'Julie', avatarCode: 'julie' }
 ]
+
+// 地圖個人偏好：只影響本機畫面、不需兩人共用，存於瀏覽器 localStorage；重新開頁沿用上次選擇
+export const MAP_DISTANCE_OPTIONS_KM = [1, 3, 5, 10, 20, 100]
+export const MAP_MODE_SEQUENCE = ['all', 'food', 'attraction']
+
+export function createEatGoMapMapPreferenceStore() {
+  return world.createStore({
+    name: 'eatGoMapMapPreferenceStore',
+    storageKey: 'eatGoMap:map-preferences',
+    defaultValue: { radiusKm: 1, mapMode: 'all' },
+    actions: {
+      setRadiusKm(store, radiusKm) {
+        if (MAP_DISTANCE_OPTIONS_KM.includes(radiusKm)) store.set({ ...store.get(), radiusKm })
+      },
+      setMapMode(store, mapMode) {
+        if (MAP_MODE_SEQUENCE.includes(mapMode)) store.set({ ...store.get(), mapMode })
+      }
+    }
+  })
+}
+
+// 店的附加屬性（待吃／推薦標記）：事實來源是我們的 eatGoMap Worker，Store 只保存 API 回應。
+// items 以合作方 Place id 為 key：{ [placeId]: { want: [{ user_id, created_at }], recommend: [...] } }
+export const PLACE_MARK_KINDS = ['want', 'recommend']
+
+function marksFromItem(item) {
+  const marks = item?.marks || {}
+  return {
+    want: Array.isArray(marks.want) ? marks.want : [],
+    recommend: Array.isArray(marks.recommend) ? marks.recommend : []
+  }
+}
+
+export function createEatGoMapPlaceExtrasStore() {
+  let hydration = null
+  return world.createStore({
+    name: 'eatGoMapPlaceExtrasStore',
+    defaultValue: { items: {}, users: {}, syncState: 'idle', error: '' },
+    actions: {
+      // 讀取全部標記；同時取得合作方使用者清單，用來把 user id 顯示成名字
+      async hydrate(store) {
+        if (hydration) return hydration
+        if (store.get().syncState !== 'ready') store.set({ ...store.get(), syncState: 'loading', error: '' })
+        hydration = (async () => {
+          try {
+            const [items, users] = await Promise.all([listPlaceExtras(), listPartnerUsers().catch(() => [])])
+            const nextItems = Object.fromEntries(items.map(item => [String(item.place_id), marksFromItem(item)]))
+            const nextUsers = Object.fromEntries(users.map(user => [String(user.id), user]))
+            store.set({ ...store.get(), items: nextItems, users: Object.keys(nextUsers).length ? nextUsers : store.get().users, syncState: 'ready', error: '' })
+            return true
+          } catch (error) {
+            store.set({ ...store.get(), syncState: store.get().syncState === 'ready' ? 'ready' : 'error', error: error?.message || '待吃名單載入失敗' })
+            return false
+          }
+        })().finally(() => { hydration = null })
+        return hydration
+      },
+      // 切換自己對某間店的標記；成功後以後端回傳的該店標記取代，不先做本機假更新
+      async setMark(store, placeId, kind, enabled) {
+        if (!PLACE_MARK_KINDS.includes(kind)) throw new Error('標記種類錯誤')
+        const item = enabled ? await putPlaceMark(placeId, kind) : await deletePlaceMark(placeId, kind)
+        store.set({ ...store.get(), items: { ...store.get().items, [String(placeId)]: marksFromItem(item) } })
+        return item
+      }
+    }
+  })
+}
 
 export function createEatGoMapMemberStore() {
   return world.createStore({
@@ -434,6 +503,10 @@ export function createEatGoMapFavoriteStore() {
         targets.forEach(item => importedPlaceIds.add(item.id))
         await importFavoritePlaces(targets.map(placeImportPayload))
         return targets.length
+      },
+      // 讀取全部共同打卡（不帶篩選），供其他模組經 Container 取得評分資料；不寫入 Store，呼叫端自行處理失敗
+      listAllCheckIns() {
+        return listCheckIns()
       },
       // 依本機清單列出資料不齊、且查詢失敗未達 2 次的收藏，供頁面排隊補查 Google 地點資料
       incompletePlaces(store) {

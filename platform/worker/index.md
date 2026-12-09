@@ -19,6 +19,10 @@
 - Production 資源不在目前興趣專案 Staging 發布授權內；任何 Production／資料操作必須重新確認範圍與權限。
 - 任何部署需由根 `AGENTS.md` 的部署路由與正式 Engineering 流程進入，不直接以 `wrangler deploy` 繞過 Gate。
 
+## eatGoMap 合作方身分與地點查詢
+
+`src/eatgomap-partner.js` 以使用者自己的合作方 Bearer token 呼叫合作方 `GET /me`（`authenticateEatGoMapPartner`，回傳 `{ username, id }`）與 `GET /places/{id}`（`fetchPartnerPlace`）。身分結果以 token 的 SHA-256 雜湊為 key，在同一 Worker 實例快取 5 分鐘，不保存 token 原文；寫入共用資料前以 `requireEatGoMapUser` 確認取得合作方 user id。Miniflare 測試（`test/auth.test.js`、`test/eatgomap-favorites.test.js`）以明確清單載入 `src/` 模組，新增檔案時須同步加入。
+
 ## 平台 IndexedDB 整包備份
 
 `src/indexeddb-backups.js` 提供 `ProjectIndexedDbBackups` SQLite Durable Object 與共用 handler。`/api/idb-backups` 由一般 Worker 或 chatCore Worker 驗證登入後呼叫，以 Project 隔離、專案內共用。每份上限 16 MiB，分塊持久化完成後才公開清單 metadata。舊 chatCore `/api/backups` 維持既有契約。

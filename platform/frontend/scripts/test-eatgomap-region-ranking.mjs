@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildRegionRanking, districtFromAddress, formatDistance, rankingDistricts, ratingIconUnits, ratingLeadersByPlace } from '../projects/eatGoMap/modules/map-home/regionRanking.js'
+import { buildRegionRanking, districtFromAddress, formatDistance, rankingDistricts, ratingIconUnits, ratingLeadersByPlace } from '../projects/eatGoMap/modules/ranking/regionRanking.js'
 
 const center = { lat: 25.0641, lng: 121.5336 }
 const place = (id, address, rating, lat) => ({ id, displayAddress: address, average_personal_rating: rating, latitude: lat, longitude: 121.5336 })

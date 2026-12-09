@@ -5,6 +5,6 @@ export const routes = [{
   meta: {
     title: '旅遊日誌',
     access: { public: true, auth: true },
-    nav: [{ area: 'bottom', label: '日誌', icon: 'journal', order: 3 }]
+    nav: [{ area: 'bottom', label: '日誌', icon: 'journal', order: 4 }]
   }
 }]

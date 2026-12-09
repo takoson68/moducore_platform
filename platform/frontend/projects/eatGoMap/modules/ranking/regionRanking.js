@@ -1,4 +1,4 @@
-import { distanceMeters } from './favoriteDistance.js'
+import { distanceMeters } from './placeGeometry.js'
 
 // 區域評分榜的純計算：只整理畫面上已有的收藏資料，不讀寫 Store 或 API。
 

@@ -14,13 +14,14 @@ export default {
       outputRoot: true
     }]
   },
-  modules: ['map-canvas', 'map-home', 'travel-journal'],
+  modules: ['map-canvas', 'map-home', 'ranking', 'travel-journal'],
   description: '供兩位專案成員共同收藏地點、建立打卡紀錄，並將足跡整理為美食與旅遊日誌的私人前端 Project。',
   scenario: '以手機為主要使用情境，從地圖探索或搜尋地點，保存共同收藏、個人打卡、評分、評論與照片，再將打卡紀錄組合成旅程足跡與日誌。',
   skills: [],
   capabilities: [
     'map-canvas',
     'map-home',
+    'ranking',
     'travel-journal',
     'google-maps-javascript-api',
     'partner-auth',

@@ -1,12 +1,14 @@
 import { routes } from './routes.js'
-import { createEatGoMapFavoriteStore, createEatGoMapMemberStore } from './store.js'
+import { createEatGoMapFavoriteStore, createEatGoMapMapPreferenceStore, createEatGoMapMemberStore, createEatGoMapPlaceExtrasStore } from './store.js'
 
 export default {
   name: 'map-home',
   setup: {
     stores: {
       eatGoMapFavoriteStore: createEatGoMapFavoriteStore,
-      eatGoMapMemberStore: createEatGoMapMemberStore
+      eatGoMapMemberStore: createEatGoMapMemberStore,
+      eatGoMapMapPreferenceStore: createEatGoMapMapPreferenceStore,
+      eatGoMapPlaceExtrasStore: createEatGoMapPlaceExtrasStore
     },
     routes
   }

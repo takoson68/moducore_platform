@@ -10,9 +10,8 @@ import foodMarker from '../assets/markers/food.svg'
 import foodDoneMarker from '../assets/markers/food-done.svg'
 import spotMarker from '../assets/markers/spot.svg'
 import spotDoneMarker from '../assets/markers/spot-done.svg'
-import { eatGoMapMembers } from '../store.js'
+import { eatGoMapMembers, MAP_DISTANCE_OPTIONS_KM as DISTANCE_OPTIONS_KM, MAP_MODE_SEQUENCE } from '../store.js'
 import { distanceMeters, placeCoordinates, withinRadius } from '../favoriteDistance.js'
-import { buildRegionRanking, formatDistance, rankingDistricts, ratingIconUnits, ratingLeadersByPlace } from '../regionRanking.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import {
   createCheckIn,
@@ -27,6 +26,7 @@ import {
 
 const favoriteStore = world.store('eatGoMapFavoriteStore')
 const memberStore = world.store('eatGoMapMemberStore')
+const placeExtrasStore = world.store('eatGoMapPlaceExtrasStore')
 const memberDialog = ref(null)
 const activeMember = computed(() => eatGoMapMembers.find(member => member.id === memberStore.state.memberId))
 const activePartnerUser = computed(() => memberStore.state.partnerUser || null)
@@ -62,9 +62,13 @@ async function selectMember(memberId) {
   }
 }
 // 地圖分類篩選：all（美食／景點）→ food → attraction 循環切換，預設全部顯示。
-const MAP_MODE_SEQUENCE = ['all', 'food', 'attraction']
 const MAP_MODE_LABELS = { all: '美食／景點', food: '美食', attraction: '景點' }
-const activeMode = ref('all')
+// 地圖分類與半徑由偏好 Store 保存（localStorage），讀回的值不合法時回到預設
+const mapPreferenceStore = world.store('eatGoMapMapPreferenceStore')
+const activeMode = computed({
+  get: () => MAP_MODE_SEQUENCE.includes(mapPreferenceStore.state.mapMode) ? mapPreferenceStore.state.mapMode : 'all',
+  set: mode => mapPreferenceStore.setMapMode(mode)
+})
 const route = useRoute()
 const router = useRouter()
 const activeTab = ref(route.path === '/favorites' ? 'favorites' : 'map')
@@ -94,12 +98,107 @@ function applyRouteSearch() {
   searchQuery.value = keyword
   updateSearchSuggestions()
 }
+// 待吃／推薦標記：資料來自我們的 Worker（eatGoMapPlaceExtrasStore），本人標記由後端依 token 判定
+const MARK_LABELS = { want: '想吃', recommend: '推薦' }
+const markSaving = ref('')
+const markMessage = ref('')
+const currentPartnerUserId = computed(() => Number(memberStore.state.partnerUser?.id) || null)
+function placeMarks(placeId) {
+  return placeExtrasStore.state.items[String(placeId)] || { want: [], recommend: [] }
+}
+function markUserName(userId) {
+  const user = placeExtrasStore.state.users[String(userId)]
+  return user?.display_name || (userId === currentPartnerUserId.value ? memberStore.state.partnerUser?.display_name : '') || '成員'
+}
+function hasMyMark(placeId, kind) {
+  return placeMarks(placeId)[kind].some(mark => mark.user_id === currentPartnerUserId.value)
+}
+// 卡片上的標記摘要，例如「Tako 想吃 · Julie 推薦」
+function markSummary(placeId) {
+  const marks = placeMarks(placeId)
+  return ['want', 'recommend']
+    .filter(kind => marks[kind].length)
+    .map(kind => `${marks[kind].map(mark => markUserName(mark.user_id)).join('、')} ${MARK_LABELS[kind]}`)
+    .join(' · ')
+}
+async function toggleMark(place, kind) {
+  if (markSaving.value) return
+  markSaving.value = kind
+  markMessage.value = ''
+  try {
+    await placeExtrasStore.setMark(place.id, kind, !hasMyMark(place.id, kind))
+  } catch (error) {
+    markMessage.value = error?.message || '標記失敗，請稍後再試。'
+  } finally {
+    markSaving.value = ''
+  }
+}
+
+// 待吃名單面板（地圖左下角入口）：列出有任何標記的收藏；在標記之後打過卡的店視為已吃，預設隱藏。
+// 資料保留在後端，只控制顯示；已吃判斷以合作方打卡的造訪日期時間為準。
+const isWishlistOpen = ref(false)
+const showEatenWishlist = ref(false)
+const wishlistCheckIns = ref([])
+function earliestMarkTime(marks) {
+  const times = [...marks.want, ...marks.recommend].map(mark => Date.parse(mark.created_at)).filter(Number.isFinite)
+  return times.length ? Math.min(...times) : null
+}
+function visitedTime(checkIn) {
+  const time = Date.parse(`${checkIn?.visited_date}T${checkIn?.visited_time || '23:59:59'}`)
+  return Number.isFinite(time) ? time : null
+}
+const wishlistRows = computed(() => {
+  const favorites = new Map([...favoriteStore.state.cachedItems, ...favoriteStore.state.allItems].map(item => [String(item.id), item]))
+  return Object.entries(placeExtrasStore.state.items)
+    .map(([placeId, marks]) => {
+      const item = favorites.get(placeId)
+      if (!item || (!marks.want.length && !marks.recommend.length)) return null
+      const markedAt = earliestMarkTime(marks)
+      const eaten = markedAt !== null && wishlistCheckIns.value.some(checkIn =>
+        String(checkIn?.place?.id ?? checkIn?.place_id) === placeId && (visitedTime(checkIn) ?? 0) > markedAt)
+      const [place] = displayFavorites([item])
+      return place ? { place, marks, eaten, markedAt } : null
+    })
+    .filter(Boolean)
+    .sort((a, b) => (b.markedAt || 0) - (a.markedAt || 0))
+})
+const visibleWishlistRows = computed(() => wishlistRows.value.filter(row => showEatenWishlist.value || !row.eaten))
+const eatenWishlistCount = computed(() => wishlistRows.value.filter(row => row.eaten).length)
+async function toggleWishlist() {
+  isWishlistOpen.value = !isWishlistOpen.value
+  if (!isWishlistOpen.value) return
+  void placeExtrasStore.hydrate()
+  wishlistCheckIns.value = await listCheckIns().catch(() => wishlistCheckIns.value)
+}
+function selectWishlistPlace(place) {
+  isWishlistOpen.value = false
+  void selectFavoritePlace(place)
+}
+
+// 其他模組可用 place 參數（後端 Place id）要求開啟某間收藏的卡片，例如排行頁點選店家。
+// 收藏資料與地圖就緒後開啟一次，再移除參數，避免返回時重複開啟。
+function applyRoutePlace() {
+  const placeId = Number(route.query.place)
+  if (!Number.isInteger(placeId) || placeId <= 0 || activeTab.value !== 'map' || mapState.value !== 'ready') return
+  const state = favoriteStore.state
+  const item = [...state.items, ...state.allItems, ...state.cachedItems].find(entry => entry.id === placeId)
+  if (!item) return
+  const [place] = displayFavorites([item])
+  if (!place) return
+  const { place: _place, ...query } = route.query
+  void router.replace({ query })
+  void selectFavoritePlace(place)
+}
+// 收藏清單晚於地圖載入時（例如後端冷啟動），資料到齊後再嘗試開啟
+watch(() => [route.query.place, favoriteStore.state.items, favoriteStore.state.allItems, favoriteStore.state.cachedItems], applyRoutePlace)
 function goBackToReturnPath() {
   if (returnPath.value) router.push(returnPath.value)
 }
 // 地圖附近收藏半徑（公里）；以下拉選單選擇，選項較多時不必反覆點選循環
-const DISTANCE_OPTIONS_KM = [1, 3, 5, 10, 20, 100]
-const selectedDistanceKm = ref(1)
+const selectedDistanceKm = computed({
+  get: () => DISTANCE_OPTIONS_KM.includes(mapPreferenceStore.state.radiusKm) ? mapPreferenceStore.state.radiusKm : 1,
+  set: km => mapPreferenceStore.setRadiusKm(km)
+})
 const distance = computed(() => `附近 ${selectedDistanceKm.value} 公里`)
 const currentCoordinates = ref(null)
 const favoriteLocationState = ref('loading')
@@ -351,59 +450,12 @@ function defaultFavoriteCategory() {
   return activeMode.value === 'attraction' ? 'attraction' : 'food'
 }
 
-// 區域評分榜：只排序地圖上已載入的附近收藏，並跟隨美食／景點篩選。
-const RANKING_SORT_LABELS = { rating: '依評分由高到低', distance: '依距離由近到遠' }
-const isRankingOpen = ref(false)
-const rankingSort = ref('rating')
-const rankingDistrict = ref('all')
-const rankingSource = computed(() => savedPlaces.value.filter(place => matchesMapMode(place.category)))
-const rankingDistrictOptions = computed(() => rankingDistricts(rankingSource.value))
-const rankingRows = computed(() => buildRegionRanking(rankingSource.value, {
-  center: currentCoordinates.value,
-  sort: rankingSort.value,
-  district: rankingDistrict.value
-}))
-const rankingRegionLabel = computed(() => {
-  if (rankingDistrict.value !== 'all') return rankingDistrict.value
-  if (rankingDistrictOptions.value.length === 1) return rankingDistrictOptions.value[0]
-  return '附近收藏'
-})
-// 篩選後原本選的行政區不存在時回到全部。
-watch(rankingDistrictOptions, options => {
-  if (rankingDistrict.value !== 'all' && !options.includes(rankingDistrict.value)) rankingDistrict.value = 'all'
-})
-// 評分頭像：開啟榜單時讀取全部打卡，算出各地點給分最高的人；尚未取得時顯示星號。
-const rankingLeaders = ref(new Map())
-async function loadRankingLeaders() {
-  rankingLeaders.value = ratingLeadersByPlace(await listCheckIns().catch(() => []))
-}
-function rankingLeadersFor(place) {
-  return rankingLeaders.value.get(String(place.id)) || []
-}
-function toggleRanking() {
-  isRankingOpen.value = !isRankingOpen.value
-  if (isRankingOpen.value) void loadRankingLeaders()
-}
-function selectRankingPlace(place) {
-  isRankingOpen.value = false
-  void selectFavoritePlace(place)
-}
-// 評分以頭像顆數呈現，最小單位半顆（3.33 → 3.5 顆、3.25 → 3 顆）；半顆為左半彩色、右半灰。
-// 同分時兩人輪流，先評分者為第一顆。
-function rankingRatingIcons(row) {
-  const leaders = rankingLeadersFor(row.item)
-  const units = ratingIconUnits(row.rating)
-  const whole = Math.floor(units)
-  return Array.from({ length: Math.ceil(units) }, (_, index) => ({
-    icon: ratingIconForAvatarCode(leaders[index % leaders.length].avatar_code),
-    half: index >= whole
-  }))
-}
-
 const selectedPlace = computed(() => {
   return places.find(place => place.id === selectedPlaceId.value) || null
 })
-const selectedFavorite = computed(() => savedPlaces.value.find(place => place.id === selectedFavoriteId.value) || null)
+// 選取的收藏優先取附近清單；從排行頁等外部帶入、不在目前半徑內的店，改由完整清單取得
+const selectedFavorite = computed(() => savedPlaces.value.find(place => place.id === selectedFavoriteId.value) ||
+  displayFavorites(favoriteStore.state.allItems.filter(item => item.id === selectedFavoriteId.value))[0] || null)
 const selectedComments = computed(() => commentsByPlace.value[selectedFavoriteId.value] || [])
 const selectedCheckIns = computed(() => checkInsByPlace.value[selectedFavoriteId.value] || [])
 const hasSelectedPlace = computed(() => Boolean(selectedFavorite.value || selectedMapPoi.value || searchedPlace.value || selectedPlace.value))
@@ -896,6 +948,7 @@ async function synchronizeFavorites(reason = 'automatic') {
     lastFavoriteSyncCoordinates = currentCoordinates.value ? { ...currentCoordinates.value } : lastFavoriteSyncCoordinates
     favoriteSyncFailures = 0
     clearFavoriteRetry()
+    void placeExtrasStore.hydrate()
     // 先補齊本機地點資料，再把後端缺座標的收藏批次送去補齊（取代原本的手動上傳按鈕）
     void fillFavoriteDetails()
       .then(() => favoriteStore.backfillPlaceDetails())
@@ -1427,6 +1480,7 @@ async function initializeMap() {
     mapState.value = 'ready'
     void locateCurrentPosition()
     applyRouteSearch()
+    applyRoutePlace()
   } catch (error) {
     mapState.value = 'error'
     mapMessage.value = error instanceof Error ? error.message : 'Google 地圖載入失敗。'
@@ -1634,63 +1688,39 @@ main.map-home
           circle.location-center(cx="12" cy="12" r="2")
 
       template(v-if="!hasSelectedPlace")
-        section.ranking-panel(v-if="isRankingOpen" id="region-ranking" aria-label="區域評分榜")
-          header.ranking-header
+        section.wishlist-panel(v-if="isWishlistOpen" id="wishlist-panel" aria-label="待吃名單")
+          header.wishlist-header
             div
-              h2 區域評分榜（{{ rankingRegionLabel }}）
-              p {{ rankingRows.length }} 筆收藏
-            button.ranking-close(type="button" aria-label="關閉區域評分榜" @click="isRankingOpen = false") ×
-          .ranking-districts(v-if="rankingDistrictOptions.length > 1" role="group" aria-label="篩選行政區")
-            button(
-              v-for="option in ['all', ...rankingDistrictOptions]"
-              :key="option"
-              type="button"
-              :class="{ active: rankingDistrict === option }"
-              :aria-pressed="rankingDistrict === option"
-              @click="rankingDistrict = option"
-            ) {{ option === 'all' ? '全部' : option }}
-          label.ranking-sort
-            span.ranking-sort-face(aria-hidden="true") {{ RANKING_SORT_LABELS[rankingSort] }} ↓
-            select(v-model="rankingSort" aria-label="排序方式")
-              option(v-for="(label, key) in RANKING_SORT_LABELS" :key="key" :value="key") {{ label }}
-          ol.ranking-list(v-if="rankingRows.length")
-            li(v-for="row in rankingRows" :key="row.item.id")
-              button.ranking-row(type="button" @click="selectRankingPlace(row.item)")
-                img.ranking-marker(:src="markerAssetForPlace(row.item)" alt="" aria-hidden="true")
-                span.ranking-text
-                  strong {{ row.item.displayName }}
-                  span.ranking-meta
-                    span.ranking-score(v-if="row.rating !== null")
-                      span.ranking-leaders(
-                        v-if="rankingLeadersFor(row.item).length"
-                        :aria-label="`給分最高：${rankingLeadersFor(row.item).map(user => user.display_name).join('、')}`"
-                      )
-                        span.rating-character(
-                          v-for="(ratingIcon, index) in rankingRatingIcons(row)"
-                          :key="index"
-                          :class="{ half: ratingIcon.half }"
-                          aria-hidden="true"
-                        )
-                          img.rating-character-empty(:src="ratingIcon.icon" alt="")
-                          span.rating-character-fill
-                            img(:src="ratingIcon.icon" alt="")
-                      span.ranking-star(v-else aria-hidden="true") ★
-                      | {{ row.rating.toFixed(1) }}
-                    span.ranking-score.empty(v-else) 尚無評分
-                    span(v-if="row.meters !== null") {{ formatDistance(row.meters) }}
-                span.ranking-chevron(aria-hidden="true") ›
-          p.ranking-empty(v-else) 附近目前沒有符合的收藏。
+              h2 待吃名單
+              p {{ visibleWishlistRows.length }} 間{{ eatenWishlistCount ? `，已吃過 ${eatenWishlistCount} 間` : '' }}
+            button.wishlist-close(type="button" aria-label="關閉待吃名單" @click="isWishlistOpen = false") ×
+          label.wishlist-eaten-toggle(v-if="eatenWishlistCount")
+            input(v-model="showEatenWishlist" type="checkbox")
+            span 顯示已吃過的店
+          p.wishlist-empty(v-if="placeExtrasStore.state.syncState === 'error' && !wishlistRows.length") {{ placeExtrasStore.state.error }}
+          ol.wishlist-list(v-else-if="visibleWishlistRows.length")
+            li(v-for="row in visibleWishlistRows" :key="row.place.id")
+              button.wishlist-row(type="button" :class="{ eaten: row.eaten }" @click="selectWishlistPlace(row.place)")
+                img.wishlist-marker(:src="markerAssetForPlace(row.place)" alt="" aria-hidden="true")
+                span.wishlist-text
+                  strong {{ row.place.displayName }}
+                  span.wishlist-meta
+                    span(v-if="row.eaten") 已吃過 ·
+                    | {{ markSummary(row.place.id) }}
+                span.wishlist-chevron(aria-hidden="true") ›
+          p.wishlist-empty(v-else) {{ placeExtrasStore.state.syncState === 'loading' ? '載入中…' : '還沒有待吃的店。打開收藏的店家卡片，按「加入待吃名單」或「推薦」。' }}
+        //- 待吃名單入口（原皇冠位置）；排行改由底部導覽「排行」進入
         button.ranking-fab(
           type="button"
-          :aria-label="isRankingOpen ? '關閉區域評分榜' : '開啟區域評分榜'"
-          :aria-expanded="isRankingOpen"
-          aria-controls="region-ranking"
-          @click="toggleRanking"
+          :aria-label="isWishlistOpen ? '關閉待吃名單' : '開啟待吃名單'"
+          :aria-expanded="isWishlistOpen"
+          aria-controls="wishlist-panel"
+          title="待吃名單"
+          @click="toggleWishlist"
         )
           svg(viewBox="0 0 24 24" aria-hidden="true" focusable="false")
-            //- 皇冠：象徵評分榜
-            path.ranking-fab-crown(d="M4 8.5 8.2 12 12 5.5l3.8 6.5L20 8.5 18.4 17H5.6Z")
-            path(d="M6 20h12")
+            //- 愛心：待吃名單
+            path.ranking-fab-crown(d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z")
 
       article.favorite-detail-sheet(v-if="selectedFavorite" aria-label="收藏地點詳情")
         header.favorite-detail-header
@@ -1708,6 +1738,22 @@ main.map-home
               span.checkin-button-icon(aria-hidden="true") ✓
               span 打卡
           button.close-card(type="button" aria-label="關閉地點卡片" @click="closePlaceCard") ×
+
+        //- 待吃／推薦：已收藏的店才會出現在這張卡片，因此按鈕只在收藏後顯示
+        .favorite-mark-bar
+          button.favorite-mark-button(
+            v-for="kind in ['want', 'recommend']"
+            :key="kind"
+            type="button"
+            :class="{ active: hasMyMark(selectedFavorite.id, kind), [kind]: true }"
+            :aria-pressed="hasMyMark(selectedFavorite.id, kind)"
+            :disabled="Boolean(markSaving)"
+            @click="toggleMark(selectedFavorite, kind)"
+          )
+            template(v-if="kind === 'want'") {{ hasMyMark(selectedFavorite.id, 'want') ? '♥ 在待吃名單' : '＋ 加入待吃名單' }}
+            template(v-else) {{ hasMyMark(selectedFavorite.id, 'recommend') ? '👍 已推薦' : '推薦' }}
+          span.favorite-mark-summary(v-if="markSummary(selectedFavorite.id)") {{ markSummary(selectedFavorite.id) }}
+          span.favorite-mark-error(v-if="markMessage" role="alert") {{ markMessage }}
 
         nav.favorite-detail-tabs(role="tablist" aria-label="地點內容")
           button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'info'" :class="{ active: favoriteDetailTab === 'info' }" @click="favoriteDetailTab = 'info'") 資訊
@@ -2345,7 +2391,8 @@ main.map-home
   right: 12px
   bottom: var(--egm-nav-clearance)
   display: grid
-  grid-template-rows: auto auto minmax(150px, 1fr)
+  // 標頭、待吃／推薦列、分頁、內容
+  grid-template-rows: auto auto auto minmax(150px, 1fr)
   max-height: min(61vh, 510px)
   min-height: 320px
   overflow: hidden
@@ -3342,7 +3389,8 @@ main.map-home
 .ranking-fab .ranking-fab-crown
   fill: white
 
-.ranking-panel
+// 待吃名單面板：位於左下角入口上方
+.wishlist-panel
   position: absolute
   z-index: 10
   left: 12px
@@ -3350,30 +3398,30 @@ main.map-home
   width: min(330px, calc(100% - 24px))
   max-height: min(52vh, 420px, calc(100% - var(--egm-nav-clearance) - 150px))
   display: grid
-  grid-template-rows: auto auto auto minmax(0, 1fr)
+  grid-template-rows: auto auto minmax(0, 1fr)
   padding: 14px 14px 6px
   border-radius: 18px
   background: rgba(255,253,249,.98)
   box-shadow: 0 15px 38px rgba(29, 48, 48, .25)
 
-.ranking-header
+.wishlist-header
   display: flex
   align-items: flex-start
   justify-content: space-between
   gap: 8px
 
-.ranking-header h2
+.wishlist-header h2
   margin: 0
   color: var(--egm-green-900)
   font-size: 16px
   font-weight: 800
 
-.ranking-header p
+.wishlist-header p
   margin: 3px 0 0
   color: #7b847f
   font-size: 11px
 
-.ranking-close
+.wishlist-close
   width: 28px
   height: 28px
   margin: -4px -4px 0 0
@@ -3385,61 +3433,25 @@ main.map-home
   line-height: 1
   cursor: pointer
 
-.ranking-districts
+.wishlist-eaten-toggle
   display: flex
-  flex-wrap: wrap
+  align-items: center
   gap: 6px
-  margin-top: 10px
-
-.ranking-districts button
-  padding: 5px 11px
-  border: 0
-  border-radius: 999px
-  background: #f3e7dc
-  color: #6f5a4b
-  font-size: 12px
-  font-weight: 700
-  cursor: pointer
-
-.ranking-districts button.active
-  background: #e58a69
-  color: white
-
-.ranking-sort
-  position: relative
-  justify-self: end
   margin-top: 8px
-
-.ranking-sort-face
-  display: block
-  padding: 4px 9px
-  border: 1px solid #e4ddd3
-  border-radius: 999px
-  background: white
   color: #58635f
-  font-size: 11px
-  font-weight: 700
+  font-size: 12px
 
-.ranking-sort select
-  position: absolute
-  inset: 0
-  width: 100%
-  opacity: 0
-  font-size: 16px
-  cursor: pointer
-
-.ranking-list
+.wishlist-list
   min-height: 0
   margin: 6px -4px 0
   padding: 0
   overflow-y: auto
   list-style: none
 
-// 單雙列以淡米色區隔，取代分隔線
-.ranking-list li:nth-child(even) .ranking-row
+.wishlist-list li:nth-child(even) .wishlist-row
   background: #f6f0e7
 
-.ranking-row
+.wishlist-row
   width: 100%
   display: grid
   grid-template-columns: 38px minmax(0, 1fr) auto
@@ -3452,17 +3464,20 @@ main.map-home
   text-align: left
   cursor: pointer
 
-.ranking-marker
+.wishlist-row.eaten
+  opacity: .6
+
+.wishlist-marker
   width: 38px
   height: 38px
   object-fit: contain
 
-.ranking-text
+.wishlist-text
   display: grid
   gap: 3px
   min-width: 0
 
-.ranking-text strong
+.wishlist-text strong
   overflow: hidden
   color: #2f3734
   font-size: 14px
@@ -3470,50 +3485,69 @@ main.map-home
   text-overflow: ellipsis
   white-space: nowrap
 
-.ranking-meta
+.wishlist-meta
   display: flex
   flex-wrap: wrap
-  align-items: center
-  gap: 2px 8px
+  gap: 4px
   color: #7b847f
   font-size: 11px
 
-.ranking-score
-  color: #4c4237
-  font-weight: 800
-
-.ranking-score:not(.empty)
-  display: inline-flex
-  align-items: center
-  gap: 4px
-
-.ranking-star
-  color: #e6a23c
-
-.ranking-leaders
-  display: inline-flex
-  gap: 2px
-
-.ranking-leaders .rating-character,
-.ranking-leaders .rating-character img
-  width: 26px
-  height: 26px
-  flex-basis: 26px
-
-.ranking-score.empty
-  color: #9aa39e
-  font-weight: 600
-
-.ranking-chevron
+.wishlist-chevron
   color: #9aa39e
   font-size: 22px
   line-height: 1
 
-.ranking-empty
+.wishlist-empty
   margin: 12px 0 10px
   color: #7b847f
   font-size: 12px
-  text-align: center
+  line-height: 1.6
+
+// 卡片上的待吃／推薦按鈕列
+.favorite-mark-bar
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 6px 8px
+  padding: 9px 13px
+  border-bottom: 1px solid #ecebe6
+
+.favorite-mark-button
+  padding: 6px 12px
+  border: 1px solid #e58a69
+  border-radius: 999px
+  background: white
+  color: #c4613f
+  font-size: 12px
+  font-weight: 800
+  cursor: pointer
+
+.favorite-mark-button.want.active
+  border-color: transparent
+  background: #e58a69
+  color: white
+
+.favorite-mark-button.recommend
+  border-color: #5b8383
+  color: var(--egm-green-800)
+
+.favorite-mark-button.recommend.active
+  border-color: transparent
+  background: var(--egm-green-800)
+  color: white
+
+.favorite-mark-button:disabled
+  cursor: wait
+  opacity: .7
+
+.favorite-mark-summary
+  color: #6f7b78
+  font-size: 11px
+
+.favorite-mark-error
+  width: 100%
+  color: #c4513c
+  font-size: 11px
 
 .location-button:disabled
   cursor: wait
@@ -3887,7 +3921,7 @@ main.map-home
     right: 9px
     max-height: min(59dvh, 470px, calc(100% - var(--egm-nav-clearance) - 8px))
     min-height: 0
-    grid-template-rows: auto auto minmax(0, 1fr)
+    grid-template-rows: auto auto auto minmax(0, 1fr)
 
   .favorite-detail-header
     grid-template-columns: 46px minmax(0, 1fr) auto
