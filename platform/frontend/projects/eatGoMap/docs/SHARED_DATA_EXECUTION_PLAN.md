@@ -250,6 +250,21 @@ Staging 就是實際資料，沒有另一個環境可先測，因此：
 - 本機驗證：Worker `npm test` 102/102（新增 `test/eatgomap-place-extras.test.js`：未登入、兩人分別標記同一店、重複標記、不可冒充、只刪本人、非收藏與參數錯誤、合作方 503、身分快取、Project 隔離、資料表約束）、`npm run check` 與 eatGoMap 設定 dry-run 通過；本機 D1 套用 Migration 時發現檔案結尾缺分號會與 Wrangler 附加的紀錄語句連成語法錯誤，已修正後套用成功；本機瀏覽器以真實登入完成「加入待吃 → 推薦 → 名單顯示 → 取消推薦」，本機 D1 寫入 user id 1 的兩筆標記，Console 無 error；並修正卡片新增一列後分頁列被撐高的版面問題。
 - 部署前備份與部署結果見下方「M4 部署紀錄」。
 
+## M4 部署紀錄（2026-12-09，Staging v0.1.49）
+
+- 部署前備份：`wrangler d1 export eatgomap-staging-db --remote` 匯出至 `_workspace/_reports/eatgomap-d1-backups/2026-12-09/eatgomap-staging-pre-0006.sql`（權限僅本人，SHA-256 `9b4bdc766f0ed644887f557289c3acb453e657267a970cf0150cf14554e0f6a8`，不納入 Git）；匯入臨時 SQLite 確認可還原（Migration 0001–0005、`eatgomap_favorites` 6 筆）。Time Travel 部署前書籤 `0000005d-00000000-0000513c-f1601ad7d2d685860cc236e9109e47f7`。
+- Commit `f515a5d`、Tag `dep_eatgomap_v0.1.49`、Run `48249766798` success；Workflow 推導最低 Schema 為 `0006_place_extras_marks.sql` 並套用成功；Cloudflare Version `cdcc9a80-a032-425a-b253-f602fb42b583`；Release 含 ZIP／manifest／sha256。
+- 線上驗證：`/api/health` ok；`GET /api/eatgomap/place-extras` 無 token 回 401；CORS 允許 `GET, POST, PUT, DELETE, OPTIONS`；線上 bundle 含 `0.1.49` 與標記 API；遠端 D1 最新 Migration 為 0006、標記 0 筆、既有收藏表 6 筆未受影響。
+- 待使用者實測：兩人以手機互相加入待吃／推薦並在待吃名單看到對方名字；打卡後該店自動隱藏。
+
+## M5 結案紀錄（2026-12-09，本機完成，未部署）
+
+- 範圍調整：主題分類（使用者自行新增）規則較多，移出 M5，另列後續小里程碑；本次只做加入排行、記名投票與規則設定表。
+- Worker：Migration `0007_place_ranking_votes.sql`（`eatgomap_place_extras` 新增 `ranked_by`、`ranked_at`；新增 `eatgomap_place_votes`、`eatgomap_settings`，初始 `voting` 為每人 20 票、單店 5 票）。`GET /api/eatgomap/place-extras` 每店加回 `ranking { ranked, ranked_by, ranked_at, votes, total_votes }` 並附 `settings.voting`；`PUT`／`DELETE /api/eatgomap/place-ranking`（加入限合作方打卡數 ≥ 1，重複加入保留原加入者；移出限零票）；`PUT /api/eatgomap/place-votes`（`{ placeId, votes }`，0 表示收回，單店上限與總票數在同一 SQL 陳述式內檢查並寫入）。
+- 前端：排行頁啟用「票選榜」：剩餘票數、從已打卡店家加入、依總票數排名（同票比投票人數，仍同則並列）、各人票數、自己的票數加減、零票可移出；`eatGoMapPlaceExtrasStore` 新增 `setRanked`、`setVotes` 與 `voting`。
+- 驗證：Worker `npm test` 107/107（新增：未打卡不可加入、重複加入不改加入者、單店上限與整數、改票取代不累加、0 票收回、5 筆同時投票只成功 4 筆且總數恰為 20、有票不可移出、移出後不可投票、設定表改為 40 立即生效）；Wrangler 對本機 D1 套用 0007 成功；`npm run check` 與 eatGoMap dry-run 通過。前端 Build 與測試 2/2、20/20、5/5、3/3（新增 `scripts/test-eatgomap-vote-ranking.mjs`）通過；本機瀏覽器以真實登入完成加入排行、投 3 票與 5 票、第 6 票按鈕停用、剩餘票數正確、收回至 0 後移出、重新整理後資料保留，Console 無 error。
+- 待使用者決定：部署（會套用 Migration 0007 到 Staging，部署前先備份）。
+
 ## 合規驗收
 
 企劃階段為設計審查；需實作驗證的項目標為「待驗證」，於各里程碑結案時複查。

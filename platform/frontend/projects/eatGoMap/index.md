@@ -111,6 +111,7 @@
 - `modules/ranking/routes.js`
 - `modules/ranking/pages/index.vue`
 - `modules/ranking/regionRanking.js`
+- `modules/ranking/voteRanking.js`
 - `modules/travel-journal/index.md`
 - `modules/travel-journal/index.js`
 - `modules/travel-journal/routes.js`

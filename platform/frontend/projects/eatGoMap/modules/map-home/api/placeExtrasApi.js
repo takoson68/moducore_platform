@@ -26,7 +26,7 @@ async function requestWorker(path, options = {}) {
 
 export async function listPlaceExtras() {
   const payload = await requestWorker('/api/eatgomap/place-extras')
-  return Array.isArray(payload?.items) ? payload.items : []
+  return { items: Array.isArray(payload?.items) ? payload.items : [], settings: payload?.settings || {} }
 }
 
 export async function putPlaceMark(placeId, kind) {
@@ -41,4 +41,25 @@ export async function deletePlaceMark(placeId, kind) {
   const query = new URLSearchParams({ placeId: String(placeId), kind })
   const payload = await requestWorker(`/api/eatgomap/place-marks?${query}`, { method: 'DELETE' })
   return payload?.item
+}
+
+export async function putPlaceRanking(placeId) {
+  const payload = await requestWorker('/api/eatgomap/place-ranking', {
+    method: 'PUT',
+    body: JSON.stringify({ placeId })
+  })
+  return payload?.item
+}
+
+export async function deletePlaceRanking(placeId) {
+  const query = new URLSearchParams({ placeId: String(placeId) })
+  const payload = await requestWorker(`/api/eatgomap/place-ranking?${query}`, { method: 'DELETE' })
+  return payload?.item
+}
+
+export async function putPlaceVotes(placeId, votes) {
+  return requestWorker('/api/eatgomap/place-votes', {
+    method: 'PUT',
+    body: JSON.stringify({ placeId, votes })
+  })
 }

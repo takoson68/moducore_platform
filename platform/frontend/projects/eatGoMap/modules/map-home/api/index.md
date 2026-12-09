@@ -9,7 +9,7 @@
 1. `partnerApi.js`：使用者清單、登入、`/me`、token 保存及撤銷。
 2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除、批次匯入請求及分頁回應。
 3. `activityApi.js`：Check-in CRUD 與 Place 留言讀取、新增、修改、刪除；列表自動讀完分頁。
-4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的待吃／推薦標記（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`），以合作方 token 驗證；本機開發連 `http://localhost:8790`。
+4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的待吃／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`），以合作方 token 驗證；本機開發連 `http://localhost:8790`。
 5. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
 ## 邊界

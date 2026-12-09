@@ -10,12 +10,15 @@ import foodDoneMarker from '../assets/markers/food-done.svg'
 import spotMarker from '../assets/markers/spot.svg'
 import spotDoneMarker from '../assets/markers/spot-done.svg'
 import { buildRegionRanking, formatDistance, rankingDistricts, ratingIconUnits, ratingLeadersByPlace } from '../regionRanking.js'
+import { buildVoteRanking, myVotesFor, votesUsedBy } from '../voteRanking.js'
 
 // 收藏與登入資料由 map-home 經 Container 註冊；本模組不假設其存在，缺席時顯示無法使用。
 const FAVORITE_STORE = 'eatGoMapFavoriteStore'
 const MEMBER_STORE = 'eatGoMapMemberStore'
+const EXTRAS_STORE = 'eatGoMapPlaceExtrasStore'
 const favoriteStore = world.hasStore(FAVORITE_STORE) ? world.store(FAVORITE_STORE) : null
 const memberStore = world.hasStore(MEMBER_STORE) ? world.store(MEMBER_STORE) : null
+const extrasStore = world.hasStore(EXTRAS_STORE) ? world.store(EXTRAS_STORE) : null
 
 const router = useRouter()
 const CATEGORY_LABELS = { all: '全部', food: '美食', attraction: '景點' }
@@ -25,6 +28,7 @@ const district = ref('all')
 const sort = ref('rating')
 const center = ref(null)
 const leaders = ref(new Map())
+const activeTab = ref('rating')
 
 const isLoggedIn = computed(() => Boolean(memberStore?.state.memberId))
 const listState = computed(() => favoriteStore?.state.allSyncState || 'unavailable')
@@ -82,6 +86,61 @@ function ratingIcons(row) {
   }))
 }
 
+// 票選榜：記名、即時、長期存在；加入排行限打過卡的店，票數上限由後端設定表決定。
+const myUserId = computed(() => Number(memberStore?.state.partnerUser?.id) || null)
+const extrasItems = computed(() => extrasStore?.state.items || {})
+const voting = computed(() => extrasStore?.state.voting || { votes_per_user: 20, max_votes_per_place: 5 })
+const voteRows = computed(() => buildVoteRanking(categoryPlaces.value, extrasItems.value))
+const votesUsed = computed(() => votesUsedBy(extrasItems.value, myUserId.value))
+const votesLeft = computed(() => Math.max(0, voting.value.votes_per_user - votesUsed.value))
+const isPickingPlaces = ref(false)
+const voteBusyId = ref(null)
+const voteMessage = ref('')
+const rankCandidates = computed(() => categoryPlaces.value
+  .filter(place => Number(place.check_ins_count) > 0 && !extrasItems.value[String(place.id)]?.ranking?.ranked)
+  .sort((a, b) => a.displayName.localeCompare(b.displayName, 'zh-Hant')))
+
+function userName(userId) {
+  return extrasStore?.state.users[String(userId)]?.display_name ||
+    (userId === myUserId.value ? memberStore?.state.partnerUser?.display_name : '') || '成員'
+}
+function votersText(row) {
+  return row.votes.map(entry => `${userName(entry.user_id)} ${entry.votes}`).join('・')
+}
+function myVotes(place) {
+  return myVotesFor(extrasItems.value[String(place.id)], myUserId.value)
+}
+async function runVoteAction(placeId, action) {
+  if (voteBusyId.value) return
+  voteBusyId.value = placeId
+  voteMessage.value = ''
+  try {
+    await action()
+  } catch (error) {
+    voteMessage.value = error?.message || '操作失敗，請稍後再試。'
+  } finally {
+    voteBusyId.value = null
+  }
+}
+function changeMyVotes(place, delta) {
+  const next = myVotes(place) + delta
+  if (next < 0 || next > voting.value.max_votes_per_place) return
+  void runVoteAction(place.id, () => extrasStore.setVotes(place.id, next))
+}
+function addToRanking(place) {
+  void runVoteAction(place.id, async () => {
+    await extrasStore.setRanked(place.id, true)
+    isPickingPlaces.value = false
+  })
+}
+function removeFromRanking(place) {
+  void runVoteAction(place.id, () => extrasStore.setRanked(place.id, false))
+}
+function selectTab(tab) {
+  activeTab.value = tab
+  if (tab === 'vote' && extrasStore) void extrasStore.hydrate()
+}
+
 // 點選店家回到地圖並開啟該店卡片；地圖頁以 place 參數接收。
 function openOnMap(place) {
   router.push({ path: '/', query: { place: String(place.id) } })
@@ -96,6 +155,7 @@ function locate() {
 
 async function loadRanking() {
   if (!favoriteStore || !isLoggedIn.value) return
+  if (extrasStore) void extrasStore.hydrate()
   if (!favoriteStore.state.cachedItems.length) await favoriteStore.loadCached().catch(() => {})
   if (favoriteStore.state.allSyncState !== 'ready') await favoriteStore.hydrateAll()
   try {
@@ -120,8 +180,8 @@ main.ranking-page
     h1 排行榜
   .ranking-content
     .ranking-tabs(role="tablist" aria-label="排行類型")
-      button.active(type="button" role="tab" aria-selected="true") 評分榜
-      button(type="button" role="tab" aria-selected="false" disabled title="票選榜即將推出") 票選榜
+      button(type="button" role="tab" :class="{ active: activeTab === 'rating' }" :aria-selected="activeTab === 'rating'" @click="selectTab('rating')") 評分榜
+      button(type="button" role="tab" :class="{ active: activeTab === 'vote' }" :aria-selected="activeTab === 'vote'" @click="selectTab('vote')") 票選榜
     template(v-if="!favoriteStore")
       p.ranking-notice 收藏功能目前無法使用，暫時無法顯示排行。
     template(v-else-if="!isLoggedIn")
@@ -138,11 +198,11 @@ main.ranking-page
             :aria-pressed="category === key"
             @click="category = key"
           ) {{ label }}
-        label.ranking-sort
+        label.ranking-sort(v-if="activeTab === 'rating'")
           span.ranking-sort-face(aria-hidden="true") {{ SORT_LABELS[sort] }} ↓
           select(v-model="sort" aria-label="排序方式")
             option(v-for="(label, key) in SORT_LABELS" :key="key" :value="key" :disabled="key === 'distance' && !center") {{ label }}
-      .ranking-chips.ranking-districts(v-if="districtOptions.length > 1" role="group" aria-label="篩選行政區")
+      .ranking-chips.ranking-districts(v-if="activeTab === 'rating' && districtOptions.length > 1" role="group" aria-label="篩選行政區")
         button(
           v-for="option in ['all', ...districtOptions]"
           :key="option"
@@ -151,39 +211,76 @@ main.ranking-page
           :aria-pressed="district === option"
           @click="district = option"
         ) {{ option === 'all' ? '全部地區' : option }}
-      p.ranking-summary
-        | {{ rows.length }} 間收藏
-        span(v-if="showingSnapshot")  · 先顯示這台裝置上次的資料
-        span(v-else-if="listState === 'loading'")  · 載入中…
-        span(v-else-if="listState === 'error'")  · 後端暫時無法連線
-      ol.ranking-list(v-if="rows.length")
-        li(v-for="(row, index) in rows" :key="row.item.id")
-          button.ranking-row(type="button" @click="openOnMap(row.item)")
-            span.ranking-rank {{ index + 1 }}
-            img.ranking-marker(:src="markerFor(row.item)" alt="" aria-hidden="true")
-            span.ranking-text
-              strong {{ row.item.displayName }}
-              span.ranking-meta
-                span.ranking-score(v-if="row.rating !== null")
-                  span.ranking-leaders(
-                    v-if="leadersFor(row.item).length"
-                    :aria-label="`給分最高：${leadersFor(row.item).map(user => user.display_name).join('、')}`"
-                  )
-                    span.rating-character(
-                      v-for="(ratingIcon, iconIndex) in ratingIcons(row)"
-                      :key="iconIndex"
-                      :class="{ half: ratingIcon.half }"
-                      aria-hidden="true"
+      template(v-if="activeTab === 'vote'")
+        template(v-if="!extrasStore")
+          p.ranking-notice 票選功能目前無法使用。
+        template(v-else)
+          .vote-budget
+            span 剩餘 #[strong {{ votesLeft }}] / {{ voting.votes_per_user }} 票
+            span 單間最多 {{ voting.max_votes_per_place }} 票
+          button.vote-import(type="button" :aria-expanded="isPickingPlaces" @click="isPickingPlaces = !isPickingPlaces")
+            | {{ isPickingPlaces ? '收起店家清單' : '＋ 從已打卡店家加入' }}
+          ul.vote-candidates(v-if="isPickingPlaces")
+            li(v-for="place in rankCandidates" :key="place.id")
+              button(type="button" :disabled="voteBusyId === place.id" @click="addToRanking(place)")
+                img(:src="markerFor(place)" alt="" aria-hidden="true")
+                span {{ place.displayName }}
+                span.vote-candidate-add 加入
+            li.vote-candidates-empty(v-if="!rankCandidates.length") 已打卡的店都在排行裡了。
+          p.vote-message(v-if="voteMessage" role="alert") {{ voteMessage }}
+          p.ranking-summary {{ voteRows.length }} 間店在排行 · 記名投票，即時反映兩人的選擇
+          ol.vote-list(v-if="voteRows.length")
+            li(v-for="row in voteRows" :key="row.item.id")
+              .vote-row
+                span.ranking-rank {{ row.rank }}
+                button.vote-place(type="button" @click="openOnMap(row.item)")
+                  img.ranking-marker(:src="markerFor(row.item)" alt="" aria-hidden="true")
+                  span.ranking-text
+                    strong {{ row.item.displayName }}
+                    span.ranking-meta
+                      span.vote-total {{ row.total }} 票
+                      span(v-if="row.votes.length") {{ votersText(row) }}
+                .vote-stepper(:aria-label="`我投給 ${row.item.displayName} 的票數`")
+                  button(type="button" aria-label="減少一票" :disabled="voteBusyId === row.item.id || myVotes(row.item) === 0" @click="changeMyVotes(row.item, -1)") −
+                  span {{ myVotes(row.item) }}
+                  button(type="button" aria-label="增加一票" :disabled="voteBusyId === row.item.id || myVotes(row.item) >= voting.max_votes_per_place || votesLeft === 0" @click="changeMyVotes(row.item, 1)") ＋
+                button.vote-remove(v-if="row.total === 0" type="button" :aria-label="`將 ${row.item.displayName} 移出排行`" :disabled="voteBusyId === row.item.id" @click="removeFromRanking(row.item)") ×
+          p.ranking-notice(v-else-if="extrasStore.state.syncState === 'loading'") 載入中…
+          p.ranking-notice(v-else) 還沒有店在排行。按「從已打卡店家加入」開始。
+      template(v-else)
+        p.ranking-summary
+          | {{ rows.length }} 間收藏
+          span(v-if="showingSnapshot")  · 先顯示這台裝置上次的資料
+          span(v-else-if="listState === 'loading'")  · 載入中…
+          span(v-else-if="listState === 'error'")  · 後端暫時無法連線
+        ol.ranking-list(v-if="rows.length")
+          li(v-for="(row, index) in rows" :key="row.item.id")
+            button.ranking-row(type="button" @click="openOnMap(row.item)")
+              span.ranking-rank {{ index + 1 }}
+              img.ranking-marker(:src="markerFor(row.item)" alt="" aria-hidden="true")
+              span.ranking-text
+                strong {{ row.item.displayName }}
+                span.ranking-meta
+                  span.ranking-score(v-if="row.rating !== null")
+                    span.ranking-leaders(
+                      v-if="leadersFor(row.item).length"
+                      :aria-label="`給分最高：${leadersFor(row.item).map(user => user.display_name).join('、')}`"
                     )
-                      img.rating-character-empty(:src="ratingIcon.icon" alt="")
-                      span.rating-character-fill
-                        img(:src="ratingIcon.icon" alt="")
-                  span.ranking-star(v-else aria-hidden="true") ★
-                  | {{ row.rating.toFixed(1) }}
-                span.ranking-score.empty(v-else) 尚無評分
-                span(v-if="row.meters !== null") {{ formatDistance(row.meters) }}
-            span.ranking-chevron(aria-hidden="true") ›
-      p.ranking-notice(v-else-if="listState !== 'loading'") 目前沒有符合的收藏。
+                      span.rating-character(
+                        v-for="(ratingIcon, iconIndex) in ratingIcons(row)"
+                        :key="iconIndex"
+                        :class="{ half: ratingIcon.half }"
+                        aria-hidden="true"
+                      )
+                        img.rating-character-empty(:src="ratingIcon.icon" alt="")
+                        span.rating-character-fill
+                          img(:src="ratingIcon.icon" alt="")
+                    span.ranking-star(v-else aria-hidden="true") ★
+                    | {{ row.rating.toFixed(1) }}
+                  span.ranking-score.empty(v-else) 尚無評分
+                  span(v-if="row.meters !== null") {{ formatDistance(row.meters) }}
+              span.ranking-chevron(aria-hidden="true") ›
+        p.ranking-notice(v-else-if="listState !== 'loading'") 目前沒有符合的收藏。
   BottomNav
 //- 桌機版右側說明，與地圖、日誌頁相同的雙欄版面；窄螢幕隱藏
 aside.ranking-prototype-note
@@ -467,6 +564,162 @@ aside.ranking-prototype-note
   color: #9aa39e
   font-size: 22px
   line-height: 1
+
+// 票選榜
+.vote-budget
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 8px
+  padding: 10px 14px
+  border-radius: 14px
+  background: #e3eeea
+  color: #376768
+  font-size: 13px
+  font-weight: 800
+
+.vote-budget strong
+  color: #e58a69
+  font-size: 18px
+
+.vote-import
+  padding: 10px
+  border: 1.5px solid #e58a69
+  border-radius: 12px
+  background: #fff7f2
+  color: #c4613f
+  font-size: 14px
+  font-weight: 800
+  cursor: pointer
+
+.vote-candidates
+  display: grid
+  gap: 4px
+  max-height: 240px
+  margin: 0
+  padding: 6px
+  overflow-y: auto
+  border-radius: 12px
+  background: #f6f0e7
+  list-style: none
+
+.vote-candidates button
+  width: 100%
+  display: grid
+  grid-template-columns: 30px minmax(0, 1fr) auto
+  align-items: center
+  gap: 8px
+  padding: 6px
+  border: 0
+  border-radius: 10px
+  background: white
+  text-align: left
+  cursor: pointer
+
+.vote-candidates img
+  width: 30px
+  height: 30px
+  object-fit: contain
+
+.vote-candidates span
+  overflow: hidden
+  color: #2f3734
+  font-size: 13px
+  font-weight: 700
+  text-overflow: ellipsis
+  white-space: nowrap
+
+.vote-candidates .vote-candidate-add
+  color: #e58a69
+  font-size: 12px
+
+.vote-candidates-empty
+  padding: 8px
+  color: #7b847f
+  font-size: 12px
+
+.vote-message
+  margin: 0
+  color: #c4513c
+  font-size: 12px
+
+.vote-list
+  margin: 0 -4px
+  padding: 0
+  list-style: none
+
+.vote-list li:nth-child(even) .vote-row
+  background: #f6f0e7
+
+.vote-list li:nth-child(-n+3) .ranking-rank
+  color: #e58a69
+
+.vote-row
+  display: grid
+  grid-template-columns: 22px minmax(0, 1fr) auto auto
+  align-items: center
+  gap: 6px
+  padding: 8px 6px
+  border-radius: 12px
+
+.vote-place
+  display: grid
+  grid-template-columns: 38px minmax(0, 1fr)
+  align-items: center
+  gap: 8px
+  min-width: 0
+  padding: 0
+  border: 0
+  background: none
+  text-align: left
+  cursor: pointer
+
+.vote-total
+  color: #c4613f
+  font-weight: 800
+
+.vote-stepper
+  display: flex
+  align-items: center
+  gap: 4px
+
+.vote-stepper span
+  min-width: 18px
+  color: #2f3734
+  font-size: 14px
+  font-weight: 800
+  text-align: center
+
+.vote-stepper button
+  width: 28px
+  height: 28px
+  padding: 0
+  border: 0
+  border-radius: 50%
+  background: #e58a69
+  color: white
+  font-size: 16px
+  font-weight: 800
+  line-height: 1
+  cursor: pointer
+
+.vote-stepper button:first-child
+  background: #eee6dc
+  color: #6f5a4b
+
+.vote-stepper button:disabled
+  opacity: .35
+  cursor: default
+
+.vote-remove
+  width: 24px
+  height: 24px
+  padding: 0
+  border: 0
+  background: none
+  color: #9aa39e
+  font-size: 18px
+  cursor: pointer
 
 .ranking-prototype-note
   max-width: 390px

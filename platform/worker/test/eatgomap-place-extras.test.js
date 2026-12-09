@@ -22,6 +22,8 @@ function partner(request) {
   const match = url.pathname.match(/^\/api\/v1\/places\/(\d+)$/)
   if (match && match[1] === '12') return Response.json({ data: { id: 12, check_ins_count: 0, is_archived: false } })
   if (match && match[1] === '13') return Response.json({ data: { id: 13, check_ins_count: 2, is_archived: true } })
+  // 20～29：已打卡的現存收藏，供排行與投票測試
+  if (match && Number(match[1]) >= 20 && Number(match[1]) <= 29) return Response.json({ data: { id: Number(match[1]), check_ins_count: 1, is_archived: false } })
   return Response.json({ message: 'Not found' }, { status: 404 })
 }
 
@@ -135,8 +137,77 @@ test('非 eatGoMap 的 Worker 看不到標記路由', async () => {
 test('Migration 只新增資料表，既有收藏表不變', async () => {
   const columns = async table => (await db.prepare(`PRAGMA table_info(${table})`).all()).results.map(row => row.name)
   assert.deepEqual(await columns('eatgomap_favorites'), ['place_id'])
-  assert.deepEqual(await columns('eatgomap_place_extras'), ['place_id', 'extra', 'created_at', 'updated_at'])
+  assert.deepEqual(await columns('eatgomap_place_extras'), ['place_id', 'extra', 'created_at', 'updated_at', 'ranked_by', 'ranked_at'])
+  assert.deepEqual(await columns('eatgomap_place_votes'), ['place_id', 'user_id', 'votes', 'updated_at'])
+  assert.deepEqual(JSON.parse((await db.prepare("SELECT value FROM eatgomap_settings WHERE key='voting'").first()).value), { votes_per_user: 20, max_votes_per_place: 5 })
   assert.deepEqual(await columns('eatgomap_place_marks'), ['place_id', 'user_id', 'kind', 'created_at'])
   await assert.rejects(db.prepare("INSERT INTO eatgomap_place_marks (place_id, user_id, kind) VALUES (12, 1, 'love')").run())
   await assert.rejects(db.prepare("INSERT INTO eatgomap_place_extras (place_id, extra) VALUES (50, 'not json')").run())
+})
+
+const rank = (placeId, token = 'token-tako') => call('/api/eatgomap/place-ranking', { method: 'PUT', token, body: { placeId } })
+const vote = (placeId, votes, token = 'token-tako') => call('/api/eatgomap/place-votes', { method: 'PUT', token, body: { placeId, votes } })
+
+test('只有打過卡的現存收藏可以加入排行，重複加入保留原加入者', async () => {
+  assert.equal((await rank(12)).status, 422, '未打卡')
+  assert.equal((await rank(13)).status, 404, '已取消收藏')
+  const added = await (await rank(20)).json()
+  assert.equal(added.item.ranking.ranked, true)
+  assert.equal(added.item.ranking.ranked_by, 1)
+  const again = await (await rank(20, 'token-julie')).json()
+  assert.equal(again.item.ranking.ranked_by, 1, 'Julie 重複加入不改加入者')
+})
+
+test('記名投票：各自計票，0 票收回，單店與總票數上限', async () => {
+  await rank(21)
+  assert.equal((await vote(12, 1)).status, 422, '不在排行的店不能投票')
+  assert.equal((await vote(20, 6)).status, 422, '單店超過 5 票')
+  assert.equal((await vote(20, 2.5)).status, 422, '票數須為整數')
+
+  const tako = await (await vote(20, 5)).json()
+  assert.deepEqual(tako.item.ranking.votes, [{ user_id: 1, votes: 5 }])
+  assert.deepEqual(tako.settings.voting, { votes_per_user: 20, max_votes_per_place: 5 })
+  const julie = await (await vote(20, 3, 'token-julie')).json()
+  assert.equal(julie.item.ranking.total_votes, 8)
+
+  const updated = await (await vote(20, 4)).json()
+  assert.equal(updated.item.ranking.total_votes, 7, '改票是取代不是累加')
+
+  const list = await (await call('/api/eatgomap/place-extras', { token: 'token-tako' })).json()
+  assert.equal(list.items.find(item => item.place_id === 20).ranking.total_votes, 7)
+  assert.equal(list.settings.voting.votes_per_user, 20)
+
+  const withdrawn = await (await vote(20, 0, 'token-julie')).json()
+  assert.deepEqual(withdrawn.item.ranking.votes, [{ user_id: 1, votes: 4 }])
+})
+
+test('總票數上限：同時送出多筆也不會超過 20 票', async () => {
+  for (const placeId of [22, 23, 24, 25, 26]) assert.equal((await rank(placeId, 'token-julie')).status, 200)
+  // Julie 目前 0 票；同時對 5 間店各投 5 票（共 25），最多只能成功 4 間（20 票）
+  const results = await Promise.all([22, 23, 24, 25, 26].map(placeId => vote(placeId, 5, 'token-julie')))
+  const statuses = results.map(response => response.status).sort()
+  assert.deepEqual(statuses, [200, 200, 200, 200, 422])
+  const total = await db.prepare('SELECT SUM(votes) AS n FROM eatgomap_place_votes WHERE user_id=2').first()
+  assert.equal(total.n, 20)
+  const over = await (await vote(21, 1, 'token-julie')).json()
+  assert.equal(over.error.code, 'VOTE_LIMIT_EXCEEDED')
+})
+
+test('移出排行：有票數不可移出，零票可移出且資料保留', async () => {
+  assert.equal((await call('/api/eatgomap/place-ranking?placeId=20', { method: 'DELETE', token: 'token-julie' })).status, 422)
+  const removed = await (await call('/api/eatgomap/place-ranking?placeId=21', { method: 'DELETE', token: 'token-julie' })).json()
+  assert.equal(removed.item.ranking.ranked, false)
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM eatgomap_place_extras WHERE place_id=21').first()).n, 1)
+  assert.equal((await vote(21, 1)).status, 422, '移出後不能投票')
+})
+
+test('設定表調整上限後立即生效，不需 Migration', async () => {
+  await db.prepare(`UPDATE eatgomap_settings SET value='{"votes_per_user":40,"max_votes_per_place":5}' WHERE key='voting'`).run()
+  try {
+    assert.equal((await vote(21, 1, 'token-julie')).status, 422, '21 已移出排行')
+    await rank(27, 'token-julie')
+    assert.equal((await vote(27, 5, 'token-julie')).status, 200, '總額 40 後可再投')
+  } finally {
+    await db.prepare(`UPDATE eatgomap_settings SET value='{"votes_per_user":20,"max_votes_per_place":5}' WHERE key='voting'`).run()
+  }
 })
