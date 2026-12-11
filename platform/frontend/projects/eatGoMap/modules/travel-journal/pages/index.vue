@@ -3,9 +3,10 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import world from '@/world.js'
 import { journalRepository } from '../journalRepository.js'
-import { checkInTimestamp, groupCheckInsByLocalDate, selectCheckIns, selectedRoutePoints, toDeviceDateTime, toOffsetIso } from '../journalTime.js'
+import { checkInTimestamp, groupCheckInsByLocalDate, selectedRoutePoints } from '../journalTime.js'
 import { cleanDisplay, cleanRouteAnchors, displayOf, emptyRouteAnchors, inList, onMap, orderRoute } from '../journalRoute.js'
-import { createSupplementCheckIn, demoPlaces, favoriteToPlace, midpointTime, searchPlaces } from '../supplement.js'
+import { createSupplementCheckIn, demoPlaces, fullFavoritePlaces, midpointTime, searchPlaces } from '../supplement.js'
+import { createTrip, getTrip, getTripCandidates, updateTrip } from '../tripsApi.js'
 import FootprintMap from '../components/FootprintMap.vue'
 import JourneyMap from '../components/JourneyMap.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
@@ -15,14 +16,54 @@ import womanIcon from '../assets/woman-icon.svg'
 const repositoryCheckIns = journalRepository.listCheckIns()
 const journalStore = world.store('eatGoMapTravelJournalStore')
 const router = useRouter()
-// 候選打卡＝資料介面的打卡＋本次 session 的補打卡。
-const allCheckIns = computed(() => [...repositoryCheckIns, ...journalStore.state.supplements])
+function favoritePlaceMap() {
+  if (!world.hasStore('eatGoMapFavoriteStore')) return new Map()
+  return new Map(fullFavoritePlaces(world.store('eatGoMapFavoriteStore').state).map(item => [String(item.id), item]))
+}
+function normalizeCheckIn(item = {}) {
+  const favorite = favoritePlaceMap().get(String(item.place?.id))
+  const details = favorite?.google_details || {}
+  const coordinates = details.coordinates || {}
+  return {
+    ...item,
+    photos: Array.isArray(item.photos) ? item.photos : [],
+    comment: item.comment || '',
+    place: {
+      ...item.place,
+      name: item.place?.name || item.place?.custom_name || details.name || '未命名地點',
+      address: item.place?.address || item.place?.custom_address || details.address || '',
+      latitude: Number.isFinite(Number(item.place?.latitude)) ? Number(item.place.latitude) : Number(coordinates.lat),
+      longitude: Number.isFinite(Number(item.place?.longitude)) ? Number(item.place.longitude) : Number(coordinates.lng)
+    }
+  }
+}
+function tripDisplay(checkIns = []) {
+  return Object.fromEntries(checkIns.map(item => {
+    const mode = item.show_in_journal === false ? 'hidden' : (item.show_on_route === false ? 'list' : 'all')
+    return [item.id, mode]
+  }).filter(([, mode]) => mode !== 'all'))
+}
+function tripToJournal(trip = {}) {
+  const checkIns = (trip.check_ins || []).map(normalizeCheckIn)
+  return {
+    ...trip,
+    start_at: `${trip.start_date}T00:00`,
+    end_at: `${trip.end_date}T23:59`,
+    check_ins: checkIns,
+    check_in_ids: checkIns.map(item => item.id),
+    check_in_display: tripDisplay(checkIns),
+    route_anchors: emptyRouteAnchors()
+  }
+}
+const journals = computed(() => journalStore.state.journals.map(tripToJournal))
+// 正式資料以 Trips API 回傳的 Check-ins 為主；展示打卡只供補打卡地點與作者 fallback。
+const remoteCheckIns = computed(() => journals.value.flatMap(journal => journal.check_ins || []))
+const allCheckIns = computed(() => [...remoteCheckIns.value, ...journalStore.state.supplements])
 const checkInById = computed(() => new Map(allCheckIns.value.map(item => [item.id, item])))
-const journals = computed(() => journalStore.state.journals)
 const view = ref('list')
 const title = ref('')
-const startAt = ref('2026-12-05T00:00')
-const endAt = ref('2026-12-06T23:59')
+const startAt = ref('2026-12-05')
+const endAt = ref('2026-12-06')
 const error = ref('')
 const candidates = ref([])
 // 每筆打卡的顯示設定：all 地圖與清單、list 只在清單、hidden 都不顯示（只出現在編輯清單）。
@@ -70,17 +111,13 @@ function pointsOf(items, routeAnchors = null) {
 
 // ── 列表 ──
 const journalCards = computed(() => journals.value.map(journal => {
-  const items = sortByTime(journal.check_in_ids.map(id => checkInById.value.get(id)).filter(Boolean))
+  const items = journal.check_in_ids.map(id => checkInById.value.get(id)).filter(Boolean)
   return { journal, count: inList(items, journal.check_in_display).length, points: pointsOf(onMap(items, journal.check_in_display), journal.route_anchors) }
 }))
 
 // ── 建立 ──
-const liveCandidates = computed(() => selectCheckIns(allCheckIns.value, toOffsetIso(startAt.value), toOffsetIso(endAt.value)))
-const livePoints = computed(() => pointsOf(liveCandidates.value))
 const rangeValid = computed(() => {
-  const start = toOffsetIso(startAt.value)
-  const end = toOffsetIso(endAt.value)
-  return Boolean(start && end && Date.parse(end) >= Date.parse(start))
+  return /^\d{4}-\d{2}-\d{2}$/.test(startAt.value) && /^\d{4}-\d{2}-\d{2}$/.test(endAt.value) && endAt.value >= startAt.value
 })
 
 // ── 調整與檢視 ──
@@ -153,44 +190,53 @@ const visibleGroups = computed(() => Object.entries(groupCheckInsByLocalDate(vis
 const visiblePoints = computed(() => pointsOf(onMap(visibleCheckIns.value, display.value), anchors.value))
 const detailRange = computed(() => (currentJournal.value ? rangeLabel(currentJournal.value) : ''))
 
-function createDraft() {
+async function createDraft() {
   error.value = ''
   if (!title.value.trim()) return void (error.value = '請填寫日誌標題。')
-  const start = toOffsetIso(startAt.value)
-  const end = toOffsetIso(endAt.value)
   if (!rangeValid.value) return void (error.value = '請確認開始與結束時間。')
-  candidates.value = selectCheckIns(allCheckIns.value, start, end)
-  display.value = {}
-  anchors.value = emptyRouteAnchors()
-  anchorScope.value = 'all'
-  journalStore.setDraft({ title: title.value.trim(), start_at: start, end_at: end, check_in_ids: candidates.value.map(item => item.id), check_in_display: {}, route_anchors: anchors.value })
-  view.value = 'adjust'
+  try {
+    const trip = await createTrip({ title: title.value.trim(), description: null, start_date: startAt.value, end_date: endAt.value })
+    if (!trip?.id) throw new Error('建立 Trip 後沒有取得有效 ID')
+    const response = await getTripCandidates(trip.id)
+    candidates.value = [...response.current, ...response.candidates].map(normalizeCheckIn)
+    display.value = tripDisplay(response.current)
+    anchors.value = emptyRouteAnchors()
+    anchorScope.value = 'all'
+    currentJournal.value = tripToJournal({ ...trip, check_ins: response.current })
+    journalStore.saveJournal(trip)
+    view.value = 'adjust'
+  } catch (cause) {
+    error.value = cause?.message || '旅遊日誌建立失敗。'
+  }
 }
 
-function openJournal(journal) {
-  currentJournal.value = journal
-  title.value = journal.title
-  startAt.value = toDeviceDateTime(journal.start_at)
-  endAt.value = toDeviceDateTime(journal.end_at)
-  candidates.value = selectCheckIns(allCheckIns.value, journal.start_at, journal.end_at)
-  // 區間內但不在 check_in_ids 的打卡（舊資料或區間後來新增的打卡）視為都不顯示。
-  const included = new Set(journal.check_in_ids)
-  display.value = Object.fromEntries(candidates.value
-    .map(item => [item.id, included.has(item.id) ? displayOf(journal.check_in_display, item.id) : 'hidden'])
-    .filter(([, mode]) => mode !== 'all'))
-  anchors.value = journal.route_anchors || emptyRouteAnchors()
-  anchorScope.value = 'all'
-  activeDate.value = 'all'
-  mapFocusId.value = null
-  pickedId.value = null
-  view.value = 'detail'
+async function openJournal(journal) {
+  error.value = ''
+  try {
+    const trip = await getTrip(journal.id)
+    const normalized = tripToJournal(trip)
+    currentJournal.value = normalized
+    title.value = normalized.title
+    startAt.value = normalized.start_date
+    endAt.value = normalized.end_date
+    candidates.value = normalized.check_ins
+    display.value = normalized.check_in_display
+    anchors.value = emptyRouteAnchors()
+    anchorScope.value = 'all'
+    activeDate.value = 'all'
+    mapFocusId.value = null
+    pickedId.value = null
+    view.value = 'detail'
+  } catch (cause) {
+    error.value = cause?.message || '旅遊日誌載入失敗。'
+  }
 }
 
 function startNew() {
   currentJournal.value = null
   title.value = ''
-  startAt.value = '2026-12-05T00:00'
-  endAt.value = '2026-12-06T23:59'
+  startAt.value = new Date().toISOString().slice(0, 10)
+  endAt.value = startAt.value
   error.value = ''
   activeDate.value = 'all'
   view.value = 'create'
@@ -200,10 +246,13 @@ function startNew() {
 function buildJournal() {
   // 樣本日誌保留原本的區間字串；新建日誌以裝置時區偏移記錄輸入的當地時間。
   return {
-    id: currentJournal.value?.id || `mock-journal-session-${Date.now()}`,
-    mock: true, title: title.value.trim(),
-    start_at: currentJournal.value?.start_at || toOffsetIso(startAt.value),
-    end_at: currentJournal.value?.end_at || toOffsetIso(endAt.value),
+    id: currentJournal.value?.id || null,
+    title: title.value.trim(),
+    description: currentJournal.value?.description ?? null,
+    start_date: startAt.value,
+    end_date: endAt.value,
+    start_at: `${startAt.value}T00:00`,
+    end_at: `${endAt.value}T23:59`,
     check_in_ids: sortByTime(candidates.value).map(item => item.id),
     check_in_display: cleanDisplay(display.value, candidates.value),
     route_anchors: cleanRouteAnchors(anchors.value, mapCheckIns.value),
@@ -211,16 +260,35 @@ function buildJournal() {
   }
 }
 
-function finish() {
+async function finish() {
   if (!title.value.trim()) return void (error.value = '請填寫日誌標題。')
-  const journal = buildJournal()
-  journalStore.saveJournal(journal)
-  currentJournal.value = journal
-  anchors.value = journal.route_anchors
-  activeDate.value = 'all'
-  mapFocusId.value = null
-  pickedId.value = null
-  view.value = 'detail'
+  if (!currentJournal.value?.id) return void (error.value = '缺少 Trip ID，無法儲存。')
+  error.value = ''
+  try {
+    const check_ins = candidates.value.map(item => {
+      const mode = displayOf(display.value, item.id)
+      return { id: item.id, show_in_journal: mode !== 'hidden', show_on_route: mode === 'all' }
+    })
+    const trip = await updateTrip(currentJournal.value.id, {
+      title: title.value.trim(),
+      description: currentJournal.value.description ?? null,
+      start_date: startAt.value,
+      end_date: endAt.value,
+      check_ins
+    })
+    const saved = trip || await getTrip(currentJournal.value.id)
+    journalStore.saveJournal(saved)
+    const normalized = tripToJournal(saved)
+    currentJournal.value = normalized
+    candidates.value = normalized.check_ins
+    display.value = normalized.check_in_display
+    activeDate.value = 'all'
+    mapFocusId.value = null
+    pickedId.value = null
+    view.value = 'detail'
+  } catch (cause) {
+    error.value = cause?.message || '旅遊日誌儲存失敗。'
+  }
 }
 
 function openCheckIn(item) {
@@ -288,15 +356,15 @@ async function copyData() {
 }
 
 // ── 補打卡：在同一天兩筆打卡之間補上一筆 ──
-// 地點先從收藏搜尋（經 Container 讀取已載入的收藏，不另行呼叫 API），找不到時到地圖新增收藏後回來。
+// 地點先從完整收藏搜尋（經 Container 取得收藏 Store，進入日誌時同步全部收藏），找不到時到地圖新增收藏後回來。
 const FAVORITE_STORE = 'eatGoMapFavoriteStore'
 const MEMBER_STORE = 'eatGoMapMemberStore'
 const supplement = ref(null)
 const knownUsers = computed(() => [...new Map(allCheckIns.value.map(item => [item.user.id, item.user])).values()])
-const favoritesLoaded = computed(() => world.hasStore(FAVORITE_STORE) && world.store(FAVORITE_STORE).state.items.length > 0)
+const favoritesLoaded = computed(() => world.hasStore(FAVORITE_STORE) && fullFavoritePlaces(world.store(FAVORITE_STORE).state).length > 0)
 function searchablePlaces() {
   const favorites = world.hasStore(FAVORITE_STORE)
-    ? world.store(FAVORITE_STORE).state.items.map(favoriteToPlace).filter(place => place.name)
+    ? fullFavoritePlaces(world.store(FAVORITE_STORE).state)
     : []
   return [...favorites, ...demoPlaces(repositoryCheckIns)]
 }
@@ -353,31 +421,57 @@ function goAddFavorite() {
   router.push({ path: '/', query: { q: current.keyword.trim(), return: '/journal' } })
 }
 // 從地圖回來：還原編輯狀態，並以原關鍵字重新搜尋（新加入的收藏會出現在結果中）。
-onMounted(() => {
+onMounted(async () => {
   const session = journalStore.takeEditSession()
-  if (!session) return
-  currentJournal.value = journals.value.find(item => item.id === session.journalId) || null
-  title.value = session.title
-  startAt.value = session.startAt
-  endAt.value = session.endAt
-  candidates.value = sortByTime(session.candidateIds.map(id => checkInById.value.get(id)).filter(Boolean))
-  display.value = session.display
-  anchors.value = session.anchors
-  anchorScope.value = session.anchorScope
-  supplement.value = session.supplement
-  view.value = 'adjust'
-  if (session.supplement?.keyword) {
+  if (session) {
+    currentJournal.value = journals.value.find(item => item.id === session.journalId) || null
+    title.value = session.title
+    startAt.value = session.startAt
+    endAt.value = session.endAt
+    candidates.value = sortByTime(session.candidateIds.map(id => checkInById.value.get(id)).filter(Boolean))
+    display.value = session.display
+    anchors.value = session.anchors
+    anchorScope.value = session.anchorScope
+    supplement.value = session.supplement
+    view.value = 'adjust'
+  }
+
+  if (world.hasStore(FAVORITE_STORE)) {
+    const favoriteStore = world.store(FAVORITE_STORE)
+    await favoriteStore.loadCached()
+    await favoriteStore.hydrateAll()
+  }
+
+  try {
+    await journalStore.hydrate()
+  } catch (cause) {
+    error.value = cause?.message || '旅遊日誌載入失敗。'
+  }
+
+  if (session?.supplement?.keyword) {
     runSupplementSearch()
     if (!supplement.value.results.length) supplement.value.message = '還沒找到這個地點，可以再到地圖新增收藏，或換個關鍵字。'
   }
 })
 
-function resetDemo() {
-  journalStore.resetDemo()
-  currentJournal.value = null
-  activeDate.value = 'all'
-  mapFocusId.value = null
-  view.value = 'list'
+async function refreshTrips() {
+  error.value = ''
+  try {
+    await journalStore.hydrate()
+  } catch (cause) {
+    error.value = cause?.message || '旅遊日誌載入失敗。'
+  }
+}
+
+async function removeCurrentTrip() {
+  if (!currentJournal.value?.id || !window.confirm(`確定刪除「${currentJournal.value.title}」？原始打卡不會被刪除。`)) return
+  try {
+    await journalStore.removeJournal(currentJournal.value.id)
+    currentJournal.value = null
+    view.value = 'list'
+  } catch (cause) {
+    error.value = cause?.message || '旅遊日誌刪除失敗。'
+  }
 }
 
 function goBack() {
@@ -408,7 +502,7 @@ main.journal-page
     button.edit-journal(v-if="view === 'detail'" type="button" @click="anchorScope = 'all'; view = 'adjust'" aria-label="編輯打卡清單")
       svg(viewBox="0 0 24 24" aria-hidden="true")
         path(d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4")
-    span.demo-badge(v-else) 展示資料
+    span.demo-badge(v-else) Trips API
 
   .journal-content(ref="content" :class="{ 'journal-content--split': view === 'detail' }")
     //- 01 日誌首頁
@@ -421,7 +515,9 @@ main.journal-page
       button.primary(type="button" @click="startNew") ＋ 產生旅遊地圖
       .section-row
         h2 我的旅遊日誌
-        button.reset-demo(type="button" @click="resetDemo") 重置展示資料
+        button.reset-demo(type="button" @click="refreshTrips") 重新整理
+      p.hint(v-if="journalStore.state.syncState === 'loading'") 正在讀取旅遊日誌…
+      p.error(v-if="error" role="alert") {{ error }}
       p.hint(v-if="!journalCards.length") 目前沒有日誌，建立一篇開始整理足跡。
       button.journal-card(v-for="card in journalCards" :key="card.journal.id" type="button" @click="openJournal(card.journal)")
         .card-map
@@ -439,23 +535,19 @@ main.journal-page
               circle(cx="12" cy="10" r="2.4")
             | {{ card.count }} 個打卡點
         span.chevron(aria-hidden="true") ›
-      p.demo-note 展示資料僅供試用，重新整理會重置。
+      p.demo-note 旅遊日誌由遠端 Trips API 共同保存，Tako 與 Julie 都能查看與編輯。
 
     //- 02 建立旅遊日誌
     template(v-else-if="view === 'create'")
       label.field 日誌標題
         input(v-model="title" placeholder="例如：台北週末散步")
-      label.field 開始時間
-        input(v-model="startAt" type="datetime-local")
-      label.field 結束時間
-        input(v-model="endAt" type="datetime-local")
-      .field-label 路線預覽
-      .route-preview.live(v-if="livePoints.length" aria-label="建立日誌的候選足跡預覽")
-        JourneyMap(:points="livePoints" label="目前時間範圍內的候選足跡")
-      p.hint(v-if="rangeValid && !liveCandidates.length") 這段時間沒有展示打卡；仍可建立空白日誌，或調整時間範圍。
+      label.field 開始日期
+        input(v-model="startAt" type="date")
+      label.field 結束日期
+        input(v-model="endAt" type="date")
       p.info-note
         span(aria-hidden="true") ⓘ
-        | 將包含選取時間內兩人的打卡（目前 {{ liveCandidates.length }} 筆，{{ livePoints.length }} 筆有位置）。
+        | 建立基本資料後，會從遠端載入日期範圍內兩人的候選打卡。
       p.error(v-if="error" role="alert") {{ error }}
       button.primary(type="button" @click="createDraft") 產生草稿
 
@@ -536,7 +628,7 @@ main.journal-page
               .supplement-search
                 input(type="search" v-model="supplement.keyword" placeholder="搜尋收藏的地點" aria-label="補打卡地點關鍵字" enterkeyhint="search")
                 button(type="submit") 確認
-              p.hint(v-if="!favoritesLoaded") 收藏尚未載入（開過地圖頁後才有），目前只能搜尋展示地點。
+              p.hint(v-if="!favoritesLoaded") 完整收藏尚未載入，目前只能搜尋展示地點。
               p.error(v-if="supplement.message" role="alert") {{ supplement.message }}
               ul.supplement-results(v-if="supplement.results.length")
                 li(v-for="place in supplement.results" :key="place.key")
@@ -586,7 +678,8 @@ main.journal-page
                     em(v-if="!hasLocation(item)") 無位置
                   span.comment {{ item.comment }}
                 img.thumb.large(v-if="item.photos.length" :src="item.photos[0].url" :alt="item.photos[0].alt")
-        p.demo-note 展示版日誌只在目前頁面有效，重新整理會重置。
+        button.secondary.trip-delete(type="button" @click="removeCurrentTrip") 刪除這篇旅遊日誌
+        p.demo-note 刪除日誌只會 soft delete Trip，不會刪除原始打卡。
 
     //- 05 查看打卡詳情
     //- 資料格式：檢視此篇日誌實際儲存的物件

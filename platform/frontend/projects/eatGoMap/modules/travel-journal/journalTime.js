@@ -3,8 +3,8 @@ export function checkInTimestamp(checkIn) {
   const date = checkIn?.visited_date
   const time = checkIn?.visited_time || '00:00'
   const zone = checkIn?.timezone
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !/^\d{2}:\d{2}$/.test(time) || !zone) return NaN
-  const desired = Date.parse(`${date}T${time}:00Z`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !/^\d{2}:\d{2}(?::\d{2})?$/.test(time) || !zone) return NaN
+  const desired = Date.parse(`${date}T${time.length === 5 ? `${time}:00` : time}Z`)
   if (!Number.isFinite(desired)) return NaN
   let guess = desired
   let formatter

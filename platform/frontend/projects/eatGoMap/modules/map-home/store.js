@@ -1,6 +1,6 @@
 import world from '@/world.js'
 import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
-import { getPartnerMe, listPartnerUsers, loginPartnerUser, revokePartnerToken } from './api/partnerApi.js'
+import { getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
 import { listCheckIns } from './api/activityApi.js'
 import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes } from './api/placeExtrasApi.js'
 
@@ -356,6 +356,10 @@ export function createEatGoMapMemberStore() {
       async switchMember(store, memberId) {
         await revokePartnerToken()
         await store.selectMember(memberId)
+      },
+      // 跨模組需要合作方 API 時只經會員 Store 能力呼叫，不直接依賴 map-home 私有 API 檔案。
+      async requestPartner(store, path, options = {}) {
+        return requestPartnerApi(path, options)
       }
     }
   })

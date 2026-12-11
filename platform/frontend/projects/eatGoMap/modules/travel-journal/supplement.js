@@ -2,7 +2,7 @@
 // 第一版補打卡只存在日誌展示資料（session），不寫入合作方的打卡 API；正式寫入方式待 M4 與後端確認。
 
 const toMinutes = time => {
-  const match = /^(\d{2}):(\d{2})$/.exec(time || '')
+  const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(time || '')
   return match ? Number(match[1]) * 60 + Number(match[2]) : null
 }
 const toTime = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
@@ -31,6 +31,15 @@ export function favoriteToPlace(item) {
     longitude: Number.isFinite(lng) ? lng : null,
     source: 'favorite'
   }
+}
+
+// 旅遊日誌只能使用完整收藏清單。allItems 尚未由 API 完整同步前，可先顯示 IndexedDB 的完整快照；
+// 絕不退回 items，因為 items 是依目前位置與半徑篩選的附近收藏。
+export function fullFavoritePlaces(state = {}) {
+  const items = state.allSyncState === 'ready'
+    ? state.allItems
+    : state.cachedItems
+  return (Array.isArray(items) ? items : []).map(favoriteToPlace).filter(place => place.name)
 }
 
 // 展示資料的地點（日誌樣本用過的地點），收藏能力缺席或未登入時供展示使用。

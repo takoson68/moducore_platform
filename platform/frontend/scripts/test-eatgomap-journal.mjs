@@ -30,6 +30,13 @@ test('樣本涵蓋驗證情境：同時間、缺時間、缺座標、23:59 邊�
   assert.ok(checkIns.some(item => item.timezone === 'Asia/Tokyo'))
 })
 
+test('合作方 API 回傳到秒的 visited_time 可正確換算與計算補打卡時間', async () => {
+  const { midpointTime } = await import('../projects/eatGoMap/modules/travel-journal/supplement.js')
+  const item = { visited_date: '2026-12-11', visited_time: '12:35:10', timezone: 'Asia/Taipei' }
+  assert.ok(Number.isFinite(checkInTimestamp(item)))
+  assert.equal(midpointTime({ visited_time: '12:30:20' }, { visited_time: '12:40:50' }), '12:35')
+})
+
 test('時區換算、缺時間與同時間穩定排序', () => {
   const { checkIns } = createMockJournalData()
   assert.equal(checkInTimestamp(byId(checkIns, 'osa-castle')), Date.parse('2026-10-18T09:00:00+09:00'))
@@ -112,7 +119,7 @@ test('資料介面每次回傳獨立的展示資料', async () => {
   assert.ok(journalRepository.listJournals().every(item => item.mock))
 })
 
-test('日誌模組不依賴 map-home 內部，也不寫入瀏覽器儲存或呼叫 API', async () => {
+test('日誌模組不依賴 map-home 內部、不自行碰 token 或直接呼叫 fetch', async () => {
   const { readdir, readFile } = await import('node:fs/promises')
   const { join } = await import('node:path')
   const root = new URL('../projects/eatGoMap/modules/travel-journal/', import.meta.url).pathname
@@ -129,8 +136,11 @@ test('日誌模組不依賴 map-home 內部，也不寫入瀏覽器儲存或呼�
   for (const file of files) {
     const source = await readFile(file, 'utf8')
     assert.doesNotMatch(source, /map-home/, `${file} 不得引用 map-home`)
-    assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|fetch\(|storageKey|https?:\/\/(?!www\.w3\.org)/, `${file} 不得寫入儲存、呼叫 API 或載入外部資源`)
+    assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|fetch\(|storageKey|https?:\/\/(?!www\.w3\.org)/, `${file} 不得自行寫入儲存、直接呼叫 fetch 或載入外部資源`)
   }
+  const tripsApi = await readFile(join(root, 'tripsApi.js'), 'utf8')
+  for (const endpoint of ['/trips', '/check-in-candidates']) assert.match(tripsApi, new RegExp(endpoint.replace('/', '\\/')))
+  assert.match(tripsApi, /requestPartner/)
 })
 
 test('eatGoMap 模組之間不互相 import；Google Maps 設定只在 map-canvas', async () => {
@@ -247,8 +257,8 @@ test('打卡顯示設定：預設都顯示、只在清單、都不顯示', async
   assert.deepEqual(cleanDisplay(display, items), { b: 'list', c: 'hidden' })
 })
 
-test('補打卡：前後時間中間值、收藏搜尋與補打卡欄位', async () => {
-  const { midpointTime, searchPlaces, favoriteToPlace, demoPlaces, createSupplementCheckIn } = await import('../projects/eatGoMap/modules/travel-journal/supplement.js')
+test('補打卡：前後時間中間值、完整收藏搜尋與補打卡欄位', async () => {
+  const { midpointTime, searchPlaces, favoriteToPlace, fullFavoritePlaces, demoPlaces, createSupplementCheckIn } = await import('../projects/eatGoMap/modules/travel-journal/supplement.js')
   assert.equal(midpointTime({ visited_time: '10:40' }, { visited_time: '12:00' }), '11:20')
   assert.equal(midpointTime({ visited_time: '12:00' }, { visited_time: '12:01' }), '12:00')
   assert.equal(midpointTime({ visited_time: null }, { visited_time: '09:30' }), '09:30')
@@ -257,6 +267,11 @@ test('補打卡：前後時間中間值、收藏搜尋與補打卡欄位', async
   // 收藏座標依後端 latitude／longitude，再退回 google_details.coordinates。
   const favorite = favoriteToPlace({ id: 7, custom_name: null, latitude: null, longitude: null, google_details: { name: '阿宗麵線', address: '台北市萬華區', coordinates: { lat: 25.04, lng: 121.5 } } })
   assert.deepEqual([favorite.name, favorite.latitude, favorite.longitude, favorite.source], ['阿宗麵線', 25.04, 121.5, 'favorite'])
+
+  const nearbyOnly = { id: 8, google_details: { name: '附近但不在完整清單' } }
+  const complete = { id: 9, google_details: { name: '完整收藏中的遠方地點' } }
+  assert.deepEqual(fullFavoritePlaces({ items: [nearbyOnly], allItems: [complete], cachedItems: [], allSyncState: 'ready' }).map(place => place.name), ['完整收藏中的遠方地點'])
+  assert.deepEqual(fullFavoritePlaces({ items: [nearbyOnly], allItems: [], cachedItems: [complete], allSyncState: 'loading' }).map(place => place.name), ['完整收藏中的遠方地點'])
 
   const { checkIns } = createMockJournalData()
   const places = [favorite, ...demoPlaces(checkIns)]
