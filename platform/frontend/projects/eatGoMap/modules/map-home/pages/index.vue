@@ -3445,7 +3445,7 @@ main.map-home
 .legend-card span
   display: flex
   align-items: center
-  gap: 7px
+  gap: 3.5px
   color: #58635f
   font-size: var(--egm-text-10)
   font-weight: 700
