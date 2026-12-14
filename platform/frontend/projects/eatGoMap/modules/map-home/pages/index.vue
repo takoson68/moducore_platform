@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
+import WebCollection from '../components/WebCollection.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
 import manRatingIcon from '../assets/man-icon.svg'
 import womanRatingIcon from '../assets/woman-icon.svg'
@@ -25,6 +26,7 @@ import {
 } from '../api/activityApi.js'
 
 const favoriteStore = world.store('eatGoMapFavoriteStore')
+const webLinkStore = world.store('eatGoMapWebLinkStore')
 const memberStore = world.store('eatGoMapMemberStore')
 const placeExtrasStore = world.store('eatGoMapPlaceExtrasStore')
 const memberDialog = ref(null)
@@ -1729,11 +1731,11 @@ main.map-home
         .favorite-page-actions(v-if="activeTab === 'favorites'")
           button.favorite-refresh(
             type="button"
-            :disabled="isRefreshingFavorites"
+            :disabled="favoriteListTab !== 'web' && isRefreshingFavorites"
             aria-label="重新整理收藏"
             title="重新整理收藏"
-            @click="synchronizeFavorites('manual')"
-          ) {{ isRefreshingFavorites ? '更新中' : '更新' }}
+            @click="favoriteListTab === 'web' ? webLinkStore.load() : synchronizeFavorites('manual')"
+          ) {{ favoriteListTab !== 'web' && isRefreshingFavorites ? '更新中' : '更新' }}
         IdbBox(
           v-else
           class="eatgomap-backup-button"
@@ -2065,13 +2067,16 @@ main.map-home
       .favorite-list-tabs(role="tablist" aria-label="收藏範圍")
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'nearby'" :class="{ selected: favoriteListTab === 'nearby' }" @click="favoriteListTab = 'nearby'") 附近收藏
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'all'" :class="{ selected: favoriteListTab === 'all' }" @click="favoriteListTab = 'all'") 所有收藏
+        button(type="button" role="tab" :aria-selected="favoriteListTab === 'web'" :class="{ selected: favoriteListTab === 'web' }" @click="favoriteListTab = 'web'") 網路收集
+      WebCollection(v-if="favoriteListTab === 'web' && activeMember")
+      p.favorites-notice(v-if="favoriteListTab === 'web' && !activeMember") 請先選擇使用者以查看網路收集。
       p.favorites-notice(v-if="favoriteListTab === 'nearby' && !currentCoordinates") {{ favoriteLocationState === 'loading' ? '正在取得位置，取得後即可從本機收藏篩選附近地點…' : '無法取得位置，請允許定位或改看「所有收藏」。' }}
       p.favorites-notice(v-else-if="favoriteListTab === 'nearby' && favoriteLocationSource === 'cached'") {{ favoriteLocationState === 'loading' ? '正在取得最新位置；先依兩小時內的上次位置顯示附近快取。' : '無法取得最新位置；目前依上次位置顯示附近快取。' }}
-      p.favorites-notice(v-else-if="favoriteListState === 'ready'") {{ favoriteListTab === 'nearby' ? `目前位置附近 ${selectedRadiusKm()} 公里的收藏` : `全部 ${favoriteListItems.length} 個收藏` }}。共同收藏以後端資料為準。
-      p.favorites-notice(v-else-if="showFavoriteCache && favoriteCacheReady && favoriteStore.state.cachedItems.length") {{ favoriteListState === 'error' ? '後端暫時無法連線' : '後端仍在回應' }}，目前先顯示這台裝置儲存的收藏；資料可能不是最新，暫時無法編輯。
-      p.favorites-notice(v-else-if="favoriteListState === 'loading'") 正在載入收藏清單…
-      p.favorites-notice(v-else) 後端暫時無法連線，這台裝置沒有可顯示的收藏快取。
-      .favorites-list(v-if="visibleFavoriteList.length")
+      p.favorites-notice(v-else-if="favoriteListTab !== 'web' && favoriteListState === 'ready'") {{ favoriteListTab === 'nearby' ? `目前位置附近 ${selectedRadiusKm()} 公里的收藏` : `全部 ${favoriteListItems.length} 個收藏` }}。共同收藏以後端資料為準。
+      p.favorites-notice(v-else-if="favoriteListTab !== 'web' && showFavoriteCache && favoriteCacheReady && favoriteStore.state.cachedItems.length") {{ favoriteListState === 'error' ? '後端暫時無法連線' : '後端仍在回應' }}，目前先顯示這台裝置儲存的收藏；資料可能不是最新，暫時無法編輯。
+      p.favorites-notice(v-else-if="favoriteListTab !== 'web' && favoriteListState === 'loading'") 正在載入收藏清單…
+      p.favorites-notice(v-else-if="favoriteListTab !== 'web'") 後端暫時無法連線，這台裝置沒有可顯示的收藏快取。
+      .favorites-list(v-if="favoriteListTab !== 'web' && visibleFavoriteList.length")
         article.favorite-item(v-for="place in visibleFavoriteList" :key="place.id")
           .favorite-thumb(aria-hidden="true")
             img(:src="favoriteListMarker(place)" alt="")
@@ -2115,7 +2120,7 @@ main.map-home
               button.favorite-details-button(type="button" :disabled="favoriteListState !== 'ready' || !Place || loadingFavoriteIds.has(place.id) || place.detailsRefreshFailures >= 2" @click="refreshFavoriteDetails(place)")
                 | {{ loadingFavoriteIds.has(place.id) ? '更新中…' : place.detailsRefreshFailures >= 2 ? '已停止查詢（失敗 2 次）' : '重新查詢地點資料' }}
           button.remove-favorite(type="button" :disabled="favoriteListState !== 'ready'" :aria-label="`移除 ${place.displayName} 收藏`" @click="removeSavedPlace(place.id)") 移除
-      .favorite-pagination(v-if="favoriteListItems.length > FAVORITE_PAGE_SIZE_OPTIONS[0]")
+      .favorite-pagination(v-if="favoriteListTab !== 'web' && favoriteListItems.length > FAVORITE_PAGE_SIZE_OPTIONS[0]")
         .favorite-page-nav(v-if="favoriteListPageCount > 1")
           button(type="button" :disabled="favoritePage <= 1" @click="favoritePage -= 1") 上一頁
           span 第 {{ favoritePage }} / {{ favoriteListPageCount }} 頁
@@ -2125,7 +2130,7 @@ main.map-home
           span.favorite-page-size-face(aria-hidden="true") 每頁 {{ favoritePageSize }} 筆 ▾
           select(v-model.number="favoritePageSize" aria-label="每頁顯示筆數")
             option(v-for="size in FAVORITE_PAGE_SIZE_OPTIONS" :key="size" :value="size") 每頁 {{ size }} 筆
-      .favorites-empty(v-if="!visibleFavoriteList.length && (currentCoordinates || favoriteListTab === 'all') && (favoriteListState === 'ready' || (showFavoriteCache && favoriteCacheReady))")
+      .favorites-empty(v-if="favoriteListTab !== 'web' && !visibleFavoriteList.length && (currentCoordinates || favoriteListTab === 'all') && (favoriteListState === 'ready' || (showFavoriteCache && favoriteCacheReady))")
         span.favorites-empty-icon(aria-hidden="true") ♢
         h2 還沒有收藏地點
         p 在地圖上點選地標，再加入收藏，就會出現在這裡。
@@ -3058,7 +3063,7 @@ main.map-home
   top: 0
   z-index: 5
   display: grid
-  grid-template-columns: 1fr 1fr
+  grid-template-columns: repeat(3, minmax(0, 1fr))
   gap: 6px
   margin-bottom: 12px
   padding: 5px

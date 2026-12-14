@@ -1,5 +1,5 @@
 import { routes } from './routes.js'
-import { createEatGoMapFavoriteStore, createEatGoMapMapPreferenceStore, createEatGoMapMemberStore, createEatGoMapPlaceExtrasStore } from './store.js'
+import { createEatGoMapFavoriteStore, createEatGoMapMapPreferenceStore, createEatGoMapMemberStore, createEatGoMapPlaceExtrasStore, createEatGoMapWebLinkStore } from './store.js'
 
 export default {
   name: 'map-home',
@@ -8,7 +8,8 @@ export default {
       eatGoMapFavoriteStore: createEatGoMapFavoriteStore,
       eatGoMapMemberStore: createEatGoMapMemberStore,
       eatGoMapMapPreferenceStore: createEatGoMapMapPreferenceStore,
-      eatGoMapPlaceExtrasStore: createEatGoMapPlaceExtrasStore
+      eatGoMapPlaceExtrasStore: createEatGoMapPlaceExtrasStore,
+      eatGoMapWebLinkStore: createEatGoMapWebLinkStore
     },
     routes
   }

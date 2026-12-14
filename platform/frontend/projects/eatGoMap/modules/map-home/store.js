@@ -4,6 +4,7 @@ import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, up
 import { getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
 import { listCheckIns } from './api/activityApi.js'
 import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes } from './api/placeExtrasApi.js'
+import { listWebLinks, createWebLink, updateWebLink, deleteWebLink, refreshWebLinkPreview } from './api/placeExtrasApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
 const PLACE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -237,6 +238,42 @@ export function createEatGoMapMapPreferenceStore() {
     document.documentElement.dataset.egmTextSize = ['small', 'large'].includes(value) ? value : 'standard'
   }, { immediate: true })
   return preferenceStore
+}
+
+// 網路線索由 eatGoMap Worker＋D1 保存；本 Store 僅投影 API 回應。
+export function createEatGoMapWebLinkStore() {
+  return world.createStore({
+    name: 'eatGoMapWebLinkStore',
+    defaultValue: { items: [], status: 'idle', error: '' },
+    actions: {
+      async load(store) {
+        store.set({ ...store.get(), status: 'loading', error: '' })
+        try {
+          const result = await listWebLinks()
+          store.set({ items: result.items || [], status: 'ready', error: '' })
+        } catch (error) {
+          store.set({ ...store.get(), status: 'error', error: error.message })
+        }
+      },
+      async create(store, input) {
+        const result = await createWebLink(input)
+        store.set({ items: result.items || [], status: 'ready', error: '' })
+      },
+      async update(store, id, input) {
+        const result = await updateWebLink(id, input)
+        store.set({ items: result.items || [], status: 'ready', error: '' })
+      },
+      async remove(store, id) {
+        const result = await deleteWebLink(id)
+        store.set({ items: result.items || [], status: 'ready', error: '' })
+      },
+      async refreshPreview(store, id) {
+        const result = await refreshWebLinkPreview(id)
+        store.set({ items: result.items || [], status: 'ready', error: '' })
+        return result.preview_found
+      }
+    }
+  })
 }
 
 // 店的附加屬性（新店探索／推薦標記、排行與記名投票、主題）：事實來源是我們的 eatGoMap Worker，Store 只保存 API 回應。

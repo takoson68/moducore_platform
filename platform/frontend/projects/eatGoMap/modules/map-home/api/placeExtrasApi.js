@@ -90,3 +90,23 @@ export async function deletePlaceTheme(placeId, themeId) {
   const payload = await requestWorker(`/api/eatgomap/place-themes?${query}`, { method: 'DELETE' })
   return payload?.item
 }
+
+export async function listWebLinks() {
+  return requestWorker('/api/eatgomap/web-links')
+}
+
+export async function createWebLink(input) {
+  return requestWorker('/api/eatgomap/web-links', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export async function updateWebLink(id, input) {
+  return requestWorker('/api/eatgomap/web-links?id=' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(input) })
+}
+
+export async function deleteWebLink(id) {
+  return requestWorker('/api/eatgomap/web-links?id=' + encodeURIComponent(id), { method: 'DELETE' })
+}
+
+export async function refreshWebLinkPreview(id) {
+  return requestWorker('/api/eatgomap/web-links/preview?id=' + encodeURIComponent(id), { method: 'POST' })
+}

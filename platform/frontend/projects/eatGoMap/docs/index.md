@@ -13,6 +13,7 @@
 7. [`REVISIT_COOLDOWN_PROPOSAL.md`](./REVISIT_COOLDOWN_PROPOSAL.md)：打卡「二訪冷卻區間」與自建 eatGoMap 擴充 API（Worker＋D1）的設計提案；2026-12-08 使用者決定暫緩，非契約或現況。
 8. [`RANKING_VOTING_PROPOSAL.md`](./RANKING_VOTING_PROPOSAL.md)：排行榜、票選規則、地圖快捷入口及視覺稿；目前只記錄概念，使用者明確要求不要實作。
    - [`SHARED_DATA_EXECUTION_PLAN.md`](./SHARED_DATA_EXECUTION_PLAN.md)：待吃名單、票選等兩人共用資料放到我們的 Worker＋D1 的執行書與里程碑；2026-12-09 建立，規劃中、M0 待使用者確認後才開工。
+   - [`WEB_COLLECTION_EXECUTION_PLAN.md`](./WEB_COLLECTION_EXECUTION_PLAN.md)：收藏頁第三分頁「網路收集」的網址預覽、動態 Tag、獨立三段意願與里程碑；M1／M2 本機完成，轉換入口屬後續階段。
 9. [`APP_ICON_DESIGN_PROMPT.md`](./APP_ICON_DESIGN_PROMPT.md)：iOS 主畫面與瀏覽器 favicon 的中心思想、尺寸規格、AI 候選設計 Prompt 與評選標準。
 10. [`../modules/index.md`](../modules/index.md)：目前模組入口與 Google Maps 整合範圍。
 11. [`../decisions/D009_partner_place_api.md`](../decisions/D009_partner_place_api.md)：目前合作方 Place API、IndexedDB 主紀錄與 Google details 邊界；[`../decisions/D010_map_canvas_component_module.md`](../decisions/D010_map_canvas_component_module.md)：地圖能力抽為 `map-canvas` 元件模組。

@@ -11,6 +11,7 @@ import { getYiLyReading } from './yi-ly-corpus.js'
 import { requireSession, projectForRequest } from './auth.js'
 import { handleIndexedDbBackups, isLocalBackupRequest } from './indexeddb-backups.js'
 import { authenticateEatGoMapPartner } from './eatgomap-partner.js'
+import { listWebLinks, createWebLink, updateWebLink, deleteWebLink, refreshWebLinkPreview } from './eatgomap-web-links.js'
 export { authenticateEatGoMapPartner } from './eatgomap-partner.js'
 export { ProjectIndexedDbBackups } from './indexeddb-backups.js'
 
@@ -27,6 +28,8 @@ const routes = new Map([
   ['/api/eatgomap/place-votes', { PUT: putEatGoMapPlaceVotes }],
   ['/api/eatgomap/themes', { POST: createEatGoMapTheme }],
   ['/api/eatgomap/place-themes', { PUT: putEatGoMapPlaceTheme, DELETE: deleteEatGoMapPlaceTheme }],
+  ['/api/eatgomap/web-links', { GET: listWebLinks, POST: createWebLink, PUT: updateWebLink, DELETE: deleteWebLink }],
+  ['/api/eatgomap/web-links/preview', { POST: refreshWebLinkPreview }],
   ['/api/yijing/reading', { GET: getYiLyReading }],
   ['/api/health', { GET: healthResponse }],
   ['/api/login', { POST: login }],

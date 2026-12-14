@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test'
 import { readFile, readdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
+import { preview } from '../src/eatgomap-web-links.js'
 
 const base = 'https://example.test'
 const partnerBase = 'https://partner.test/api/v1'
@@ -14,6 +15,7 @@ let partnerCalls = []
 let partnerDown = false
 function partner(request) {
   const url = new URL(request.url)
+  if (url.hostname === 'demo.pixnet.net') return new Response('<html><head><meta property="og:title" content="人氣拉麵"><meta property="og:image" content="/cover.jpg"></head></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
   const authorization = request.headers.get('authorization')
   partnerCalls.push(`${url.pathname} ${authorization}`)
   if (partnerDown) return new Response('down', { status: 503 })
@@ -36,7 +38,7 @@ function partner(request) {
   return Response.json({ message: 'Not found' }, { status: 404 })
 }
 
-const modules = ['index.js', 'auth.js', 'credentials.js', 'employees.js', 'response.js', 'eatgomap-favorites.js', 'eatgomap-partner.js', 'eatgomap-place-extras.js', 'yi-ly-corpus.js', 'indexeddb-backups.js'].map(name => ({
+const modules = ['index.js', 'auth.js', 'credentials.js', 'employees.js', 'response.js', 'eatgomap-favorites.js', 'eatgomap-partner.js', 'eatgomap-place-extras.js', 'eatgomap-web-links.js', 'yi-ly-corpus.js', 'indexeddb-backups.js'].map(name => ({
   type: 'ESModule', path: fileURLToPath(new URL(`../src/${name}`, import.meta.url)),
 }))
 
@@ -72,6 +74,64 @@ test('未登入或 token 失效不能讀寫標記', async () => {
   assert.equal((await call('/api/eatgomap/place-extras')).status, 401)
   assert.equal((await call('/api/eatgomap/place-extras', { token: 'token-unknown' })).status, 401)
   assert.equal((await call('/api/eatgomap/place-marks', { method: 'PUT', body: { placeId: 12, kind: 'want' } })).status, 401)
+})
+
+test('網路收集由兩人共用、可共同編輯與移除，標籤跟隨項目', async () => {
+  const path = '/api/eatgomap/web-links'
+  assert.equal((await call(path)).status, 401)
+  const created = await call(path, { method: 'POST', token: 'token-tako', body: {
+    url: 'https://example.com/ramen#section', title: '拉麵文章', note: '', intent_level: 2, tags: ['拉麵', '深夜食堂']
+  } })
+  assert.equal(created.status, 201)
+  const id = (await created.json()).created_id
+  const julieList = await (await call(path, { token: 'token-julie' })).json()
+  assert.equal(julieList.items[0].created_by, 1)
+  assert.deepEqual(julieList.items[0].tags, ['拉麵', '深夜食堂'].sort())
+  const updated = await call(path + '?id=' + id, { method: 'PUT', token: 'token-julie', body: {
+    title: '一起去吃', note: '週末', intent_level: 3, tags: ['拉麵']
+  } })
+  assert.equal(updated.status, 200)
+  assert.equal((await updated.json()).items[0].intent_level, 3)
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM eatgomap_web_link_tags WHERE link_id=?').bind(id).first()).n, 1)
+  const deleted = await call(path + '?id=' + id, { method: 'DELETE', token: 'token-julie' })
+  assert.equal(deleted.status, 200)
+  assert.deepEqual((await deleted.json()).items, [])
+})
+
+test('網路收集拒絕危險網址、重複網址、非法標籤與跨 Project 請求', async () => {
+  const path = '/api/eatgomap/web-links'
+  const input = { url: 'https://example.com/one', intent_level: 1, tags: [] }
+  assert.equal((await call(path, { method: 'POST', token: 'token-tako', body: { ...input, url: 'javascript:alert(1)' } })).status, 422)
+  assert.equal((await call(path, { method: 'POST', token: 'token-tako', body: { ...input, tags: ['重複', '重複'] } })).status, 422)
+  assert.equal((await call(path, { method: 'POST', token: 'token-tako', body: input })).status, 201)
+  assert.equal((await call(path, { method: 'POST', token: 'token-julie', body: { ...input, url: input.url + '#fragment' } })).status, 409)
+  assert.equal((await call(path, { token: 'token-tako' }, otherMf)).status, 404)
+})
+
+test('白名單部落格新增後擷取 og 縮圖與標題', async () => {
+  const fetcher = async () => new Response('<html><head><meta property="og:title" content="人氣拉麵"><meta property="og:image" content="/cover.jpg"></head></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+  const item = await preview(new URL('https://demo.pixnet.net/post/ramen'), fetcher)
+  assert.equal(item.title, '人氣拉麵')
+  assert.equal(item.image, 'https://demo.pixnet.net/cover.jpg')
+  assert.equal((await preview(new URL('https://example.com/ramen'), () => { throw new Error('不應擷取非白名單網址') })).image, '')
+  const created = await call('/api/eatgomap/web-links', { method: 'POST', token: 'token-tako', body: { url: 'https://demo.pixnet.net/post/ramen', tags: [] } })
+  assert.equal(created.status, 201)
+  const saved = (await created.json()).items.find(row => row.url.includes('demo.pixnet.net'))
+  assert.equal(saved.title, '人氣拉麵')
+  assert.equal(saved.preview_image_url, 'https://demo.pixnet.net/cover.jpg')
+})
+
+test('既有項目可重新擷取 YouTube 縮圖，也可手動設定圖片', async () => {
+  const path = '/api/eatgomap/web-links'
+  const created = await call(path, { method: 'POST', token: 'token-tako', body: { url: 'https://www.youtube.com/watch?v=MDftMTwcRcg', tags: [] } })
+  assert.equal(created.status, 201)
+  const id = (await created.json()).created_id
+  const refreshed = await call(path + '/preview?id=' + id, { method: 'POST', token: 'token-julie' })
+  assert.equal(refreshed.status, 200)
+  assert.equal((await refreshed.json()).items.find(item => item.id === id).preview_image_url, 'https://i.ytimg.com/vi/MDftMTwcRcg/hqdefault.jpg')
+  const updated = await call(path + '?id=' + id, { method: 'PUT', token: 'token-julie', body: { title: '影片', note: '', intent_level: 1, tags: [], preview_image_url: 'https://example.com/cover.jpg' } })
+  assert.equal((await updated.json()).items.find(item => item.id === id).preview_image_url, 'https://example.com/cover.jpg')
+  assert.equal((await call(path + '?id=' + id, { method: 'PUT', token: 'token-julie', body: { title: '影片', note: '', intent_level: 1, tags: [], preview_image_url: 'http://localhost/cover.jpg' } })).status, 422)
 })
 
 test('兩人可分別標記同一間店，店只有一筆、標記各自一列', async () => {
