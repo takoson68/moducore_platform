@@ -24,7 +24,7 @@ function tags(value) {
 }
 
 function level(value) {
-  if (!Number.isInteger(value) || value < 1 || value > 3) throw new HttpError(422, 'INVALID_LEVEL', '想吃程度必須為 1、2 或 3')
+  if (!Number.isInteger(value) || value < 1 || value > 4) throw new HttpError(422, 'INVALID_LEVEL', '狀態必須為觀望、想吃、超想吃或一定要吃')
   return value
 }
 
@@ -46,10 +46,19 @@ async function readItems(env) {
   return links.results.map(item => ({ ...item, tags: byId.get(item.id) || [] }))
 }
 
-const PREVIEW_HOSTS = ['pixnet.net', 'blogspot.com', 'medium.com', 'wordpress.com', 'instagram.com', 'threads.net', 'niniyeh.com', 'smiletaiwan.cw.com.tw']
+const PREVIEW_HOSTS = ['pixnet.net', 'blogspot.com', 'medium.com', 'wordpress.com', 'instagram.com', 'threads.net', 'threads.com', 'facebook.com', 'niniyeh.com', 'smiletaiwan.cw.com.tw']
+// 只有 IG、FB、Threads 的分享短網址會先轉址到實際貼文；起點與每一站都必須仍在這三個平台內。
+const REDIRECT_HOSTS = ['instagram.com', 'facebook.com', 'threads.net', 'threads.com']
+const MAX_PREVIEW_REDIRECTS = 3
+// Worker 預設不帶 User-Agent，IG／FB 會改回「更新瀏覽器」頁；以誠實的通用識別取得公開預覽。
+const PREVIEW_USER_AGENT = 'Mozilla/5.0 (compatible; eatGoMapPreview/1.0)'
+
+function hostIn(list, host) {
+  return list.some(domain => host === domain || host.endsWith('.' + domain))
+}
 
 function allowedPreviewHost(host) {
-  return PREVIEW_HOSTS.some(domain => host === domain || host.endsWith('.' + domain))
+  return hostIn(PREVIEW_HOSTS, host)
 }
 
 async function limitedText(response, limit) {
@@ -106,6 +115,7 @@ function pageMeta(html, base) {
     if (!image && ['og:image', 'twitter:image'].includes(name)) image = content
   }
   if (!title) title = decodeEntities(html.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim().slice(0, 255)
+  title = title.replace(/\s+/g, ' ').trim()
   try {
     const candidate = new URL(image, base)
     image = candidate.protocol === 'https:' && !candidate.username && !candidate.password ? candidate.href.slice(0, 2048) : ''
@@ -113,16 +123,38 @@ function pageMeta(html, base) {
   return { title, image }
 }
 
-// 只擷取明列來源的公開頁面，禁止重新導向；其他網址仍可無圖收錄。
+function allowedPreviewUrl(url) {
+  return url.protocol === 'https:' && !url.username && !url.password && allowedPreviewHost(url.hostname.toLowerCase())
+}
+
+// 只擷取明列來源的公開頁面；僅 IG／FB／Threads 在平台內 HTTPS 轉址，其他網址仍可無圖收錄。
 export async function preview(url, fetcher = fetch) {
   const host = url.hostname.toLowerCase()
   if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) {
-    if (!allowedPreviewHost(host) || url.protocol !== 'https:') return { title: '', image: '', source: host }
+    const empty = { title: '', image: '', source: host }
+    if (!allowedPreviewUrl(url)) return empty
     try {
-      const response = await fetcher(url.href, { signal: AbortSignal.timeout(3500), redirect: 'manual', headers: { accept: 'text/html' } })
-      if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type') || '')) return { title: '', image: '', source: host }
-      return { ...pageMeta(await limitedHeadText(response, 131072), url), source: host }
-    } catch { return { title: '', image: '', source: host } }
+      const signal = AbortSignal.timeout(3500)
+      let current = url
+      for (let hop = 0; hop <= MAX_PREVIEW_REDIRECTS; hop++) {
+        const response = await fetcher(current.href, { signal, redirect: 'manual', headers: { accept: 'text/html', 'user-agent': PREVIEW_USER_AGENT } })
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get('location')
+          await response.body?.cancel().catch(() => {})
+          if (!location || hop === MAX_PREVIEW_REDIRECTS || !hostIn(REDIRECT_HOSTS, current.hostname.toLowerCase())) return empty
+          const next = new URL(location, current)
+          if (!allowedPreviewUrl(next) || !hostIn(REDIRECT_HOSTS, next.hostname.toLowerCase())) return empty
+          current = next
+          continue
+        }
+        if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type') || '')) return empty
+        const meta = pageMeta(await limitedHeadText(response, 131072), current)
+        // 不存在的貼文可能把頁面本身填為 og:image，這不是圖片，不保存。
+        if (meta.image === current.href || meta.image === url.href) meta.image = ''
+        return { ...meta, source: host }
+      }
+      return empty
+    } catch { return empty }
   }
   const videoId = host === 'youtu.be' ? url.pathname.slice(1) : url.searchParams.get('v')
   if (!/^[\w-]{11}$/.test(videoId || '')) return { title: '', image: '', source: 'YouTube' }
@@ -148,7 +180,7 @@ export async function createWebLink(request, env) {
   const title = text(body.title, 255)
   const note = text(body.note, 1000)
   const tagList = tags(body.tags || [])
-  const intent = level(body.intent_level ?? 1)
+  const intent = level(body.intent_level ?? 4)
   if (await env.DB.prepare('SELECT id FROM eatgomap_web_links WHERE normalized_url=?').bind(url.normalized).first()) throw new HttpError(409, 'DUPLICATE_URL', '這個網址已在清單')
   const meta = await preview(url.url)
   const row = await env.DB.prepare('INSERT INTO eatgomap_web_links (url, normalized_url, title, note, preview_image_url, source_label, intent_level, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
@@ -172,6 +204,17 @@ export async function updateWebLink(request, env) {
     env.DB.prepare('DELETE FROM eatgomap_web_link_tags WHERE link_id=?').bind(id),
     ...tagList.map(tag => env.DB.prepare('INSERT INTO eatgomap_web_link_tags (link_id, tag) VALUES (?, ?)').bind(id, tag))
   ])
+  return json({ items: await readItems(env) })
+}
+
+export async function updateWebLinkIntent(request, env) {
+  await requireEatGoMapUser(request, env)
+  const id = idFrom(request)
+  const body = await readJson(request)
+  const intent = level(body.intent_level)
+  const result = await env.DB.prepare("UPDATE eatgomap_web_links SET intent_level=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id=?")
+    .bind(intent, id).run()
+  if (!result.meta.changes) throw new HttpError(404, 'NOT_FOUND', '找不到項目')
   return json({ items: await readItems(env) })
 }
 

@@ -1,27 +1,28 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import world from '@/world.js'
+import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
 const url = ref('')
-const newTags = ref('')
+const selectedExistingTag = ref('')
 const tagInput = ref('')
-const activeTag = ref('')
-const activeLevel = ref(0)
+const intentMenuId = ref(null)
+const savingIntentId = ref(null)
 const editing = ref(null)
 const draft = ref(null)
 const error = ref('')
 const previewMessage = ref('')
 const busy = ref(false)
 const hiddenImages = ref(new Set())
-const levels = ['想吃', '超想吃', '一定要吃']
+const levels = [{ value: 4, label: '觀望' }, { value: 1, label: '想吃' }, { value: 2, label: '超想吃' }, { value: 3, label: '一定要吃' }]
+const levelName = value => levels.find(level => level.value === value)?.label || '觀望'
 
 const tagCounts = computed(() => {
   const counts = new Map()
   for (const item of store.state.items) for (const tag of item.tags || []) counts.set(tag, (counts.get(tag) || 0) + 1)
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'))
 })
-const filtered = computed(() => store.state.items.filter(item => (!activeTag.value || item.tags.includes(activeTag.value)) && (!activeLevel.value || item.intent_level === activeLevel.value)))
 const suggested = computed(() => {
   if (!draft.value) return []
   const words = (draft.value.title + ' ' + draft.value.url).toLocaleLowerCase()
@@ -35,19 +36,36 @@ async function saveUrl() {
   busy.value = true
   error.value = ''
   try {
-    await store.create({ url: url.value.trim(), title: '', note: '', intent_level: 1, tags: [...new Set(newTags.value.split(/[,，、\n]+/).map(tag => tag.trim().replace(/^#+/, '')).filter(Boolean))].slice(0, 12) })
+    await store.create({ url: url.value.trim(), title: '', note: '', intent_level: 4, tags: [] })
     url.value = ''
-    newTags.value = ''
   } catch (cause) { error.value = cause.message }
   finally { busy.value = false }
 }
 
+function selectExistingTag() {
+  const tag = selectedExistingTag.value
+  if (tag) addTag(tag)
+  selectedExistingTag.value = ''
+}
+
 function edit(item) {
+  intentMenuId.value = null
   editing.value = item.id
   draft.value = { id: item.id, url: item.url, title: item.title, note: item.note, preview_image_url: item.preview_image_url, intent_level: item.intent_level, tags: [...item.tags] }
   tagInput.value = ''
+  selectedExistingTag.value = ''
   error.value = ''
   previewMessage.value = ''
+}
+
+async function selectIntent(item, value) {
+  intentMenuId.value = null
+  if (item.intent_level === value || savingIntentId.value) return
+  savingIntentId.value = item.id
+  error.value = ''
+  try { await store.setIntent(item.id, value) }
+  catch (cause) { error.value = cause.message }
+  finally { savingIntentId.value = null }
 }
 
 async function refreshPreview() {
@@ -94,41 +112,44 @@ async function remove(item) {
 </script>
 
 <template lang="pug">
-.web-collection
-  p.web-hint 貼上網路部落格、影片或社群連結，收集想吃的美食與景點。
-  form.web-add(@submit.prevent="saveUrl")
-    input(v-model="url" type="url" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
-    button(type="submit" :disabled="busy") {{ busy ? '新增中…' : '＋ 新增' }}
-  input.web-new-tags(v-model="newTags" placeholder="新增時輸入標籤，以逗號分隔…" aria-label="新增項目的標籤")
-  p.web-error(v-if="error" role="alert") {{ error }}
-  .web-tags(aria-label="常用標籤篩選")
-    button(type="button" :class="{ selected: !activeTag }" @click="activeTag = ''") 全部 ({{ store.state.items.length }})
-    button(v-for="[tag, count] in tagCounts" :key="tag" type="button" :class="{ selected: activeTag === tag }" @click="activeTag = activeTag === tag ? '' : tag") \#{{ tag }} ({{ count }})
-  .web-tags(aria-label="想吃程度篩選")
-    button(type="button" :class="{ selected: !activeLevel }" @click="activeLevel = 0") 全部程度
-    button(v-for="(name, index) in levels" :key="name" type="button" :class="{ selected: activeLevel === index + 1 }" @click="activeLevel = index + 1") {{ name }}
-  p.web-hint(v-if="store.state.status === 'loading'") 正在載入網路收集…
+.web-collection(@click="intentMenuId = null" @keydown.esc="intentMenuId = null")
+  .web-toolbar
+    form.web-add(@submit.prevent="saveUrl")
+      svg.web-add-icon(viewBox="0 0 24 24" aria-hidden="true")
+        path(d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.2 1.2M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.2-1.2")
+      input(v-model="url" type="url" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
+      button(type="submit" :disabled="busy") {{ busy ? '新增中…' : '＋ 新增' }}
+    p.web-error(v-if="error" role="alert") {{ error }}
+  p.web-empty(v-if="store.state.status === 'loading'") 正在載入網路收集…
   p.web-error(v-else-if="store.state.status === 'error'" role="alert") {{ store.state.error }}
-  p.web-hint(v-else-if="!filtered.length") {{ activeTag || activeLevel ? '目前沒有符合篩選的項目。' : '還沒有網路收集，貼上第一個連結吧。' }}
+  p.web-empty(v-else-if="!store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
   .web-list
-    article.web-card(v-for="item in filtered" :key="item.id" :class="{ editing: editing === item.id }")
-      img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" @error="hiddenImages.add(item.id)")
+    article.web-card(v-for="item in store.state.items" :key="item.id" :class="{ editing: editing === item.id }")
+      img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" @error="hiddenImages.add(item.id)")
+      .web-thumb.placeholder(v-else aria-hidden="true")
+        img(:src="foodIcon" alt="")
       .web-card-main
         .web-card-top
           span.web-source {{ item.source_label || '網路連結' }}
-          button.web-level(type="button" :class="'level-' + item.intent_level" :aria-label="'調整想吃程度，目前' + levels[item.intent_level - 1]" @click="edit(item)") {{ levels[item.intent_level - 1] }} ▾
+          .web-intent-picker(:class="{ open: intentMenuId === item.id }" @click.stop)
+            button.web-level(type="button" :class="'level-' + item.intent_level" :aria-label="'調整狀態，目前' + levelName(item.intent_level)" :aria-expanded="intentMenuId === item.id" :disabled="savingIntentId === item.id" @click="intentMenuId = intentMenuId === item.id ? null : item.id")
+              | {{ levelName(item.intent_level) }}
+              span.web-caret(aria-hidden="true") ▾
+            .web-intent-menu(v-if="intentMenuId === item.id" role="menu" aria-label="選擇狀態")
+              button(v-for="level in levels" :key="level.value" type="button" role="menuitemradio" :aria-checked="item.intent_level === level.value" :class="'level-' + level.value" @click="selectIntent(item, level.value)") {{ level.label }}
           button.web-more(type="button" :aria-label="'編輯或移除 ' + (item.title || item.url)" @click="edit(item)") ⋯
         a.web-title(:href="item.url" target="_blank" rel="noopener noreferrer") {{ item.title || item.source_label || item.url }}
         span.web-url {{ item.url }}
-        .web-card-bottom
-          .web-card-tags
-            span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
-            button(type="button" @click="edit(item)") ＋ 標籤
-          .web-card-actions
-            button(type="button" disabled title="下一階段開放") 轉成待吃
-            button(type="button" disabled title="下一階段開放") ＋ 轉為地點
+      .web-card-bottom
+        .web-card-tags
+          span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
+          button(type="button" @click="edit(item)") ＋ 標籤
+        .web-card-actions
+          button(type="button" disabled title="下一階段開放") 轉成待吃
+          button(type="button" disabled title="下一階段開放") ＋ 轉為地點
   .web-sheet-backdrop(v-if="draft" @click="draft = null; editing = null")
   section.web-sheet(v-if="draft" aria-label="編輯項目與標籤")
+    span.web-sheet-grabber(aria-hidden="true")
     header
       strong 編輯項目與標籤
       button(type="button" aria-label="關閉" @click="draft = null; editing = null") ×
@@ -140,17 +161,18 @@ async function remove(item) {
       input(v-model="draft.preview_image_url" type="url" maxlength="2048" placeholder="網站無法擷取時可貼上 HTTPS 圖片網址")
     button(type="button" :disabled="busy" @click="refreshPreview") 重新擷取預覽
     p(v-if="previewMessage" role="status") {{ previewMessage }}
-    label 想吃程度
-      select(v-model.number="draft.intent_level")
-        option(v-for="(name, index) in levels" :key="name" :value="index + 1") {{ name }}
     .web-edit-tags
       button(v-for="tag in draft.tags" :key="tag" type="button" @click="draft.tags = draft.tags.filter(item => item !== tag)") \#{{ tag }} ×
-      input(v-model="tagInput" maxlength="24" placeholder="輸入新標籤…" aria-label="新增標籤" @keydown.enter.prevent="addTag()")
-      button(type="button" @click="addTag()") 新增
-    p 常用標籤（依使用次數排序）
+    .web-tag-entry
+      select(v-model="selectedExistingTag" aria-label="選擇既有標籤" @change="selectExistingTag")
+        option(value="") 選擇既有標籤
+        option(v-for="[tag] in tagCounts" :key="tag" :value="tag") \#{{ tag }}
+      input(v-model="tagInput" maxlength="24" placeholder="輸入新標籤，按 Enter 新增…" aria-label="新增標籤" @keydown.enter.prevent="addTag()")
+    button.web-add-tag(type="button" @click="addTag()") ＋ 新增標籤
+    p.web-sheet-label(v-if="tagCounts.length") 常用標籤（依使用次數排序）
     .web-suggestions
       button(v-for="[tag, count] in tagCounts" :key="tag" type="button" @click="addTag(tag)") \#{{ tag }} ({{ count }})
-    p(v-if="suggested.length") 智慧推薦標籤
+    p.web-sheet-label(v-if="suggested.length") 智慧推薦標籤
     .web-suggestions
       button(v-for="tag in suggested" :key="tag" type="button" @click="addTag(tag)") \#{{ tag }}
     .web-sheet-actions
@@ -159,139 +181,528 @@ async function remove(item) {
 </template>
 
 <style lang="sass">
+// 網路收集：以容器寬度排版，長網址與操作鈕不撐出水平捲軸。
 .web-collection
-  padding: 12px 14px 100px
-  color: #173b39
-.web-hint
-  padding: 12px
-  border-radius: 12px
-  background: #e8f2ef
-  font-size: var(--egm-text-13)
-.web-error
-  color: #aa3932
-.web-add, .web-tags, .web-card-top, .web-card-bottom, .web-card-tags, .web-card-actions, .web-suggestions, .web-edit-tags, .web-sheet-actions
+  --wc-ink: #173b39
+  --wc-muted: #6b7f79
+  --wc-faint: #93a39e
+  --wc-line: #ebe8df
+  --wc-card: #fffefa
+  --wc-accent: #ff6b4e
+  --wc-soft: #eef4f1
+  box-sizing: border-box
+  width: 100%
+  min-width: 0
+  padding: 0 14px 110px
+  color: var(--wc-ink)
+
+.web-collection :is(button, input, select)
+  box-sizing: border-box
+  font: inherit
+
+.web-collection button
+  cursor: pointer
+
+.web-collection button:disabled
+  cursor: default
+
+.web-collection :is(button, input, select, a):focus-visible
+  outline: 2px solid #376768
+  outline-offset: 2px
+
+// 意願四態色彩：同一組變數給徽章與選單共用
+.web-collection .level-4
+  --lv: #4f706a
+  --lv-bg: #e5eeea
+.web-collection .level-1
+  --lv: #a26e05
+  --lv-bg: #fbefd2
+.web-collection .level-2
+  --lv: #d0542a
+  --lv-bg: #ffe5d9
+.web-collection .level-3
+  --lv: #c4323a
+  --lv-bg: #fde0e0
+
+// 新增列
+.web-toolbar
+  position: sticky
+  top: 58px
+  z-index: 4
+  margin: 0 -14px 4px
+  padding: 10px 14px 14px
+  background: linear-gradient(#f7f4ed 82%, #f7f4ed00)
+
+.web-add
   display: flex
-  gap: 8px
+  align-items: center
+  gap: 6px
+  min-width: 0
+  padding: 5px 5px 5px 14px
+  border: 1px solid #dbdfd7
+  border-radius: 999px
+  background: #fff
+  box-shadow: 0 4px 14px #17403b12
+  transition: border-color .15s, box-shadow .15s
+
+.web-add:focus-within
+  border-color: #79a097
+  box-shadow: 0 0 0 3px #79a09726, 0 4px 14px #17403b12
+
+.web-add-icon
+  flex: 0 0 18px
+  width: 18px
+  height: 18px
+  fill: none
+  stroke: #7d958e
+  stroke-width: 2
+  stroke-linecap: round
+
 .web-add input
   flex: 1
   min-width: 0
-.web-add input, .web-sheet input, .web-sheet select
-  padding: 10px
-  border: 1px solid #cbd5d0
-  border-radius: 10px
-.web-new-tags
-  width: 100%
-  margin-top: 8px
-  padding: 10px
-  border: 1px solid #cbd5d0
-  border-radius: 10px
-.web-add button, .web-sheet-actions button:last-child
-  border: 0
-  border-radius: 10px
-  background: #ff6b4e
-  color: white
-  padding: 10px 16px
-.web-tags
-  overflow-x: auto
-  padding: 14px 0
-.web-tags button, .web-card-tags button, .web-card-tags span, .web-suggestions button, .web-edit-tags button
-  white-space: nowrap
-  border: 1px solid #d7d5cb
-  border-radius: 99px
-  background: white
-  padding: 5px 9px
-.web-tags button.selected
-  background: #ff6b4e
-  color: white
-.web-list
-  display: grid
-  gap: 14px
-.web-card
-  display: flex
-  gap: 12px
-  padding: 16px
-  border: 1px solid #edeae2
-  border-radius: 18px
-  background: white
-  box-shadow: 0 5px 16px #1233
-.web-card.editing
-  border-color: #e9b95c
-.web-thumb
-  width: 82px
-  height: 82px
-  border-radius: 10px
-  object-fit: cover
-.web-card-main
-  flex: 1
-  min-width: 0
-.web-card-top
-  align-items: center
-.web-source
-  flex: 1
-  font-size: var(--egm-text-12)
-.web-level
-  border: 0
-  border-radius: 99px
-  padding: 5px 10px
-  color: white
-.web-level.level-1
-  background: #e6a919
-.web-level.level-2
-  background: #ff794b
-.web-level.level-3
-  background: #e94a4e
-.web-more
+  height: 40px
+  padding: 0 4px
   border: 0
   background: transparent
-.web-title
-  display: block
-  margin: 8px 0 4px
-  color: #193432
+  color: var(--wc-ink)
+
+.web-add input:focus-visible
+  outline: none
+
+.web-add input::placeholder
+  color: var(--wc-faint)
+
+.web-add button
+  flex: 0 0 auto
+  height: 40px
+  padding: 0 18px
+  border: 0
+  border-radius: 999px
+  background: var(--wc-accent)
+  color: #fff
   font-weight: 800
+  white-space: nowrap
+  box-shadow: 0 4px 10px #ff6b4e40
+
+.web-add button:disabled
+  opacity: .6
+
+.web-error
+  margin: 8px 2px 0
+  padding: 8px 12px
+  border-radius: 10px
+  background: #fdeceb
+  color: #aa3932
+  font-size: var(--egm-text-12)
+
+.web-empty
+  margin: 8px 0
+  padding: 28px 16px
+  border: 1.5px dashed #d8dcd3
+  border-radius: 18px
+  color: var(--wc-muted)
+  font-size: var(--egm-text-13)
+  text-align: center
+
+// 小卡
+.web-list
+  display: grid
+  grid-template-columns: minmax(0, 1fr)
+  gap: 12px
+  min-width: 0
+
+.web-card
+  box-sizing: border-box
+  display: grid
+  grid-template-columns: 76px minmax(0, 1fr)
+  gap: 10px 13px
+  width: 100%
+  min-width: 0
+  padding: 13px
+  border: 1px solid var(--wc-line)
+  border-radius: 20px
+  background: var(--wc-card)
+  box-shadow: 0 1px 2px #17403b0d, 0 10px 24px -14px #17403b40
+  transition: border-color .15s, box-shadow .15s
+
+.web-card.editing
+  border-color: #e9b95c
+  box-shadow: 0 0 0 3px #e9b95c33
+
+.web-thumb
+  grid-column: 1
+  grid-row: 1
+  width: 76px
+  height: 76px
+  border-radius: 14px
+  object-fit: cover
+  background: #e8efec
+
+.web-thumb.placeholder
+  display: grid
+  place-items: center
+  background: linear-gradient(135deg, #f8ece2, #f4ead8)
+
+// 無預覽圖時以 Project 美食圖示佔位
+.web-thumb.placeholder img
+  width: 58%
+  height: 58%
+  object-fit: contain
+  filter: drop-shadow(0 3px 4px #c9714f33)
+
+.web-card-main
+  grid-column: 2
+  display: flex
+  flex-direction: column
+  min-width: 0
+
+.web-card-top
+  display: flex
+  align-items: center
+  gap: 4px
+  min-width: 0
+
+.web-source
+  flex: 1
+  min-width: 0
+  overflow: hidden
+  color: var(--wc-muted)
+  font-size: var(--egm-text-12)
+  font-weight: 600
+  text-overflow: ellipsis
+  white-space: nowrap
+
+.web-intent-picker
+  position: relative
+  flex: 0 0 auto
+
+.web-intent-picker.open
+  z-index: 12
+
+.web-level
+  display: inline-flex
+  align-items: center
+  gap: 5px
+  height: 28px
+  padding: 0 9px 0 9px
+  border: 0
+  border-radius: 999px
+  background: var(--lv-bg)
+  color: var(--lv)
+  font-size: var(--egm-text-12)
+  font-weight: 800
+  white-space: nowrap
+
+.web-level::before, .web-intent-menu button::before
+  content: ''
+  flex: 0 0 7px
+  width: 7px
+  height: 7px
+  border-radius: 50%
+  background: var(--lv)
+
+.web-level:disabled
+  opacity: .6
+
+.web-caret
+  font-size: .72em
+  opacity: .7
+
+.web-intent-menu
+  position: absolute
+  top: calc(100% + 6px)
+  right: 0
+  display: grid
+  gap: 2px
+  min-width: 136px
+  padding: 6px
+  border: 1px solid #dde5df
+  border-radius: 14px
+  background: #fffefa
+  box-shadow: 0 10px 28px #143d3840
+
+.web-intent-menu button
+  display: flex
+  align-items: center
+  gap: 8px
+  padding: 8px 10px
+  border: 0
+  border-radius: 9px
+  background: transparent
+  color: var(--wc-ink)
+  font-size: var(--egm-text-13)
+  text-align: left
+  white-space: nowrap
+
+.web-intent-menu button:hover, .web-intent-menu button[aria-checked="true"]
+  background: var(--lv-bg)
+  color: var(--lv)
+  font-weight: 800
+
+.web-more
+  flex: 0 0 30px
+  width: 30px
+  height: 30px
+  border: 0
+  border-radius: 50%
+  background: transparent
+  color: #6a857d
+  font-size: 20px
+  line-height: 1
+
+.web-more:hover
+  background: var(--wc-soft)
+
+.web-title
+  display: -webkit-box
+  overflow: hidden
+  margin: 5px 0 3px
+  color: #193432
+  font-size: var(--egm-text-15)
+  font-weight: 800
+  line-height: 1.4
+  overflow-wrap: anywhere
+  text-decoration: none
+  -webkit-box-orient: vertical
+  -webkit-line-clamp: 2
+
+.web-title:hover
+  text-decoration: underline
+
 .web-url
   display: block
   overflow: hidden
+  color: var(--wc-faint)
+  font-size: var(--egm-text-11)
   text-overflow: ellipsis
   white-space: nowrap
-  font-size: var(--egm-text-12)
+
 .web-card-bottom
-  margin-top: 10px
-  justify-content: space-between
+  grid-column: 1 / -1
+  display: flex
   flex-wrap: wrap
-.web-card-tags, .web-card-actions, .web-suggestions, .web-edit-tags
+  align-items: center
+  gap: 8px
+  min-width: 0
+  padding-top: 10px
+  border-top: 1px dashed #e6e3da
+
+.web-card-tags
+  display: flex
+  flex: 1 1 auto
   flex-wrap: wrap
-.web-card-actions button[disabled]
-  opacity: .5
+  gap: 6px
+  min-width: 0
+
+.web-card-tags span, .web-card-tags button
+  padding: 4px 10px
+  border-radius: 999px
+  font-size: var(--egm-text-12)
+  font-weight: 700
+  white-space: nowrap
+
+.web-card-tags span
+  background: var(--wc-soft)
+  color: #35675f
+
+.web-card-tags button
+  border: 1px dashed #c3d3cc
+  background: transparent
+  color: #5b7a72
+
+.web-card-tags button:hover
+  border-style: solid
+  background: var(--wc-soft)
+
+.web-card-actions
+  display: flex
+  gap: 6px
+  margin-left: auto
+
+.web-card-actions button
+  padding: 4px 10px
+  border: 0
+  border-radius: 999px
+  background: #f1f0ea
+  color: #8e9c97
+  font-size: var(--egm-text-11)
+  white-space: nowrap
+
+// 編輯抽屜
 .web-sheet-backdrop
   position: fixed
   inset: 0
-  z-index: 80
-  background: #0005
+  z-index: 110
+  background: #0d2a2766
+  backdrop-filter: blur(2px)
+
 .web-sheet
   position: fixed
-  z-index: 81
+  z-index: 111
   bottom: 0
-  left: 0
-  right: 0
-  max-height: 80dvh
+  left: 50%
+  box-sizing: border-box
+  width: min(100%, 620px)
+  max-height: 84dvh
   overflow: auto
-  padding: 20px 18px 90px
-  border-radius: 22px 22px 0 0
+  padding: 10px 18px max(24px, env(safe-area-inset-bottom))
+  border-radius: 24px 24px 0 0
   background: #fffdf8
+  box-shadow: 0 -8px 28px #102f2d30
+  transform: translateX(-50%)
+
+.web-sheet-grabber
+  display: block
+  width: 40px
+  height: 4px
+  margin: 0 auto 12px
+  border-radius: 99px
+  background: #d6dcd7
+
 .web-sheet header
   display: flex
+  align-items: center
   justify-content: space-between
+  margin-bottom: 6px
+  font-size: var(--egm-text-16)
+
+.web-sheet header button
+  width: 32px
+  height: 32px
+  border: 0
+  border-radius: 50%
+  background: var(--wc-soft)
+  color: #37625e
+  font-size: 20px
+
 .web-sheet label
   display: grid
   gap: 5px
-  margin: 10px 0
+  margin: 12px 0
+  color: var(--wc-muted)
+  font-size: var(--egm-text-12)
+  font-weight: 700
+
+.web-sheet input, .web-sheet select
+  width: 100%
+  min-width: 0
+  min-height: 42px
+  padding: 9px 12px
+  border: 1px solid #d6ddd8
+  border-radius: 12px
+  background: #fff
+  color: var(--wc-ink)
+  font-size: var(--egm-text-14)
+  font-weight: 400
+
+.web-sheet input:focus, .web-sheet select:focus
+  border-color: #79a097
+  outline: none
+  box-shadow: 0 0 0 3px #79a09726
+
+.web-sheet > p
+  margin: 8px 0 0
+  color: var(--wc-muted)
+  font-size: var(--egm-text-12)
+
+.web-sheet-label
+  font-weight: 700
+
+.web-add-tag, .web-sheet > button
+  margin-top: 8px
+  padding: 7px 14px
+  border: 1px solid #c4d8cf
+  border-radius: 999px
+  background: var(--wc-soft)
+  color: #35675f
+  font-weight: 700
+
+.web-tag-entry
+  display: grid
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
+  gap: 8px
+  min-width: 0
+  margin-top: 12px
+
+.web-edit-tags, .web-suggestions
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+
+.web-edit-tags
+  margin-top: 12px
+
+.web-suggestions
+  margin-top: 6px
+
+.web-edit-tags button, .web-suggestions button
+  padding: 5px 11px
+  border-radius: 999px
+  font-size: var(--egm-text-12)
+  font-weight: 700
+  white-space: nowrap
+
+.web-edit-tags button
+  border: 0
+  background: #35675f
+  color: #fff
+
+.web-suggestions button
+  border: 1px solid #d7ddd8
+  background: #fff
+  color: #4b6b64
+
 .web-sheet-actions
+  display: flex
   justify-content: space-between
-  margin-top: 18px
+  gap: 10px
+  margin-top: 22px
+
+.web-sheet-actions button
+  min-height: 44px
+  padding: 0 18px
+  border-radius: 999px
+  font-weight: 800
+
+.web-sheet-actions button:first-child
+  border: 1px solid #efd3cc
+  background: #fff0ec
+  color: #a65343
+
+.web-sheet-actions button:last-child
+  flex: 1
+  border: 0
+  background: var(--wc-accent)
+  color: #fff
+  box-shadow: 0 4px 10px #ff6b4e40
+
 @media (max-width: 560px)
+  .web-collection
+    padding-inline: 10px
+  .web-toolbar
+    margin-inline: -10px
+    padding-inline: 10px
   .web-card
+    grid-template-columns: 64px minmax(0, 1fr)
     padding: 12px
   .web-thumb
     width: 64px
     height: 64px
+    border-radius: 12px
+
+@media (max-width: 370px)
+  .web-collection
+    padding-inline: 6px
+  .web-toolbar
+    margin-inline: -6px
+    padding-inline: 6px
+  .web-card
+    grid-template-columns: 56px minmax(0, 1fr)
+    gap: 9px 10px
+  .web-thumb
+    width: 56px
+    height: 56px
+  .web-tag-entry
+    grid-template-columns: minmax(0, 1fr)
 </style>

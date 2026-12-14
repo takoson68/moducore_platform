@@ -103,6 +103,10 @@ export async function updateWebLink(id, input) {
   return requestWorker('/api/eatgomap/web-links?id=' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(input) })
 }
 
+export async function updateWebLinkIntent(id, intentLevel) {
+  return requestWorker('/api/eatgomap/web-links/intent?id=' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ intent_level: intentLevel }) })
+}
+
 export async function deleteWebLink(id) {
   return requestWorker('/api/eatgomap/web-links?id=' + encodeURIComponent(id), { method: 'DELETE' })
 }

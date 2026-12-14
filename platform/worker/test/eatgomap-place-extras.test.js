@@ -108,6 +108,69 @@ test('網路收集拒絕危險網址、重複網址、非法標籤與跨 Project
   assert.equal((await call(path, { token: 'token-tako' }, otherMf)).status, 404)
 })
 
+test('新連結預設觀望，右上角狀態只更新程度且保留標題與標籤', async () => {
+  const path = '/api/eatgomap/web-links'
+  const response = await call(path, { method: 'POST', token: 'token-tako', body: { url: 'https://example.com/watch', title: '待觀望', tags: ['小吃'] } })
+  assert.equal(response.status, 201)
+  const id = (await response.json()).created_id
+  let item = (await (await call(path, { token: 'token-julie' })).json()).items.find(row => row.id === id)
+  assert.equal(item.intent_level, 4)
+  assert.equal((await call(path + '/intent?id=' + id, { method: 'PUT', token: 'token-julie', body: { intent_level: 0 } })).status, 422)
+  const updated = await call(path + '/intent?id=' + id, { method: 'PUT', token: 'token-julie', body: { intent_level: 3 } })
+  assert.equal(updated.status, 200)
+  item = (await updated.json()).items.find(row => row.id === id)
+  assert.equal(item.intent_level, 3)
+  assert.equal(item.title, '待觀望')
+  assert.deepEqual(item.tags, ['小吃'])
+})
+
+test('分享短網址只在 IG／FB／Threads 平台內跟隨 HTTPS 轉址', async () => {
+  const html = '<html><head><meta property="og:title" content="滷肉\n  飯"><meta property="og:image" content="https://cdn.example/cover.jpg"></head></html>'
+  const visited = []
+  const redirectThenPage = async href => {
+    visited.push(href)
+    if (href.includes('/share/')) return new Response(null, { status: 302, headers: { location: '/reel/123/' } })
+    return new Response(html, { headers: { 'content-type': 'text/html' } })
+  }
+  const item = await preview(new URL('https://www.instagram.com/share/abc'), redirectThenPage)
+  assert.deepEqual(visited, ['https://www.instagram.com/share/abc', 'https://www.instagram.com/reel/123/'])
+  assert.equal(item.title, '滷肉 飯')
+  assert.equal(item.image, 'https://cdn.example/cover.jpg')
+  assert.equal(item.source, 'www.instagram.com')
+
+  // 轉址到白名單外、非 HTTPS 或轉址過多時，不繼續請求也不保存預覽。
+  for (const location of ['https://evil.example/page', 'http://www.facebook.com/reel/1', 'https://10.0.0.1/', 'https://demo.pixnet.net/post']) {
+    const calls = []
+    const result = await preview(new URL('https://www.facebook.com/share/r/x'), async href => { calls.push(href); return new Response(null, { status: 302, headers: { location } }) })
+    assert.equal(calls.length, 1)
+    assert.deepEqual([result.title, result.image], ['', ''])
+  }
+  let loops = 0
+  const endless = await preview(new URL('https://www.facebook.com/a'), async () => { loops++; return new Response(null, { status: 301, headers: { location: '/a' } }) })
+  assert.equal(loops, 4)
+  assert.equal(endless.image, '')
+
+  // 其他白名單部落格維持不跟隨轉址。
+  const blogCalls = []
+  const blog = await preview(new URL('https://demo.pixnet.net/old'), async href => { blogCalls.push(href); return new Response(null, { status: 301, headers: { location: 'https://demo.pixnet.net/new' } }) })
+  assert.equal(blogCalls.length, 1)
+  assert.equal(blog.image, '')
+
+  // Threads 新舊網域皆可。
+  const threadsVisited = []
+  const threads = await preview(new URL('https://www.threads.net/@demo/post/1'), async href => {
+    threadsVisited.push(href)
+    if (href.includes('threads.net')) return new Response(null, { status: 301, headers: { location: 'https://www.threads.com/@demo/post/1' } })
+    return new Response(html, { headers: { 'content-type': 'text/html' } })
+  })
+  assert.equal(threadsVisited.length, 2)
+  assert.equal(threads.image, 'https://cdn.example/cover.jpg')
+
+  // 不存在的貼文把頁面本身當 og:image 時，不保存成圖片。
+  const selfImage = await preview(new URL('https://www.instagram.com/p/missing/'), async () => new Response('<meta property="og:title" content="Instagram"><meta property="og:image" content="https://www.instagram.com/p/missing/">', { headers: { 'content-type': 'text/html' } }))
+  assert.equal(selfImage.image, '')
+})
+
 test('白名單部落格新增後擷取 og 縮圖與標題', async () => {
   const fetcher = async () => new Response('<html><head><meta property="og:title" content="人氣拉麵"><meta property="og:image" content="/cover.jpg"></head></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
   const item = await preview(new URL('https://demo.pixnet.net/post/ramen'), fetcher)

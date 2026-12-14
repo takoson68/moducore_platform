@@ -1,6 +1,6 @@
 # eatGoMap 網路收集清單執行書
 
-狀態：**M0 已裁決，M1／M2 已在本機實作並通過自動驗證；尚未部署**。建立日期：2026-12-14；同日依使用者兩張 UI 圖與文字規格修訂。本文件是 eatGoMap Project 的執行規劃，不是已生效的 API 契約或 D1 Schema。使用者文字規格為本次產品需求；圖像負責視覺與互動參考，圖中的示例內容不是實際資料。
+狀態：**M0–M3 已完成；四態、小卡美化與社群分享預覽隨 Staging v0.1.60 發布**。建立日期：2026-12-14；同日依使用者兩張 UI 圖與文字規格修訂。本文件是 eatGoMap Project 的執行規劃，不是已生效的 API 契約或 D1 Schema。使用者文字規格為本次產品需求；圖像負責視覺與互動參考，圖中的示例內容不是實際資料。
 
 ## 1. 目標與現況
 
@@ -98,3 +98,28 @@ Staging 是目前實際使用的資料環境；Migration 不會隨前端版本�
 - 修正 Worker 不支援 `redirect: error` 導致所有預覽請求在發出前失敗的問題，改用 `redirect: manual` 並拒絕非成功回應；YouTube 即使 oEmbed 標題失敗，仍能依影片 ID 給出固定縮圖。
 - 本機三筆實測：YouTube 與 `niniyeh.com` 的縮圖已由 Worker 寫回 D1 並顯示；後者中文標題也已修正。`smiletaiwan.cw.com.tw` 對程式請求回傳網站驗證頁，無法取得 `og:image`，維持無圖卡片。
 - 新增 API 的整合測試確認同一次 POST 回應含擷取後的標題與圖片；網站封鎖、未提供 meta 或縮圖載入失敗時仍保存網址。
+
+## M3 部署紀錄（2026-12-14）
+
+- 備份與還原：見 `_workspace/CURRENT_WORK.md`；完整匯出已在本機 SQLite 還原並套用 0010，舊資料數量不變。
+- Commit `7c66f75`、Tag `dep_eatgomap_v0.1.59`、GitHub Actions Run `49260627671` 成功；Release ZIP、manifest、SHA-256 齊備，Cloudflare Version `940ff937-e460-4938-8a65-be50e62781d5`。
+- 線上驗證：D1 Migration 0010 與兩張新表存在；health ok，網路收集未登入回 401，收藏頁 200；舊收藏 6、標記 11、投票 2 筆均保留。Staging 網路收集為 0 筆，使用者需在 Staging 重新新增測試。
+- 合規驗收：World Project 隔離與後端資料權威**通過**（預覽與共用清單由 eatGoMap Worker／D1 處理）；Engineering Migration 備份、還原演練、Tag Workflow 與 Smoke **通過**；有登入使用者的線上新增及外部來源圖片成功率**待使用者驗證**。
+
+## 四態意願與卡片操作修訂（2026-12-14，本機完成，未部署）
+
+- 使用者以兩張截圖確認：移除清單上方整組標籤與想吃程度篩選列，包括「全部 (n)」與「全部程度」；卡片本身保留標籤展示。
+- 右上角意願改為四種：`觀望`、`想吃`、`超想吃`、`一定要吃`。新增連結預設 `觀望`；既有 1～3 程度維持原意，不自動改值。點意願徽章開四選單並直接寫入 Worker／D1；右邊 `⋯` 才開標題、圖片、標籤等編輯抽屜。
+- 後端新增 `0011_web_link_watch_intent.sql`，重建想吃程度 CHECK 為 1～4、預設 4，重建期間複製舊項目及標籤；`PUT /api/eatgomap/web-links/intent?id=` 只更新意願。
+- 本機驗證：Migration 成功，既有三筆連結仍在；獨立 SQLite 測試確認既有程度與標籤保留、新項目預設 4、外鍵與完整性檢查通過。前端已確認篩選列消失、徽章選單有四項、切換後即時更新、右側 `⋯` 開啟編輯；測試後已還原原項目狀態。Worker 全部測試 118/118、eatGoMap Build、Worker dry-run 與 `git diff --check` 通過。遠端 Staging 仍為 v0.1.59 與 Schema 0010。
+- 合規驗收：World 的 Project／資料權威邊界**通過**（只改 eatGoMap Project UI 與專用 Worker／D1）；Engineering Migration 本機還原與資料保留**通過**；遠端備份、Migration 與部署**待使用者要求時驗證**。
+
+## 小卡美化與社群分享連結預覽（2026-12-14，Staging v0.1.60）
+
+- 小卡：移除上方說明文字；新增列改膠囊輸入框；意願徽章改淺底色點四態；無預覽圖時以 map-home 美食 Marker 圖示佔位；標籤與停用的轉換按鈕同列。只改 `WebCollection.vue` 呈現。
+- 預覽擷取：IG、FB、Threads（`threads.net`／`threads.com`）的分享短網址（如 `/share/`）會 302 轉到實際貼文；Worker 現在只在這三個平台內跟隨 HTTPS 轉址，最多 3 次，每一站重新檢查網域。其他白名單部落格維持不跟隨轉址。新增 `facebook.com`、`threads.com` 至預覽白名單。
+- Worker 預設不帶 User-Agent 時 IG／FB 回「更新你的瀏覽器」頁，改送誠實識別 `Mozilla/5.0 (compatible; eatGoMapPreview/1.0)`；不冒充瀏覽器或他方爬蟲。標題換行壓成單一空格；og:image 等於頁面本身時不保存。
+- 已知限制：IG／FB 縮圖為有到期時間的 CDN 網址（約數日），過期後顯示美食圖示，可用編輯抽屜「重新擷取預覽」更新；Cloudflare 線上 IP 是否被平台擋下，以 Staging 實測為準。
+- 驗證：Worker 119/119（含轉址白名單、非 HTTPS、跳出平台、轉址過多、部落格不跟隨、Threads 新舊網域與自我 og:image 測試）、`npm run check`、eatGoMap 前端四組 31/31、API 4/4、Cloudflare Build；本機 Worker 實際新增 IG／FB 分享連結皆取得標題與縮圖，測試資料已刪除。
+- 部署前備份：`_workspace/_reports/eatgomap-d1-backups/2026-12-14/eatgomap-staging-pre-0011.sql`（SHA-256 `394931b0282dd8051b617a7bc489ca8b53c1a869a9a35bf2337d2bdfb2d939f2`，不納入 Git），本機 SQLite 還原並套用 0011：網路收集 4、標籤 0、收藏 6、標記 11、投票 2 筆不變，integrity／外鍵檢查 ok，新項目預設 4。Time Travel 書籤 `000000b9-00000000-00005141-99b48de06bb990f24ec3b5943c563811`。
+- 合規驗收：World Project 隔離與後端資料權威**通過**（只改 eatGoMap 前端呈現與 eatGoMap 專用 Worker／D1，不動共享 Runtime、Container、Router）；Engineering Migration 備份、還原演練與測試 Gate **通過**；線上 Workflow／Smoke 見部署結果。

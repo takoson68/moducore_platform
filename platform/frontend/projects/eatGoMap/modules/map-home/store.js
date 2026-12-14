@@ -4,7 +4,7 @@ import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, up
 import { getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
 import { listCheckIns } from './api/activityApi.js'
 import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes } from './api/placeExtrasApi.js'
-import { listWebLinks, createWebLink, updateWebLink, deleteWebLink, refreshWebLinkPreview } from './api/placeExtrasApi.js'
+import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './api/placeExtrasApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
 const PLACE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -261,6 +261,10 @@ export function createEatGoMapWebLinkStore() {
       },
       async update(store, id, input) {
         const result = await updateWebLink(id, input)
+        store.set({ items: result.items || [], status: 'ready', error: '' })
+      },
+      async setIntent(store, id, intentLevel) {
+        const result = await updateWebLinkIntent(id, intentLevel)
         store.set({ items: result.items || [], status: 'ready', error: '' })
       },
       async remove(store, id) {
