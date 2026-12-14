@@ -1169,10 +1169,6 @@ async function changeDistance(event) {
   }
 }
 
-function refreshSite() {
-  window.location.reload()
-}
-
 function openTab(tab) {
   router.push(tab === 'favorites' ? '/favorites' : '/')
 }
@@ -1666,7 +1662,7 @@ main.map-home
     header.map-header(:class="{ 'map-header-page': activeTab !== 'map' }")
       template(v-if="activeTab === 'map'")
         .brand-row
-          button.brand-home-button(type="button" aria-label="重新整理食旅地圖" title="重新整理網站" @click="refreshSite")
+          button.brand-home-button(type="button" aria-label="選擇使用者與顯示設定" title="選擇使用者與顯示設定" aria-haspopup="dialog" @click="openMemberPicker")
             img.brand-home-icon(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
             span.brand-home-copy(aria-hidden="true")
               span.brand-home-label EatGoMap
