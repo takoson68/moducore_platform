@@ -1,4 +1,5 @@
 import world from '@/world.js'
+import { watch } from 'vue'
 import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
 import { getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
 import { listCheckIns } from './api/activityApi.js'
@@ -216,19 +217,26 @@ export const MAP_DISTANCE_OPTIONS_KM = [1, 3, 5, 10, 20, 100]
 export const MAP_MODE_SEQUENCE = ['all', 'food', 'attraction']
 
 export function createEatGoMapMapPreferenceStore() {
-  return world.createStore({
+  const preferenceStore = world.createStore({
     name: 'eatGoMapMapPreferenceStore',
     storageKey: 'eatGoMap:map-preferences',
-    defaultValue: { radiusKm: 1, mapMode: 'all' },
+    defaultValue: { radiusKm: 1, mapMode: 'all', textSize: 'standard' },
     actions: {
       setRadiusKm(store, radiusKm) {
         if (MAP_DISTANCE_OPTIONS_KM.includes(radiusKm)) store.set({ ...store.get(), radiusKm })
       },
       setMapMode(store, mapMode) {
         if (MAP_MODE_SEQUENCE.includes(mapMode)) store.set({ ...store.get(), mapMode })
+      },
+      setTextSize(store, textSize) {
+        if (['small', 'standard', 'large'].includes(textSize)) store.set({ ...store.get(), textSize })
       }
     }
   })
+  watch(() => preferenceStore.state.textSize, value => {
+    document.documentElement.dataset.egmTextSize = ['small', 'large'].includes(value) ? value : 'standard'
+  }, { immediate: true })
+  return preferenceStore
 }
 
 // 店的附加屬性（新店探索／推薦標記、排行與記名投票、主題）：事實來源是我們的 eatGoMap Worker，Store 只保存 API 回應。

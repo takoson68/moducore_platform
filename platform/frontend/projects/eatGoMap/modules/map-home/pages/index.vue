@@ -65,6 +65,7 @@ async function selectMember(memberId) {
 const MAP_MODE_LABELS = { all: '美食／景點', food: '美食', attraction: '景點' }
 // 地圖分類與半徑由偏好 Store 保存（localStorage），讀回的值不合法時回到預設
 const mapPreferenceStore = world.store('eatGoMapMapPreferenceStore')
+const textSize = computed(() => ['small', 'large'].includes(mapPreferenceStore.state.textSize) ? mapPreferenceStore.state.textSize : 'standard')
 const activeMode = computed({
   get: () => MAP_MODE_SEQUENCE.includes(mapPreferenceStore.state.mapMode) ? mapPreferenceStore.state.mapMode : 'all',
   set: mode => mapPreferenceStore.setMapMode(mode)
@@ -1653,6 +1654,12 @@ main.map-home
         )
           MemberAvatar(:member-id="member.id")
           span {{ member.label }}
+      .member-display-settings(aria-label="顯示設定")
+        span.member-display-title 顯示設定 · 文字大小
+        .member-text-options
+          button(type="button" :aria-pressed="textSize === 'small'" :class="{ active: textSize === 'small' }" @click="mapPreferenceStore.setTextSize('small')") 縮小
+          button(type="button" :aria-pressed="textSize === 'standard'" :class="{ active: textSize === 'standard' }" @click="mapPreferenceStore.setTextSize('standard')") 標準
+          button(type="button" :aria-pressed="textSize === 'large'" :class="{ active: textSize === 'large' }" @click="mapPreferenceStore.setTextSize('large')") 放大
       button.member-picker-cancel(v-if="activeMember" type="button" @click="memberDialog.close()") 取消
 
   section.app-frame(aria-label="食旅地圖首頁視覺原型")
@@ -2380,6 +2387,33 @@ main.map-home
   width: 80px
   height: 80px
   object-fit: contain
+
+.member-display-settings
+  margin-top: 24px
+  text-align: left
+
+.member-display-title
+  display: block
+  margin-bottom: 10px
+  font-size: var(--egm-text-14)
+  font-weight: 700
+
+.member-text-options
+  display: grid
+  grid-template-columns: repeat(3, 1fr)
+  gap: 10px
+
+.member-text-options button
+  padding: 10px
+  border: 1px solid var(--egm-green-700)
+  border-radius: 12px
+  background: white
+  color: var(--egm-green-900)
+  cursor: pointer
+
+.member-text-options button.active
+  background: #e9f2ee
+  font-weight: 800
 
 .member-picker-cancel
   margin-top: 18px
