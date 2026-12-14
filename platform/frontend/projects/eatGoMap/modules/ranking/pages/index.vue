@@ -362,7 +362,7 @@ aside.ranking-prototype-note
 .ranking-page-header h1
   margin: 0
   color: #1c3e3e
-  font-size: 18px
+  font-size: var(--egm-text-18)
   font-weight: 900
 
 .ranking-brand
@@ -383,7 +383,7 @@ aside.ranking-prototype-note
   object-fit: contain
 
 .ranking-brand strong
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .ranking-content
   height: calc(100% - 56px)
@@ -407,7 +407,7 @@ aside.ranking-prototype-note
   border-radius: 999px
   background: none
   color: #376768
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
 
 .ranking-tabs button.active
@@ -435,7 +435,7 @@ aside.ranking-prototype-note
   border-radius: 999px
   background: #f3e7dc
   color: #6f5a4b
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 700
   cursor: pointer
 
@@ -462,7 +462,7 @@ aside.ranking-prototype-note
   border-radius: 999px
   background: white
   color: #58635f
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 700
 
 // 原生選單透明覆蓋在膠囊上，手機點選開啟系統選擇器；16px 避免 iOS 自動放大
@@ -471,17 +471,17 @@ aside.ranking-prototype-note
   inset: 0
   width: 100%
   opacity: 0
-  font-size: 16px
+  font-size: var(--egm-text-16)
   cursor: pointer
 
 .ranking-summary, .ranking-notice
   margin: 0
   color: #7b847f
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .ranking-notice
   padding: 18px 4px
-  font-size: 13px
+  font-size: var(--egm-text-13)
   line-height: 1.6
 
 .ranking-go-map
@@ -517,7 +517,7 @@ aside.ranking-prototype-note
 
 .ranking-rank
   color: #9aa39e
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 900
   text-align: center
 
@@ -537,7 +537,7 @@ aside.ranking-prototype-note
 .ranking-text strong
   overflow: hidden
   color: #2f3734
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
   text-overflow: ellipsis
   white-space: nowrap
@@ -548,7 +548,7 @@ aside.ranking-prototype-note
   align-items: center
   gap: 2px 8px
   color: #7b847f
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .ranking-score
   color: #4c4237
@@ -598,7 +598,7 @@ aside.ranking-prototype-note
 
 .ranking-chevron
   color: #9aa39e
-  font-size: 22px
+  font-size: var(--egm-text-22)
   line-height: 1
 
 // 票選榜
@@ -611,12 +611,12 @@ aside.ranking-prototype-note
   border-radius: 14px
   background: #e3eeea
   color: #376768
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 800
 
 .vote-budget strong
   color: #e58a69
-  font-size: 18px
+  font-size: var(--egm-text-18)
 
 .vote-import
   padding: 10px
@@ -624,7 +624,7 @@ aside.ranking-prototype-note
   border-radius: 12px
   background: #fff7f2
   color: #c4613f
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
   cursor: pointer
 
@@ -660,24 +660,24 @@ aside.ranking-prototype-note
 .vote-candidates span
   overflow: hidden
   color: #2f3734
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 700
   text-overflow: ellipsis
   white-space: nowrap
 
 .vote-candidates .vote-candidate-add
   color: #e58a69
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .vote-candidates-empty
   padding: 8px
   color: #7b847f
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .vote-message
   margin: 0
   color: #c4513c
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .vote-list
   margin: 0 -4px
@@ -722,7 +722,7 @@ aside.ranking-prototype-note
 .vote-stepper span
   min-width: 18px
   color: #2f3734
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
   text-align: center
 
@@ -734,7 +734,7 @@ aside.ranking-prototype-note
   border-radius: 50%
   background: #e58a69
   color: white
-  font-size: 16px
+  font-size: var(--egm-text-16)
   font-weight: 800
   line-height: 1
   cursor: pointer
@@ -754,7 +754,7 @@ aside.ranking-prototype-note
   border: 0
   background: none
   color: #9aa39e
-  font-size: 18px
+  font-size: var(--egm-text-18)
   cursor: pointer
 
 .ranking-prototype-note
@@ -766,21 +766,21 @@ aside.ranking-prototype-note
   border: 1px solid rgba(55, 103, 104,.24)
   border-radius: 999px
   color: #376768
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 900
   letter-spacing: .18em
 
 .ranking-prototype-note h2
   max-width: 360px
   margin: 22px 0 16px
-  font-size: clamp(38px, 4.5vw, 64px)
+  font-size: var(--egm-text-display)
   line-height: 1.08
   letter-spacing: -.045em
 
 .ranking-prototype-note p
   margin: 0
   color: #68726f
-  font-size: 15px
+  font-size: var(--egm-text-15)
   line-height: 1.85
 
 .ranking-note-list
@@ -793,7 +793,7 @@ aside.ranking-prototype-note
   align-items: center
   gap: 14px
   color: #3e5252
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 800
 
 .ranking-note-list b
@@ -804,7 +804,7 @@ aside.ranking-prototype-note
   border-radius: 12px
   background: rgba(55, 103, 104,.1)
   color: #376768
-  font-size: 10px
+  font-size: var(--egm-text-10)
 
 @media (max-width: 920px)
   .eat-go-map-shell:has(.ranking-page)

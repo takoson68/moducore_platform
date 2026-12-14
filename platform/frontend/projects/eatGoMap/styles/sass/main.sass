@@ -4,6 +4,30 @@ html, body, #app
 
 :root
   --eatgomap-header-background: #ffffff
+  // Project 字級尺標：元件只引用 token；手機版由單一增量控制，不縮放容器或點擊區。
+  --egm-mobile-font-step: 0rem
+  --egm-text-08: calc(.5rem + var(--egm-mobile-font-step))
+  --egm-text-09: calc(.5625rem + var(--egm-mobile-font-step))
+  --egm-text-10: calc(.625rem + var(--egm-mobile-font-step))
+  --egm-text-11: calc(.6875rem + var(--egm-mobile-font-step))
+  --egm-text-12: calc(.75rem + var(--egm-mobile-font-step))
+  --egm-text-12-5: calc(.78125rem + var(--egm-mobile-font-step))
+  --egm-text-13: calc(.8125rem + var(--egm-mobile-font-step))
+  --egm-text-14: calc(.875rem + var(--egm-mobile-font-step))
+  --egm-text-14-5: calc(.90625rem + var(--egm-mobile-font-step))
+  --egm-text-15: calc(.9375rem + var(--egm-mobile-font-step))
+  --egm-text-16: calc(1rem + var(--egm-mobile-font-step))
+  --egm-text-17: calc(1.0625rem + var(--egm-mobile-font-step))
+  --egm-text-18: calc(1.125rem + var(--egm-mobile-font-step))
+  --egm-text-20: calc(1.25rem + var(--egm-mobile-font-step))
+  --egm-text-22: calc(1.375rem + var(--egm-mobile-font-step))
+  --egm-text-23: calc(1.4375rem + var(--egm-mobile-font-step))
+  --egm-text-24: calc(1.5rem + var(--egm-mobile-font-step))
+  --egm-text-25: calc(1.5625rem + var(--egm-mobile-font-step))
+  --egm-text-26: calc(1.625rem + var(--egm-mobile-font-step))
+  --egm-text-27: calc(1.6875rem + var(--egm-mobile-font-step))
+  --egm-text-28: calc(1.75rem + var(--egm-mobile-font-step))
+  --egm-text-display: calc(clamp(2.375rem, 4.5vw, 4rem) + var(--egm-mobile-font-step))
 
 html
   background: var(--eatgomap-header-background)
@@ -24,3 +48,7 @@ button, input, textarea, select
 
 button
   -webkit-tap-highlight-color: transparent
+
+@media (max-width: 560px)
+  :root
+    --egm-mobile-font-step: .125rem

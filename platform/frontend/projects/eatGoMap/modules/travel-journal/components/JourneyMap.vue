@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
   border-radius: 999px
   background: rgba(55, 103, 104, .92)
   color: white
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 700
   box-shadow: 0 2px 8px rgba(0, 0, 0, .25)
   cursor: pointer
@@ -95,5 +95,5 @@ onBeforeUnmount(() => {
   place-items: center
   background: #edf3f0
   color: #5d7777
-  font-size: 13px
+  font-size: var(--egm-text-13)
 </style>

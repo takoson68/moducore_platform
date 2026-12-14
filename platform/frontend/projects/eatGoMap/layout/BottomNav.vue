@@ -57,7 +57,7 @@ nav.project-bottom-nav(aria-label="主要導覽" :style="{ gridTemplateColumns: 
   border-radius: 999px
   color: white
   text-decoration: none
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 800
 
 .project-nav-item.router-link-exact-active
@@ -83,7 +83,7 @@ nav.project-bottom-nav(aria-label="主要導覽" :style="{ gridTemplateColumns: 
   // 與飯糰 Marker 同色，呼應美食角色
   background: #e58a69
   color: white
-  font-size: 9px
+  font-size: var(--egm-text-09)
   font-weight: 800
   line-height: 1.4
 </style>

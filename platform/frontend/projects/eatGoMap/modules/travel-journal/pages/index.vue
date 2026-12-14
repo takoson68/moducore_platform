@@ -797,15 +797,15 @@ aside.journal-prototype-note
   margin: 0
 
 .journal-content h1
-  font-size: 23px
+  font-size: var(--egm-text-23)
   line-height: 1.25
 
 .journal-content h2
-  font-size: 17px
+  font-size: var(--egm-text-17)
 
 .journal-content p
   color: #6f7b78
-  font-size: 13px
+  font-size: var(--egm-text-13)
   line-height: 1.6
 
 .journal-content svg
@@ -818,7 +818,7 @@ aside.journal-prototype-note
 .journal-content .primary, .journal-content .secondary
   padding: 14px
   border-radius: 12px
-  font-size: 15px
+  font-size: var(--egm-text-15)
   font-weight: 800
 
 .journal-content .primary
@@ -860,7 +860,7 @@ aside.journal-prototype-note
   stroke-linejoin: round
 
 .journal-header strong
-  font-size: 17px
+  font-size: var(--egm-text-17)
 
 .journal-brand-logo
   display: flex
@@ -880,14 +880,14 @@ aside.journal-prototype-note
   object-fit: contain
 
 .journal-brand-logo strong
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .demo-badge
   padding: 4px 9px
   border-radius: 999px
   background: rgba(240, 112, 90, .14)
   color: #c4513c
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 800
 
 .journal-header-bar .demo-badge
@@ -909,7 +909,7 @@ aside.journal-prototype-note
   object-fit: contain
 
 .journal-hero h1
-  font-size: 26px
+  font-size: var(--egm-text-26)
   color: #193333
 
 .section-row
@@ -924,7 +924,7 @@ aside.journal-prototype-note
   padding: 5px 10px
   background: white
   color: #376768
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .journal-card
   display: grid
@@ -951,14 +951,14 @@ aside.journal-prototype-note
   gap: 5px
 
 .card-body strong
-  font-size: 16px
+  font-size: var(--egm-text-16)
 
 .meta, .range-line, .detail-line, .day-title
   display: flex
   align-items: center
   gap: 6px
   color: #4e5e5e
-  font-size: 12.5px
+  font-size: var(--egm-text-12-5)
 
 .meta svg, .range-line svg, .detail-line svg, .day-title svg, .comment-title svg
   width: 15px
@@ -970,16 +970,16 @@ aside.journal-prototype-note
 
 .chevron
   color: #9aa7a3
-  font-size: 22px
+  font-size: var(--egm-text-22)
 
 .field
   display: grid
   gap: 6px
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
 
 .field-label
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
 
 .journal-content input:not([type="checkbox"])
@@ -1000,7 +1000,7 @@ aside.journal-prototype-note
   color: #2d5a5a !important
 
 .hint, .demo-note
-  font-size: 12.5px
+  font-size: var(--egm-text-12-5)
 
 .demo-note
   text-align: center
@@ -1036,7 +1036,7 @@ aside.journal-prototype-note
   border: 1px solid #dbe7e2
   border-radius: 14px
   background: white
-  font-size: 12.5px
+  font-size: var(--egm-text-12-5)
 
 .field-notes dt
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace
@@ -1072,7 +1072,7 @@ aside.journal-prototype-note
   grid-template-columns: auto auto 1fr
   align-items: center
   gap: 8px
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 700
   color: #2c4d4d
 
@@ -1093,7 +1093,7 @@ aside.journal-prototype-note
   height: 24px
   border-radius: 7px
   color: white
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .anchor-tag.start
   background: #376768
@@ -1106,7 +1106,7 @@ aside.journal-prototype-note
   gap: 8px
 
 .day-title
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
   color: #1b2d2e
 
@@ -1151,7 +1151,7 @@ aside.journal-prototype-note
   background: currentColor
 
 .display-toggle .text
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 800
   line-height: 1.2
   white-space: nowrap
@@ -1180,7 +1180,7 @@ aside.journal-prototype-note
   border-radius: 50%
   background: #f5faf8
   color: #376768
-  font-size: 18px
+  font-size: var(--egm-text-18)
   font-weight: 800
   line-height: 1
 
@@ -1206,7 +1206,7 @@ aside.journal-prototype-note
   border: 0
   background: transparent
   color: #4e5e5e
-  font-size: 20px
+  font-size: var(--egm-text-20)
 
 // 兩欄以 minmax(0, 1fr) 允許縮小：iOS 的時間輸入框有固有最小寬度，用 1fr 會撐破版面。
 .supplement-fields
@@ -1218,7 +1218,7 @@ aside.journal-prototype-note
   display: grid
   gap: 4px
   min-width: 0
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 700
   color: #4e5e5e
 
@@ -1235,7 +1235,7 @@ aside.journal-prototype-note
   background: white
   color: #1b2d2e
   font-family: inherit
-  font-size: 16px
+  font-size: var(--egm-text-16)
   font-weight: 600
   line-height: 1.2
   -webkit-appearance: none
@@ -1304,7 +1304,7 @@ aside.journal-prototype-note
   display: flex
   flex-wrap: wrap
   gap: 4px 12px
-  font-size: 12px
+  font-size: var(--egm-text-12)
   color: #4e5e5e
 
 .display-legend i
@@ -1349,7 +1349,7 @@ aside.journal-prototype-note
 .row-body strong
   display: flex
   gap: 8px
-  font-size: 14.5px
+  font-size: var(--egm-text-14-5)
 
 .row-body .time
   color: #376768
@@ -1359,7 +1359,7 @@ aside.journal-prototype-note
   align-items: center
   gap: 5px
   color: #5e6b68
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .author img, .detail-line .avatar
   width: 20px
@@ -1373,7 +1373,7 @@ aside.journal-prototype-note
   border-radius: 999px
   background: #f3ece4
   color: #9a6b45
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-style: normal
 
 .date-tabs
@@ -1436,7 +1436,7 @@ aside.journal-prototype-note
 
 .comment
   color: #56625f
-  font-size: 12.5px
+  font-size: var(--egm-text-12-5)
   line-height: 1.5
   display: -webkit-box
   -webkit-line-clamp: 2
@@ -1455,7 +1455,7 @@ aside.journal-prototype-note
 .stars
   display: flex
   gap: 3px
-  font-size: 24px
+  font-size: var(--egm-text-24)
   color: #d9dedc
 
 .stars .on
@@ -1482,7 +1482,7 @@ aside.journal-prototype-note
   border-radius: 14px
   background: #eef3f1
   color: #7b8784
-  font-size: 13px
+  font-size: var(--egm-text-13)
 
 .comment-title
   display: flex
@@ -1495,7 +1495,7 @@ aside.journal-prototype-note
   border-radius: 12px
   background: #fbfaf7
   color: #2a3838 !important
-  font-size: 14px !important
+  font-size: var(--egm-text-14) !important
 
 .journal-content--split
   display: flex
@@ -1535,21 +1535,21 @@ aside.journal-prototype-note
   border: 1px solid rgba(55, 103, 104,.24)
   border-radius: 999px
   color: #376768
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 900
   letter-spacing: .18em
 
 .journal-prototype-note h2
   max-width: 360px
   margin: 22px 0 16px
-  font-size: clamp(38px, 4.5vw, 64px)
+  font-size: var(--egm-text-display)
   line-height: 1.08
   letter-spacing: -.045em
 
 .journal-prototype-note p
   margin: 0
   color: #68726f
-  font-size: 15px
+  font-size: var(--egm-text-15)
   line-height: 1.85
 
 .journal-note-list
@@ -1562,7 +1562,7 @@ aside.journal-prototype-note
   align-items: center
   gap: 14px
   color: #3e5252
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 800
 
 .journal-note-list b
@@ -1573,7 +1573,7 @@ aside.journal-prototype-note
   border-radius: 12px
   background: rgba(55, 103, 104,.1)
   color: #376768
-  font-size: 10px
+  font-size: var(--egm-text-10)
 
 
 // 矮螢幕（如 iPhone SE）縮小地圖，保留清單可閱讀的高度。

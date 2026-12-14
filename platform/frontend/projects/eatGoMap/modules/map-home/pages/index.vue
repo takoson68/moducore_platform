@@ -2203,12 +2203,12 @@ main.map-home
 
 .page-header h1
   margin: 0
-  font-size: 18px
+  font-size: var(--egm-text-18)
   font-weight: 900
 
 .page-header span
   color: var(--egm-muted)
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .favorite-page-actions
   flex: 0 0 auto
@@ -2268,7 +2268,7 @@ main.map-home
 
 .brand-home-label
   display: block
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 900
   line-height: 1
   letter-spacing: -.02em
@@ -2282,7 +2282,7 @@ main.map-home
 .brand-home-version
   display: block
   color: rgba(255, 253, 249, .72)
-  font-size: 8px
+  font-size: var(--egm-text-08)
   font-weight: 700
   letter-spacing: .04em
   line-height: 1
@@ -2342,17 +2342,17 @@ main.map-home
 .member-picker-brand
   display: block
   color: var(--egm-green-800)
-  font-size: 26px
+  font-size: var(--egm-text-26)
   font-weight: 900
 
 .member-picker-content h1
   margin: 12px 0 6px
-  font-size: 27px
+  font-size: var(--egm-text-27)
 
 .member-picker-content p
   margin: 0 0 24px
   color: var(--egm-muted)
-  font-size: 14px
+  font-size: var(--egm-text-14)
 
 .member-options
   display: grid
@@ -2424,7 +2424,7 @@ main.map-home
   outline: 0
   background: transparent
   color: var(--egm-ink)
-  font-size: 14px
+  font-size: var(--egm-text-14)
 
 .search-box input::placeholder
   color: #858e8b
@@ -2457,7 +2457,7 @@ main.map-home
   color: inherit
   text-align: left
   font: inherit
-  font-size: 13px
+  font-size: var(--egm-text-13)
   cursor: pointer
 
 .search-suggestion:hover,
@@ -2468,13 +2468,13 @@ main.map-home
 .suggestion-icon
   flex: 0 0 auto
   color: var(--egm-green-700)
-  font-size: 18px
+  font-size: var(--egm-text-18)
 
 .search-feedback
   margin: 0
   padding: 10px
   color: var(--egm-muted)
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .filter-row
   display: grid
@@ -2494,7 +2494,7 @@ main.map-home
   background: transparent
   color: #343a39
   font-weight: 800
-  font-size: 12px
+  font-size: var(--egm-text-12)
   cursor: pointer
   transition: transform 160ms ease, background 160ms ease, color 160ms ease
 
@@ -2527,7 +2527,7 @@ main.map-home
   height: 100%
   opacity: 0
   cursor: pointer
-  font-size: 16px
+  font-size: var(--egm-text-16)
 
 .distance-chip:focus-within
   outline: 2px solid var(--egm-green-900)
@@ -2581,20 +2581,20 @@ main.map-home
   border-radius: 12px
   background: linear-gradient(145deg, #d7e4df, #acbebe)
   color: white
-  font-size: 24px
+  font-size: var(--egm-text-24)
 
 .favorite-detail-title
   min-width: 0
 
 .favorite-detail-kicker
   color: #7d55c7
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 800
 
 .favorite-detail-title h2
   overflow: hidden
   margin: 2px 0
-  font-size: 16px
+  font-size: var(--egm-text-16)
   line-height: 1.25
   text-overflow: ellipsis
   white-space: nowrap
@@ -2603,7 +2603,7 @@ main.map-home
   overflow: hidden
   margin: 0
   color: #707b77
-  font-size: 10px
+  font-size: var(--egm-text-10)
   text-overflow: ellipsis
   white-space: nowrap
 
@@ -2618,7 +2618,7 @@ main.map-home
   gap: 7px
   padding-right: 2px
   color: #6a7571
-  font-size: 9px
+  font-size: var(--egm-text-09)
   font-weight: 800
   white-space: nowrap
 
@@ -2633,7 +2633,7 @@ main.map-home
   border-radius: 10px
   background: #f2f7f5
   color: #326262
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 800
   white-space: nowrap
   cursor: pointer
@@ -2646,7 +2646,7 @@ main.map-home
   border-radius: 50%
   background: #3b7676
   color: white
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 900
 
 .favorite-detail-header .close-card
@@ -2665,7 +2665,7 @@ main.map-home
   border-bottom: 3px solid transparent
   background: transparent
   color: #58635f
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
   cursor: pointer
 
@@ -2696,12 +2696,12 @@ main.map-home
   color: #326262
 
 .favorite-info-row strong
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .favorite-info-row p
   margin: 3px 0 0
   color: #68736f
-  font-size: 11px
+  font-size: var(--egm-text-11)
   line-height: 1.5
 
 .checkin-photo-placeholder
@@ -2709,7 +2709,7 @@ main.map-home
   border-radius: 999px
   background: #f0eee8
   color: #5f6965
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 700
 
 .comments-panel
@@ -2767,7 +2767,7 @@ main.map-home
   display: block
   margin: 0 0 3px 7px
   color: #334242
-  font-size: 10px
+  font-size: var(--egm-text-10)
 
 .comment-content p
   margin: 0
@@ -2775,7 +2775,7 @@ main.map-home
   border-radius: 14px 14px 14px 4px
   background: #ecf1ef
   color: #2e3a3a
-  font-size: 12px
+  font-size: var(--egm-text-12)
   line-height: 1.45
   overflow-wrap: anywhere
 
@@ -2787,7 +2787,7 @@ main.map-home
   display: block
   margin: 3px 6px 0
   color: #8b918e
-  font-size: 9px
+  font-size: var(--egm-text-09)
 
 .comment-row.mine .comment-content time
   text-align: right
@@ -2807,14 +2807,14 @@ main.map-home
   border-radius: 11px
   background: white
   font: inherit
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .comment-composer button
   border: 0
   border-radius: 10px
   background: #3b7676
   color: white
-  font-size: 16px
+  font-size: var(--egm-text-16)
   cursor: pointer
 
 .comment-composer button:disabled
@@ -2839,11 +2839,11 @@ main.map-home
   gap: 8px
 
 .checkin-meta strong
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .checkin-meta time
   color: #89918e
-  font-size: 9px
+  font-size: var(--egm-text-09)
 
 .checkin-rating
   display: flex
@@ -2881,7 +2881,7 @@ main.map-home
 .checkin-copy > p
   margin: 4px 0 7px
   color: #4d5955
-  font-size: 11px
+  font-size: var(--egm-text-11)
   line-height: 1.5
 
 .mock-checkin-form
@@ -2897,20 +2897,20 @@ main.map-home
   align-items: center
 
 .mock-form-heading strong
-  font-size: 13px
+  font-size: var(--egm-text-13)
 
 .mock-form-heading button
   border: 0
   background: transparent
   color: #7b8582
-  font-size: 20px
+  font-size: var(--egm-text-20)
   cursor: pointer
 
 .mock-field-label
   display: grid
   gap: 5px
   color: #455454
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 800
 
 .mock-field-label input,
@@ -2961,14 +2961,14 @@ main.map-home
   border-radius: 10px
   background: white
   font: inherit
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .mock-photo-row
   display: flex
   justify-content: space-between
   align-items: center
   color: #59645f
-  font-size: 10px
+  font-size: var(--egm-text-10)
 
 .mock-photo-placeholder
   padding: 8px 10px
@@ -2983,7 +2983,7 @@ main.map-home
   border-radius: 10px
   background: #3b7676
   color: white
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
   cursor: pointer
 
@@ -2996,7 +2996,7 @@ main.map-home
   margin: 0
   padding: 10px 14px
   color: #66726e
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .activity-state.error
   color: #a5443a
@@ -3013,7 +3013,7 @@ main.map-home
   border-radius: 999px
   background: white
   color: #4e7474
-  font-size: 9px
+  font-size: var(--egm-text-09)
   cursor: pointer
 
 .favorites-page
@@ -3043,7 +3043,7 @@ main.map-home
   background: transparent
   color: #305e5e
   font: inherit
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
   cursor: pointer
 
@@ -3058,7 +3058,7 @@ main.map-home
   gap: 12px
   margin: 14px 0
   color: #305e5e
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .favorite-page-nav
   display: flex
@@ -3093,7 +3093,7 @@ main.map-home
   height: 100%
   opacity: 0
   // iOS Safari 輸入元件小於 16px 會在聚焦時自動放大頁面
-  font-size: 16px
+  font-size: var(--egm-text-16)
   cursor: pointer
 
 .favorite-page-size:focus-within .favorite-page-size-face
@@ -3106,7 +3106,7 @@ main.map-home
   border-radius: 12px
   background: #e5f1ec
   color: #376d6d
-  font-size: 11px
+  font-size: var(--egm-text-11)
   line-height: 1.6
 
 .favorites-list
@@ -3144,14 +3144,14 @@ main.map-home
 
 .favorite-kicker
   color: var(--egm-green-700)
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 900
 
 .favorite-item-content h2
   overflow: hidden
   margin: 3px 0
   color: var(--egm-ink)
-  font-size: 14px
+  font-size: var(--egm-text-14)
   text-overflow: ellipsis
   white-space: nowrap
 
@@ -3165,7 +3165,7 @@ main.map-home
   background: transparent
   color: var(--egm-ink)
   font: inherit
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 900
   text-align: left
   text-overflow: ellipsis
@@ -3176,7 +3176,7 @@ main.map-home
   overflow: hidden
   margin: 0
   color: var(--egm-muted)
-  font-size: 10px
+  font-size: var(--egm-text-10)
   text-overflow: ellipsis
   white-space: nowrap
 
@@ -3192,7 +3192,7 @@ main.map-home
   background: transparent
   color: var(--egm-green-700)
   font: inherit
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 800
   cursor: pointer
 
@@ -3211,7 +3211,7 @@ main.map-home
   background: white
   color: var(--egm-ink)
   font: inherit
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .favorite-category-picker
   display: grid
@@ -3230,7 +3230,7 @@ main.map-home
   background: white
   color: #64706c
   font: inherit
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 800
   cursor: pointer
 
@@ -3249,7 +3249,7 @@ main.map-home
 .favorite-edit-hint
   margin: 5px 0 0 !important
   color: var(--egm-muted)
-  font-size: 9px !important
+  font-size: var(--egm-text-09) !important
   line-height: 1.4
   white-space: normal !important
 
@@ -3264,7 +3264,7 @@ main.map-home
   background: #f6e9e3
   color: #a74f3c
   font: inherit
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 800
   cursor: pointer
 
@@ -3285,17 +3285,17 @@ main.map-home
   border-radius: 18px
   background: #e5f1ec
   color: var(--egm-green-700)
-  font-size: 28px
+  font-size: var(--egm-text-28)
 
 .favorites-empty h2
   margin: 14px 0 6px
   color: var(--egm-ink)
-  font-size: 16px
+  font-size: var(--egm-text-16)
 
 .favorites-empty p
   max-width: 230px
   margin: 0 0 14px
-  font-size: 12px
+  font-size: var(--egm-text-12)
   line-height: 1.6
 
 .return-map-button
@@ -3305,7 +3305,7 @@ main.map-home
   background: white
   color: var(--egm-green-700)
   font: inherit
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 900
   cursor: pointer
 
@@ -3333,11 +3333,11 @@ main.map-home
 
 .map-status strong
   color: var(--egm-green-900)
-  font-size: 14px
+  font-size: var(--egm-text-14)
 
 .map-status span
   color: var(--egm-muted)
-  font-size: 12px
+  font-size: var(--egm-text-12)
   line-height: 1.6
 
 .map-grid
@@ -3387,7 +3387,7 @@ main.map-home
   position: absolute
   z-index: 2
   color: rgba(36, 57, 57, .7)
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
   text-shadow: 0 1px white
 
@@ -3398,11 +3398,11 @@ main.map-home
   text-align: center
 
 .namba-label strong
-  font-size: 25px
+  font-size: var(--egm-text-25)
   color: rgba(36, 57, 57, .74)
 
 .namba-label span
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .dotonbori-label
   left: 42%
@@ -3425,7 +3425,7 @@ main.map-home
   border-radius: 5px
   background: #356868
   color: white
-  font-size: 9px
+  font-size: var(--egm-text-09)
 
 .legend-card
   position: absolute
@@ -3447,7 +3447,7 @@ main.map-home
   align-items: center
   gap: 7px
   color: #58635f
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 700
 
 .legend-pin
@@ -3488,7 +3488,7 @@ main.map-home
   color: #2a3a3a
   white-space: nowrap
   box-shadow: 0 2px 7px rgba(39, 51, 51,.12)
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 900
 
 .location-button
@@ -3506,7 +3506,7 @@ main.map-home
   background: #fffdf9
   color: var(--egm-green-700)
   box-shadow: 0 8px 22px rgba(29, 48, 48, .2)
-  font-size: 24px
+  font-size: var(--egm-text-24)
   cursor: pointer
 
 .marker-bubble img,
@@ -3575,13 +3575,13 @@ main.map-home
 .wishlist-header h2
   margin: 0
   color: var(--egm-green-900)
-  font-size: 16px
+  font-size: var(--egm-text-16)
   font-weight: 800
 
 .wishlist-header p
   margin: 3px 0 0
   color: #7b847f
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .wishlist-close
   width: 28px
@@ -3591,7 +3591,7 @@ main.map-home
   border: 0
   background: none
   color: #58635f
-  font-size: 22px
+  font-size: var(--egm-text-22)
   line-height: 1
   cursor: pointer
 
@@ -3617,14 +3617,14 @@ main.map-home
 
 .recommend-picker strong
   color: var(--egm-green-900)
-  font-size: 15px
+  font-size: var(--egm-text-15)
 
 .recommend-level
   padding: 11px
   border: 2px solid transparent
   border-radius: 12px
   color: white
-  font-size: 15px
+  font-size: var(--egm-text-15)
   font-weight: 900
   cursor: pointer
 
@@ -3648,7 +3648,7 @@ main.map-home
   border-radius: 10px
   background: none
   color: #6f7b78
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 700
   cursor: pointer
 
@@ -3673,7 +3673,7 @@ main.map-home
   border-radius: 999px
   background: #e3eeea
   color: var(--egm-green-900)
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
 
 .favorite-theme-chip button
@@ -3684,7 +3684,7 @@ main.map-home
   border-radius: 50%
   background: none
   color: #58635f
-  font-size: 14px
+  font-size: var(--egm-text-14)
   line-height: 1
   cursor: pointer
 
@@ -3694,7 +3694,7 @@ main.map-home
   border-radius: 999px
   background: white
   color: var(--egm-green-800)
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
   cursor: pointer
 
@@ -3717,7 +3717,7 @@ main.map-home
   border-radius: 999px
   background: white
   color: var(--egm-green-800)
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 700
   cursor: pointer
 
@@ -3732,7 +3732,7 @@ main.map-home
   padding: 6px 10px
   border: 1px solid #d9dcd7
   border-radius: 10px
-  font-size: 16px
+  font-size: var(--egm-text-16)
 
 .favorite-theme-new button
   padding: 6px 14px
@@ -3750,13 +3750,13 @@ main.map-home
 .favorite-theme-error
   margin: 6px 0 0
   color: #c4513c
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .rating-hint
   display: block
   margin: 2px 0 4px
   color: #8a6f5c
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 600
 
 .wishlist-tabs
@@ -3774,7 +3774,7 @@ main.map-home
   border-radius: 999px
   background: none
   color: #6f5a4b
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
   cursor: pointer
 
@@ -3788,7 +3788,7 @@ main.map-home
   gap: 6px
   margin-top: 8px
   color: #58635f
-  font-size: 12px
+  font-size: var(--egm-text-12)
 
 .wishlist-list
   min-height: 0
@@ -3854,7 +3854,7 @@ main.map-home
 .wishlist-text strong
   overflow: hidden
   color: #2f3734
-  font-size: 14px
+  font-size: var(--egm-text-14)
   font-weight: 800
   text-overflow: ellipsis
   white-space: nowrap
@@ -3864,17 +3864,17 @@ main.map-home
   flex-wrap: wrap
   gap: 4px
   color: #7b847f
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .wishlist-chevron
   color: #9aa39e
-  font-size: 22px
+  font-size: var(--egm-text-22)
   line-height: 1
 
 .wishlist-empty
   margin: 12px 0 10px
   color: #7b847f
-  font-size: 12px
+  font-size: var(--egm-text-12)
   line-height: 1.6
 
 // 卡片上的新店探索／推薦按鈕列
@@ -3892,7 +3892,7 @@ main.map-home
   border-radius: 999px
   background: white
   color: #c4613f
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 800
   cursor: pointer
 
@@ -3916,12 +3916,12 @@ main.map-home
 
 .favorite-mark-summary
   color: #6f7b78
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .favorite-mark-error
   width: 100%
   color: #c4513c
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .location-button:disabled
   cursor: wait
@@ -3965,7 +3965,7 @@ main.map-home
   border-radius: 14px
   background: rgba(55, 103, 104, .95)
   color: white
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 700
   box-shadow: 0 4px 14px rgba(0, 0, 0, .2)
 
@@ -3991,7 +3991,7 @@ main.map-home
   background: rgba(255,253,249,.97)
   box-shadow: 0 8px 22px rgba(29, 48, 48,.18)
   color: var(--egm-ink)
-  font-size: 12px
+  font-size: var(--egm-text-12)
   font-weight: 700
   line-height: 1.5
   text-align: center
@@ -4035,7 +4035,7 @@ main.map-home
   border: 0
   background: transparent
   color: #7b8582
-  font-size: 20px
+  font-size: var(--egm-text-20)
   cursor: pointer
 
 .place-thumb
@@ -4069,12 +4069,12 @@ main.map-home
 
 .place-kicker
   color: var(--egm-coral)
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 900
 
 .place-heading h2
   margin: 3px 0 0
-  font-size: 20px
+  font-size: var(--egm-text-20)
   line-height: 1.2
 
 .bookmark-button
@@ -4091,7 +4091,7 @@ main.map-home
 .place-card-content p
   margin: 7px 0 10px
   color: var(--egm-muted)
-  font-size: 11px
+  font-size: var(--egm-text-11)
 
 .favorite-place-details
   display: grid
@@ -4118,7 +4118,7 @@ main.map-home
   border-radius: 999px
   background: #f3eee7
   color: #7b6d60
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 800
 
 .place-actions
@@ -4131,7 +4131,7 @@ main.map-home
   min-height: 36px
   border-radius: 12px
   font-weight: 900
-  font-size: 12px
+  font-size: var(--egm-text-12)
   cursor: pointer
 
 .secondary-action
@@ -4185,7 +4185,7 @@ main.map-home
   border-radius: 999px
   background: transparent
   color: #fff
-  font-size: 11px
+  font-size: var(--egm-text-11)
   font-weight: 800
   cursor: pointer
 
@@ -4211,7 +4211,7 @@ main.map-home
   border-radius: 999px
   background: var(--egm-green-700)
   color: white
-  font-size: 9px
+  font-size: var(--egm-text-09)
   line-height: 1.4
 
 .prototype-note
@@ -4223,21 +4223,21 @@ main.map-home
   border: 1px solid rgba(55, 103, 104,.24)
   border-radius: 999px
   color: var(--egm-green-800)
-  font-size: 10px
+  font-size: var(--egm-text-10)
   font-weight: 900
   letter-spacing: .18em
 
 .prototype-note h2
   max-width: 360px
   margin: 22px 0 16px
-  font-size: clamp(38px, 4.5vw, 64px)
+  font-size: var(--egm-text-display)
   line-height: 1.08
   letter-spacing: -.045em
 
 .prototype-note p
   margin: 0
   color: #68726f
-  font-size: 15px
+  font-size: var(--egm-text-15)
   line-height: 1.85
 
 .note-list
@@ -4250,7 +4250,7 @@ main.map-home
   align-items: center
   gap: 14px
   color: #3e5252
-  font-size: 13px
+  font-size: var(--egm-text-13)
   font-weight: 800
 
 .note-list b
@@ -4261,7 +4261,7 @@ main.map-home
   border-radius: 12px
   background: rgba(55, 103, 104,.1)
   color: var(--egm-green-800)
-  font-size: 10px
+  font-size: var(--egm-text-10)
 
 @media (max-width: 920px)
   .map-home
@@ -4308,13 +4308,13 @@ main.map-home
 
   .favorite-checkin-button
     padding: 7px
-    font-size: 10px
+    font-size: var(--egm-text-10)
 
   .favorite-detail-title h2
-    font-size: 14px
+    font-size: var(--egm-text-14)
 
   .favorite-detail-title p
-    font-size: 9px
+    font-size: var(--egm-text-09)
 
 @media (max-height: 730px) and (min-width: 561px)
   .app-frame
