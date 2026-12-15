@@ -41,9 +41,15 @@ const indexedDbBackupToken = computed(() => activeMember.value ? getPartnerToken
 const releaseVersionLabel = import.meta.env.VITE_RELEASE_VERSION
   ? `v${import.meta.env.VITE_RELEASE_VERSION}`
   : '本機版'
+const reopenMemberPickerKey = 'eatGoMap:reopen-member-picker'
 
 function openMemberPicker() {
   memberDialog.value.showModal()
+}
+
+function reloadForMemberPicker() {
+  window.sessionStorage.setItem(reopenMemberPickerKey, '1')
+  window.location.reload()
 }
 
 async function selectMember(memberId) {
@@ -1520,6 +1526,8 @@ watch([visiblePlaces, selectedPlaceId], () => {
 })
 
 onMounted(async () => {
+  const reopenMemberPicker = window.sessionStorage.getItem(reopenMemberPickerKey) === '1'
+  window.sessionStorage.removeItem(reopenMemberPickerKey)
   favoritePageMounted = true
   document.addEventListener('visibilitychange', handleFavoriteVisibilityChange)
   favoriteFallbackTimer = window.setTimeout(() => { showFavoriteCache.value = true }, 2000)
@@ -1537,6 +1545,7 @@ onMounted(async () => {
         startFavoriteForegroundSync()
         void synchronizeFavorites('initial')
       }
+      if (reopenMemberPicker) openMemberPicker()
     }
     else openMemberPicker()
   } catch {
@@ -1664,7 +1673,7 @@ main.map-home
     header.map-header(:class="{ 'map-header-page': activeTab !== 'map' }")
       template(v-if="activeTab === 'map'")
         .brand-row
-          button.brand-home-button(type="button" aria-label="選擇使用者與顯示設定" title="選擇使用者與顯示設定" aria-haspopup="dialog" @click="openMemberPicker")
+          button.brand-home-button(type="button" aria-label="重新載入並選擇使用者與顯示設定" title="重新載入並選擇使用者與顯示設定" aria-haspopup="dialog" @click="reloadForMemberPicker")
             img.brand-home-icon(src="/eatgomap-icon.svg" alt="" aria-hidden="true")
             span.brand-home-copy(aria-hidden="true")
               span.brand-home-label EatGoMap
