@@ -179,13 +179,18 @@ function chooseRecommendLevel(place, level) {
 // 「吃過」以有評分的打卡為準（只打卡沒評分不算）；資料保留在後端，只控制顯示。
 const isWishlistOpen = ref(false)
 const wishlistTab = ref('explore')
-const selectedMockComment = ref(null)
-const mockNewComments = [
-  { id: 1, placeName: '阿益鐵板燒', memberId: 'female', memberName: 'Julie', content: '這家炒羊肉超香！下次我們一起去點雙人套餐！', time: '今天 12:30', unread: true },
-  { id: 2, placeName: '福大蒸餃館', memberId: 'female', memberName: 'Julie', content: '聽說酸辣湯跟蒸餃是招牌，這週六午餐吃這家？', time: '昨天', unread: true },
-  { id: 3, placeName: '客美多咖啡－南京建國店', memberId: 'male', memberName: 'Tako', content: '點飲料送吐司的早餐優惠很划算，下週找個假日去！', time: '2 天前', unread: false },
-  { id: 4, placeName: '狼獾苑', memberId: 'male', memberName: 'Tako', content: '聽說這家牛肉麵湯頭偏甜，你看這張照片想吃嗎？', time: '3 天前', unread: false }
+const mockCommentSamples = [
+  { memberId: 'female', memberName: 'Julie', content: '這家炒羊肉超香！下次我們一起去點雙人套餐！', time: '今天 12:30', unread: true },
+  { memberId: 'female', memberName: 'Julie', content: '聽說酸辣湯跟蒸餃是招牌，這週六午餐吃這家？', time: '昨天', unread: true },
+  { memberId: 'male', memberName: 'Tako', content: '點飲料送吐司的早餐優惠很划算，下週找個假日去！', time: '2 天前', unread: false },
+  { memberId: 'male', memberName: 'Tako', content: '聽說這家牛肉麵湯頭偏甜，你看這張照片想吃嗎？', time: '3 天前', unread: false }
 ]
+const mockNewComments = computed(() => {
+  const favorites = new Map([...favoriteStore.state.cachedItems, ...favoriteStore.state.allItems].map(item => [String(item.id), item]))
+  return displayFavorites([...favorites.values()]).slice(0, mockCommentSamples.length).map((place, index) => ({
+    ...mockCommentSamples[index], place, id: place.id, placeName: place.displayName
+  }))
+})
 const showEatenWishlist = ref(false)
 const wishlistCheckIns = ref([])
 function visitedTime(checkIn) {
@@ -246,7 +251,6 @@ const wishlistTabCounts = computed(() => ({
 async function toggleWishlist() {
   isWishlistOpen.value = !isWishlistOpen.value
   if (!isWishlistOpen.value) return
-  selectedMockComment.value = null
   void placeExtrasStore.hydrate()
   wishlistCheckIns.value = await listCheckIns().catch(() => wishlistCheckIns.value)
 }
@@ -257,6 +261,10 @@ const visibleMarkKinds = computed(() => activityLoading.value || iCheckedInSelec
 function selectWishlistPlace(place) {
   isWishlistOpen.value = false
   void selectFavoritePlace(place)
+}
+function selectMockNewComment(comment) {
+  isWishlistOpen.value = false
+  void selectFavoritePlace(comment.place, { initialTab: 'comments' })
 }
 
 // 主題：使用者自行新增的分類（火鍋、小吃…），存於我們的 Worker；一間店可有多個主題
@@ -593,7 +601,7 @@ const selectedPlace = computed(() => {
 })
 // 選取的收藏優先取附近清單；從排行頁等外部帶入、不在目前半徑內的店，改由完整清單取得
 const selectedFavorite = computed(() => savedPlaces.value.find(place => place.id === selectedFavoriteId.value) ||
-  displayFavorites(favoriteStore.state.allItems.filter(item => item.id === selectedFavoriteId.value))[0] || null)
+  displayFavorites([...favoriteStore.state.cachedItems, ...favoriteStore.state.allItems].filter(item => item.id === selectedFavoriteId.value))[0] || null)
 const selectedComments = computed(() => commentsByPlace.value[selectedFavoriteId.value] || [])
 const selectedCheckIns = computed(() => checkInsByPlace.value[selectedFavoriteId.value] || [])
 const hasSelectedPlace = computed(() => Boolean(selectedFavorite.value || selectedMapPoi.value || searchedPlace.value || selectedPlace.value))
@@ -782,12 +790,12 @@ function selectMockPlace(placeId) {
   searchMarker = null
 }
 
-async function selectFavoritePlace(place, { openCheckInForm = false } = {}) {
+async function selectFavoritePlace(place, { openCheckInForm = false, initialTab = 'checkins' } = {}) {
   selectedPlaceId.value = null
   selectedMapPoi.value = null
   searchedPlace.value = null
   selectedFavoriteId.value = place.id
-  favoriteDetailTab.value = 'checkins'
+  favoriteDetailTab.value = initialTab
   isCreatingCheckIn.value = false
   editingCheckInId.value = null
   editingCommentId.value = null
@@ -1833,23 +1841,15 @@ main.map-home
       template(v-if="!hasSelectedPlace")
         section.wishlist-panel(v-if="isWishlistOpen" id="wishlist-panel" aria-label="新店探索")
           button.wishlist-close(type="button" aria-label="關閉新店探索" @click="isWishlistOpen = false") ×
-          .wishlist-tabs(v-if="!selectedMockComment" role="tablist" aria-label="名單分類")
+          .wishlist-tabs(role="tablist" aria-label="名單分類")
             button(type="button" role="tab" :class="{ active: wishlistTab === 'explore' }" :aria-selected="wishlistTab === 'explore'" @click="wishlistTab = 'explore'") 新店探索 {{ wishlistTabCounts.explore }}
             button(type="button" role="tab" :class="{ active: wishlistTab === 'recommended' }" :aria-selected="wishlistTab === 'recommended'" @click="wishlistTab = 'recommended'") 推薦 {{ wishlistTabCounts.recommended }}
             button(type="button" role="tab" :class="{ active: wishlistTab === 'comments' }" :aria-selected="wishlistTab === 'comments'" @click="wishlistTab = 'comments'") 新留言 {{ mockNewComments.length }}
-          section.wishlist-comment-detail(v-if="selectedMockComment" aria-label="示範留言")
-            button.wishlist-comment-back(type="button" @click="selectedMockComment = null") ← 返回新留言
-            strong {{ selectedMockComment.placeName }}
-            p.wishlist-mock-label 示範資料
-            .wishlist-comment-body
-              MemberAvatar(:member-id="selectedMockComment.memberId")
-              p {{ selectedMockComment.memberName }} 留言：{{ selectedMockComment.content }}
-            small {{ selectedMockComment.time }}
-          template(v-else-if="wishlistTab === 'comments'")
+          template(v-if="wishlistTab === 'comments'")
             p.wishlist-mock-label 示範資料 · 目前不讀取真實留言
-            ol.wishlist-list.wishlist-comment-list
+            ol.wishlist-list.wishlist-comment-list(v-if="mockNewComments.length")
               li(v-for="comment in mockNewComments" :key="comment.id")
-                button.wishlist-row.wishlist-comment-row(type="button" @click="selectedMockComment = comment")
+                button.wishlist-row.wishlist-comment-row(type="button" @click="selectMockNewComment(comment)")
                   MemberAvatar(:member-id="comment.memberId")
                   span.wishlist-text
                     strong {{ comment.placeName }}
@@ -1858,7 +1858,8 @@ main.map-home
                   span.wishlist-comment-side
                     span.wishlist-chevron(aria-hidden="true") ›
                     small(v-if="comment.unread") 新
-          label.wishlist-eaten-toggle(v-else-if="eatenWishlistCount")
+            p.wishlist-empty(v-else) 收藏載入後才會顯示示範留言。
+          label.wishlist-eaten-toggle(v-if="wishlistTab !== 'comments' && eatenWishlistCount")
             input(v-model="showEatenWishlist" type="checkbox")
             span 顯示已吃過的店
           p.wishlist-empty(v-if="wishlistTab !== 'comments' && placeExtrasStore.state.syncState === 'error' && !wishlistRows.length") {{ placeExtrasStore.state.error }}
@@ -3977,40 +3978,6 @@ main.map-home
   color: #d76c53
   font-size: var(--egm-text-10)
   font-weight: 800
-
-.wishlist-comment-detail
-  overflow-y: auto
-  padding: 0 28px 8px 2px
-
-.wishlist-comment-detail > strong
-  display: block
-  margin-top: 12px
-  color: var(--egm-green-900)
-  font-size: var(--egm-text-16)
-
-.wishlist-comment-detail > small
-  color: #8a8276
-
-.wishlist-comment-back
-  padding: 4px 0
-  border: 0
-  background: none
-  color: var(--egm-green-800)
-  font-weight: 800
-  cursor: pointer
-
-.wishlist-comment-body
-  display: flex
-  align-items: flex-start
-  gap: 9px
-  margin: 12px 0
-  padding: 12px
-  border-radius: 13px
-  background: #f6f0e7
-
-.wishlist-comment-body p
-  margin: 0
-  line-height: 1.5
 
 // 卡片上的新店探索／推薦按鈕列
 .favorite-mark-bar
