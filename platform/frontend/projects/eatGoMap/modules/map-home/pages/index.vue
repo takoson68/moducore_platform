@@ -4398,8 +4398,10 @@ main.map-home
     padding-right: 16px
 
   .favorite-detail-sheet
-    left: 9px
-    right: 9px
+    left: 12px
+    right: auto
+    width: calc(100vw - 24px)
+    box-sizing: border-box
     max-height: min(59dvh, 470px, calc(100% - var(--egm-nav-clearance) - 8px))
     min-height: 0
     grid-template-rows: auto auto auto minmax(0, 1fr)
