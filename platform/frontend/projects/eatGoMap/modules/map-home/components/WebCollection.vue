@@ -7,6 +7,9 @@ const store = world.store('eatGoMapWebLinkStore')
 const url = ref('')
 const tagPickerOpen = ref(false)
 const tagInput = ref('')
+const dateOrder = ref('newest')
+const selectedTag = ref('')
+const selectedLevel = ref('')
 const intentMenuId = ref(null)
 const savingIntentId = ref(null)
 const editing = ref(null)
@@ -23,6 +26,14 @@ const tagCounts = computed(() => {
   for (const item of store.state.items) for (const tag of item.tags || []) counts.set(tag, (counts.get(tag) || 0) + 1)
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'))
 })
+const visibleItems = computed(() => store.state.items
+  .filter(item => !selectedTag.value || (item.tags || []).includes(selectedTag.value))
+  .filter(item => !selectedLevel.value || item.intent_level === Number(selectedLevel.value))
+  .slice()
+  .sort((a, b) => {
+    const difference = (a.created_at || '').localeCompare(b.created_at || '') || Number(a.id) - Number(b.id)
+    return dateOrder.value === 'oldest' ? difference : -difference
+  }))
 const suggested = computed(() => {
   if (!draft.value) return []
   const words = (draft.value.title + ' ' + draft.value.url).toLocaleLowerCase()
@@ -114,26 +125,37 @@ async function remove(item) {
       input(v-model="url" type="url" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
       button(type="submit" :disabled="busy") {{ busy ? '新增中…' : '＋ 新增' }}
     p.web-error(v-if="error" role="alert") {{ error }}
+    .web-filters(aria-label="網路收集排序與篩選")
+      select(v-model="dateOrder" aria-label="日期排序")
+        option(value="newest") 日期：最新
+        option(value="oldest") 日期：最舊
+      select(v-model="selectedTag" aria-label="標籤篩選")
+        option(value="") 標籤：全部
+        option(v-for="[tag] in tagCounts" :key="tag" :value="tag") \#{{ tag }}
+      select(v-model="selectedLevel" aria-label="想吃等級篩選")
+        option(value="") 等級：全部
+        option(v-for="level in levels" :key="level.value" :value="String(level.value)") {{ level.label }}
   p.web-empty(v-if="store.state.status === 'loading'") 正在載入網路收集…
   p.web-error(v-else-if="store.state.status === 'error'" role="alert") {{ store.state.error }}
   p.web-empty(v-else-if="!store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
+  p.web-empty(v-else-if="!visibleItems.length") 沒有符合條件的網路收集。
   .web-list
-    article.web-card(v-for="item in store.state.items" :key="item.id" :class="{ editing: editing === item.id }")
-      img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" @error="hiddenImages.add(item.id)")
-      .web-thumb.placeholder(v-else aria-hidden="true")
-        img(:src="foodIcon" alt="")
+    article.web-card(v-for="item in visibleItems" :key="item.id" :class="{ editing: editing === item.id }")
+      .web-card-media
+        img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" @error="hiddenImages.add(item.id)")
+        .web-thumb.placeholder(v-else aria-hidden="true")
+          img(:src="foodIcon" alt="")
+        .web-intent-picker(:class="{ open: intentMenuId === item.id }" @click.stop)
+          button.web-level(type="button" :class="'level-' + item.intent_level" :aria-label="'調整狀態，目前' + levelName(item.intent_level)" :aria-expanded="intentMenuId === item.id" :disabled="savingIntentId === item.id" @click="intentMenuId = intentMenuId === item.id ? null : item.id")
+            | {{ levelName(item.intent_level) }}
+            span.web-caret(aria-hidden="true") ▾
+          .web-intent-menu(v-if="intentMenuId === item.id" role="menu" aria-label="選擇狀態")
+            button(v-for="level in levels" :key="level.value" type="button" role="menuitemradio" :aria-checked="item.intent_level === level.value" :class="'level-' + level.value" @click="selectIntent(item, level.value)") {{ level.label }}
       .web-card-main
-        .web-card-top
-          span.web-source {{ item.source_label || '網路連結' }}
-          .web-intent-picker(:class="{ open: intentMenuId === item.id }" @click.stop)
-            button.web-level(type="button" :class="'level-' + item.intent_level" :aria-label="'調整狀態，目前' + levelName(item.intent_level)" :aria-expanded="intentMenuId === item.id" :disabled="savingIntentId === item.id" @click="intentMenuId = intentMenuId === item.id ? null : item.id")
-              | {{ levelName(item.intent_level) }}
-              span.web-caret(aria-hidden="true") ▾
-            .web-intent-menu(v-if="intentMenuId === item.id" role="menu" aria-label="選擇狀態")
-              button(v-for="level in levels" :key="level.value" type="button" role="menuitemradio" :aria-checked="item.intent_level === level.value" :class="'level-' + level.value" @click="selectIntent(item, level.value)") {{ level.label }}
-          button.web-more(type="button" :aria-label="'編輯或移除 ' + (item.title || item.url)" @click="edit(item)") ⋯
+        button.web-more(type="button" :aria-label="'編輯或移除 ' + (item.title || item.url)" @click="edit(item)") ⋯
         a.web-title(:href="item.url" target="_blank" rel="noopener noreferrer") {{ item.title || item.source_label || item.url }}
         span.web-url {{ item.url }}
+        p.web-note {{ item.note || '' }}
       .web-card-bottom
         .web-card-tags
           span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
@@ -193,6 +215,7 @@ async function remove(item) {
   width: 100%
   min-width: 0
   padding: 0 14px 110px
+  margin-top: -8px
   color: var(--wc-ink)
 
 .web-collection :is(button, input, select)
@@ -229,7 +252,7 @@ async function remove(item) {
   top: 54px
   z-index: 4
   margin: 0 -14px 4px
-  padding: 10px 14px 14px
+  padding: 4px 14px
   background: linear-gradient(#f7f4ed 82%, #f7f4ed00)
 
 .web-add
@@ -287,6 +310,23 @@ async function remove(item) {
 .web-add button:disabled
   opacity: .6
 
+.web-filters
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  gap: 7px
+  margin-top: 8px
+
+.web-filters select
+  min-width: 0
+  height: 34px
+  padding: 0 6px
+  border: 1px solid #d6e2db
+  border-radius: 10px
+  background: #fffefa
+  color: #4f706a
+  font-size: var(--egm-text-11)
+  font-weight: 700
+
 .web-error
   margin: 8px 2px 0
   padding: 8px 12px
@@ -314,7 +354,7 @@ async function remove(item) {
 .web-card
   box-sizing: border-box
   display: grid
-  grid-template-columns: 76px minmax(0, 1fr)
+  grid-template-columns: 98px minmax(0, 1fr)
   gap: 10px 13px
   width: 100%
   min-width: 0
@@ -329,11 +369,19 @@ async function remove(item) {
   border-color: #e9b95c
   box-shadow: 0 0 0 3px #e9b95c33
 
-.web-thumb
+.web-card-media
   grid-column: 1
   grid-row: 1
-  width: 76px
-  height: 76px
+  display: flex
+  flex-direction: column
+  align-items: stretch
+  gap: 7px
+  min-width: 0
+
+.web-thumb
+  align-self: center
+  width: calc(100% - 10px)
+  aspect-ratio: 1
   border-radius: 14px
   object-fit: cover
   background: #e8efec
@@ -352,29 +400,14 @@ async function remove(item) {
 
 .web-card-main
   grid-column: 2
+  position: relative
   display: flex
   flex-direction: column
   min-width: 0
 
-.web-card-top
-  display: flex
-  align-items: center
-  gap: 4px
-  min-width: 0
-
-.web-source
-  flex: 1
-  min-width: 0
-  overflow: hidden
-  color: var(--wc-muted)
-  font-size: var(--egm-text-12)
-  font-weight: 600
-  text-overflow: ellipsis
-  white-space: nowrap
-
 .web-intent-picker
   position: relative
-  flex: 0 0 auto
+  width: 100%
 
 .web-intent-picker.open
   z-index: 12
@@ -382,14 +415,16 @@ async function remove(item) {
 .web-level
   display: inline-flex
   align-items: center
-  gap: 5px
+  justify-content: center
+  gap: 3px
+  width: 100%
   height: 28px
-  padding: 0 9px 0 9px
+  padding: 0 4px
   border: 0
   border-radius: 999px
   background: var(--lv-bg)
   color: var(--lv)
-  font-size: var(--egm-text-12)
+  font-size: var(--egm-text-11)
   font-weight: 800
   white-space: nowrap
 
@@ -411,7 +446,7 @@ async function remove(item) {
 .web-intent-menu
   position: absolute
   top: calc(100% + 6px)
-  right: 0
+  left: 0
   display: grid
   gap: 2px
   min-width: 136px
@@ -440,23 +475,26 @@ async function remove(item) {
   font-weight: 800
 
 .web-more
-  flex: 0 0 30px
+  position: absolute
+  top: 0
+  right: 0
   width: 30px
   height: 30px
-  border: 0
-  border-radius: 50%
-  background: transparent
-  color: #6a857d
+  border: 1px solid #f3d2c4
+  border-radius: 10px
+  background: #fff0e8
+  color: #b9664c
   font-size: 20px
   line-height: 1
 
 .web-more:hover
-  background: var(--wc-soft)
+  border-color: #e8ad96
+  background: #ffe4d7
 
 .web-title
   display: -webkit-box
   overflow: hidden
-  margin: 5px 0 3px
+  margin: 0 30px 3px 0
   color: #193432
   font-size: var(--egm-text-15)
   font-weight: 800
@@ -468,6 +506,19 @@ async function remove(item) {
 
 .web-title:hover
   text-decoration: underline
+
+.web-note
+  flex: 1
+  min-width: 0
+  min-height: 34px
+  margin: 7px 0 0
+  padding: 6px 9px
+  border-radius: 9px
+  background: #f0f5f1
+  color: var(--wc-muted)
+  font-size: var(--egm-text-12)
+  line-height: 1.45
+  overflow-wrap: anywhere
 
 .web-url
   display: block
@@ -788,11 +839,9 @@ async function remove(item) {
     margin-inline: -10px
     padding-inline: 10px
   .web-card
-    grid-template-columns: 64px minmax(0, 1fr)
+    grid-template-columns: 94px minmax(0, 1fr)
     padding: 12px
   .web-thumb
-    width: 64px
-    height: 64px
     border-radius: 12px
 
 @media (max-width: 370px)
@@ -802,11 +851,8 @@ async function remove(item) {
     margin-inline: -6px
     padding-inline: 6px
   .web-card
-    grid-template-columns: 56px minmax(0, 1fr)
+    grid-template-columns: 92px minmax(0, 1fr)
     gap: 9px 10px
-  .web-thumb
-    width: 56px
-    height: 56px
   .web-tag-entry
     grid-template-columns: minmax(0, 1fr)
 </style>
