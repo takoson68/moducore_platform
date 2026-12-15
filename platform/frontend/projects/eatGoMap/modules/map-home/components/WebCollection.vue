@@ -5,7 +5,7 @@ import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
 const url = ref('')
-const selectedExistingTag = ref('')
+const tagPickerOpen = ref(false)
 const tagInput = ref('')
 const intentMenuId = ref(null)
 const savingIntentId = ref(null)
@@ -42,18 +42,12 @@ async function saveUrl() {
   finally { busy.value = false }
 }
 
-function selectExistingTag() {
-  const tag = selectedExistingTag.value
-  if (tag) addTag(tag)
-  selectedExistingTag.value = ''
-}
-
 function edit(item) {
   intentMenuId.value = null
   editing.value = item.id
   draft.value = { id: item.id, url: item.url, title: item.title, note: item.note, preview_image_url: item.preview_image_url, intent_level: item.intent_level, tags: [...item.tags] }
   tagInput.value = ''
-  selectedExistingTag.value = ''
+  tagPickerOpen.value = false
   error.value = ''
   previewMessage.value = ''
 }
@@ -112,7 +106,7 @@ async function remove(item) {
 </script>
 
 <template lang="pug">
-.web-collection(@click="intentMenuId = null" @keydown.esc="intentMenuId = null")
+.web-collection(@click="intentMenuId = null" @keydown.esc="intentMenuId = null; tagPickerOpen = false")
   .web-toolbar
     form.web-add(@submit.prevent="saveUrl")
       svg.web-add-icon(viewBox="0 0 24 24" aria-hidden="true")
@@ -164,20 +158,25 @@ async function remove(item) {
     .web-edit-tags
       button(v-for="tag in draft.tags" :key="tag" type="button" @click="draft.tags = draft.tags.filter(item => item !== tag)") \#{{ tag }} ×
     .web-tag-entry
-      select(v-model="selectedExistingTag" aria-label="選擇既有標籤" @change="selectExistingTag")
-        option(value="") 選擇既有標籤
-        option(v-for="[tag] in tagCounts" :key="tag" :value="tag") \#{{ tag }}
-      input(v-model="tagInput" maxlength="24" placeholder="輸入新標籤，按 Enter 新增…" aria-label="新增標籤" @keydown.enter.prevent="addTag()")
-    button.web-add-tag(type="button" @click="addTag()") ＋ 新增標籤
-    p.web-sheet-label(v-if="tagCounts.length") 常用標籤（依使用次數排序）
-    .web-suggestions
-      button(v-for="[tag, count] in tagCounts" :key="tag" type="button" @click="addTag(tag)") \#{{ tag }} ({{ count }})
+      button.web-pick-tags(type="button" :disabled="!tagCounts.length" @click="tagPickerOpen = true") 選取既有標籤
+      .web-new-tag
+        input(v-model="tagInput" maxlength="24" placeholder="輸入新的標籤" aria-label="新增標籤" @keydown.enter.prevent="addTag()")
+        button(type="button" :disabled="!tagInput.trim()" @click="addTag()") ＋ 新增
     p.web-sheet-label(v-if="suggested.length") 智慧推薦標籤
     .web-suggestions
       button(v-for="tag in suggested" :key="tag" type="button" @click="addTag(tag)") \#{{ tag }}
     .web-sheet-actions
       button(type="button" @click="remove(draft); draft = null; editing = null") 移除項目
       button(type="button" :disabled="busy" @click="saveEdit") 完成儲存
+  .web-tag-picker-backdrop(v-if="draft && tagPickerOpen" @click="tagPickerOpen = false")
+  section.web-tag-picker(v-if="draft && tagPickerOpen" role="dialog" aria-modal="true" aria-label="選取既有標籤")
+    header
+      strong 選取既有標籤
+      button(type="button" aria-label="關閉標籤選擇" @click="tagPickerOpen = false") ×
+    p 依使用次數排序，點選可加入標籤。
+    .web-tag-options
+      button(v-for="[tag, count] in tagCounts" :key="tag" type="button" :disabled="draft.tags.some(item => item.toLocaleLowerCase() === tag.toLocaleLowerCase()) || draft.tags.length >= 12" @click="addTag(tag)") \#{{ tag }} · {{ count }} 次
+    button.web-tag-picker-done(type="button" @click="tagPickerOpen = false") 完成
 </template>
 
 <style lang="sass">
@@ -227,7 +226,7 @@ async function remove(item) {
 // 新增列
 .web-toolbar
   position: sticky
-  top: 58px
+  top: 54px
   z-index: 4
   margin: 0 -14px 4px
   padding: 10px 14px 14px
@@ -609,7 +608,7 @@ async function remove(item) {
 .web-sheet-label
   font-weight: 700
 
-.web-add-tag, .web-sheet > button
+.web-sheet > button
   margin-top: 8px
   padding: 7px 14px
   border: 1px solid #c4d8cf
@@ -620,10 +619,115 @@ async function remove(item) {
 
 .web-tag-entry
   display: grid
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
+  grid-template-columns: minmax(0, 1fr)
   gap: 8px
   min-width: 0
   margin-top: 12px
+
+.web-pick-tags
+  min-height: 42px
+  border: 1px solid #c4d8cf
+  border-radius: 12px
+  background: var(--wc-soft)
+  color: #35675f
+  font-weight: 700
+
+.web-pick-tags:disabled
+  opacity: .55
+
+.web-new-tag
+  display: flex
+  min-width: 0
+  padding: 4px
+  border: 1px solid #d6ddd8
+  border-radius: 12px
+  background: #fff
+
+.web-new-tag:focus-within
+  border-color: #79a097
+  box-shadow: 0 0 0 3px #79a09726
+
+.web-sheet .web-new-tag input
+  flex: 1
+  width: 0
+  min-height: 38px
+  padding: 6px 8px
+  border: 0
+  box-shadow: none
+
+.web-new-tag button
+  flex: 0 0 auto
+  padding: 0 13px
+  border: 0
+  border-radius: 9px
+  background: var(--wc-soft)
+  color: #35675f
+  font-weight: 700
+
+.web-new-tag button:disabled
+  opacity: .5
+
+.web-tag-picker-backdrop
+  position: fixed
+  inset: 0
+  z-index: 112
+  background: #0d2a2780
+
+.web-tag-picker
+  position: fixed
+  z-index: 113
+  top: 50%
+  left: 50%
+  box-sizing: border-box
+  width: min(calc(100% - 32px), 440px)
+  max-height: 70dvh
+  overflow: auto
+  padding: 18px
+  border-radius: 20px
+  background: #fffdf8
+  box-shadow: 0 16px 40px #102f2d40
+  transform: translate(-50%, -50%)
+
+.web-tag-picker header
+  display: flex
+  align-items: center
+  justify-content: space-between
+
+.web-tag-picker header button
+  border: 0
+  background: transparent
+  color: #37625e
+  font-size: 24px
+
+.web-tag-picker p
+  color: var(--wc-muted)
+  font-size: var(--egm-text-12)
+
+.web-tag-options
+  display: flex
+  flex-wrap: wrap
+  gap: 8px
+
+.web-tag-options button
+  padding: 8px 12px
+  border: 1px solid #d7ddd8
+  border-radius: 999px
+  background: #fff
+  color: #35675f
+
+.web-tag-options button:disabled
+  background: var(--wc-soft)
+  opacity: .55
+
+.web-tag-picker-done
+  width: 100%
+  min-height: 42px
+  margin-top: 18px
+  border: 0
+  border-radius: 999px
+  background: var(--wc-accent)
+  color: #fff
+  font-weight: 800
 
 .web-edit-tags, .web-suggestions
   display: flex
