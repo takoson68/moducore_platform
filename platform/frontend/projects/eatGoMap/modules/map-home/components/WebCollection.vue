@@ -26,14 +26,16 @@ const tagCounts = computed(() => {
   for (const item of store.state.items) for (const tag of item.tags || []) counts.set(tag, (counts.get(tag) || 0) + 1)
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'))
 })
-const visibleItems = computed(() => store.state.items
-  .filter(item => !selectedTag.value || (item.tags || []).includes(selectedTag.value))
-  .filter(item => !selectedLevel.value || item.intent_level === Number(selectedLevel.value))
-  .slice()
-  .sort((a, b) => {
+const orderedItems = computed(() => {
+  const priority = item => Number(Boolean(selectedTag.value && (item.tags || []).includes(selectedTag.value)))
+    + Number(Boolean(selectedLevel.value && item.intent_level === Number(selectedLevel.value)))
+  return store.state.items.slice().sort((a, b) => {
+    const priorityDifference = priority(b) - priority(a)
+    if (priorityDifference) return priorityDifference
     const difference = (a.created_at || '').localeCompare(b.created_at || '') || Number(a.id) - Number(b.id)
     return dateOrder.value === 'oldest' ? difference : -difference
-  }))
+  })
+})
 const suggested = computed(() => {
   if (!draft.value) return []
   const words = (draft.value.title + ' ' + draft.value.url).toLocaleLowerCase()
@@ -125,22 +127,21 @@ async function remove(item) {
       input(v-model="url" type="url" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
       button(type="submit" :disabled="busy") {{ busy ? '新增中…' : '＋ 新增' }}
     p.web-error(v-if="error" role="alert") {{ error }}
-    .web-filters(aria-label="網路收集排序與篩選")
+    .web-filters(aria-label="網路收集排列條件")
       select(v-model="dateOrder" aria-label="日期排序")
         option(value="newest") 日期：最新
         option(value="oldest") 日期：最舊
-      select(v-model="selectedTag" aria-label="標籤篩選")
-        option(value="") 標籤：全部
+      select(v-model="selectedTag" aria-label="標籤優先排列")
+        option(value="") 標籤：不限
         option(v-for="[tag] in tagCounts" :key="tag" :value="tag") \#{{ tag }}
-      select(v-model="selectedLevel" aria-label="想吃等級篩選")
-        option(value="") 等級：全部
+      select(v-model="selectedLevel" aria-label="想吃等級優先排列")
+        option(value="") 等級：不限
         option(v-for="level in levels" :key="level.value" :value="String(level.value)") {{ level.label }}
   p.web-empty(v-if="store.state.status === 'loading'") 正在載入網路收集…
   p.web-error(v-else-if="store.state.status === 'error'" role="alert") {{ store.state.error }}
   p.web-empty(v-else-if="!store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
-  p.web-empty(v-else-if="!visibleItems.length") 沒有符合條件的網路收集。
   .web-list
-    article.web-card(v-for="item in visibleItems" :key="item.id" :class="{ editing: editing === item.id }")
+    article.web-card(v-for="item in orderedItems" :key="item.id" :class="{ editing: editing === item.id }")
       .web-card-media
         img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" @error="hiddenImages.add(item.id)")
         .web-thumb.placeholder(v-else aria-hidden="true")
