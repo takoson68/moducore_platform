@@ -1,6 +1,32 @@
 const API_BASE = (import.meta.env.VITE_EATGOMAP_API_BASE_URL || 'https://eat-travel-map-api.onrender.com/api/v1').replace(/\/$/, '')
 const TOKEN_KEY = 'eatGoMap:partner-token'
 
+const webSessionUrl = (import.meta.env.DEV ? 'http://localhost:8790' : '') + '/api/eatgomap/web-session'
+let preparing = null
+
+// 背景準備網路收集授權，不阻塞會員登入。下次讀取仍會由 Worker 驗證。
+async function webSession(token, method) {
+  if (method === 'DELETE' && preparing?.token === token) await preparing.promise
+  return fetch(webSessionUrl, {
+    method, headers: { authorization: 'Bearer ' + token },
+    signal: AbortSignal.timeout(method === 'DELETE' ? 3000 : 12000)
+  }).catch(() => null)
+}
+
+function prepareWebSession(token) {
+  if (preparing?.token === token) return
+  const pending = { token, promise: webSession(token, 'POST') }
+  preparing = pending
+  pending.promise.finally(() => { if (preparing === pending) preparing = null })
+}
+
+export async function waitForWebSession() {
+  if (!preparing || preparing.token !== getPartnerToken()) return
+  const response = await preparing.promise
+  if (response?.status === 401) throw new Error('登入已失效，請重新選擇使用者。')
+  if (!response?.ok) throw new Error('暫時無法確認登入狀態，請稍後重試。')
+}
+
 function clearPartnerToken() {
   try { window.localStorage.removeItem(TOKEN_KEY) } catch { /* 本機儲存可能不可用 */ }
 }
@@ -44,6 +70,7 @@ export async function loginPartnerUser(avatarCode, deviceName) {
   const token = payload?.data?.token
   if (typeof token !== 'string' || !token) throw new Error('登入回應沒有提供有效 token')
   window.localStorage.setItem(TOKEN_KEY, token)
+  prepareWebSession(token)
   return payload.data.user
 }
 
@@ -56,9 +83,11 @@ export async function getPartnerMe() {
   if (!token) return null
   try {
     const payload = await request('/me', { token })
+    if (payload?.data && token === getPartnerToken()) prepareWebSession(token)
     return payload?.data || null
   } catch (error) {
     if (error?.status === 401) {
+      void webSession(token, 'DELETE')
       clearPartnerToken()
       return null
     }
@@ -73,6 +102,7 @@ export async function revokePartnerToken() {
   } catch (error) {
     if (error?.status !== 401) throw error
   } finally {
+    if (token) await webSession(token, 'DELETE')
     clearPartnerToken()
   }
 }

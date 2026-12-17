@@ -407,3 +407,29 @@ test('推薦指數：必填 1～3，可修改；新店探索不能帶指數', as
   assert.deepEqual(julie.item.marks.recommend.map(mark => [mark.user_id, mark.level]), [[1, 3], [2, 2]])
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM eatgomap_place_marks WHERE kind='want' AND level IS NOT NULL").first()).n, 0)
 })
+
+test('網路收集跨請求驗證：合作方休眠可讀，過期、撤銷與陌生權杖不可沿用', async () => {
+  const token = 'token-web-session'
+  users['Bearer ' + token] = users['Bearer token-tako']
+  const session = '/api/eatgomap/web-session'
+  const links = '/api/eatgomap/web-links'
+  assert.equal((await call(session, { method: 'POST' })).status, 401)
+  assert.equal((await call(session, { method: 'POST', token })).status, 200)
+  partnerDown = true
+  partnerCalls = []
+  try {
+    assert.equal((await call(links, { token })).status, 200)
+    assert.equal((await call(links, { token, method: 'POST', body: { url: 'invalid' } })).status, 422)
+    assert.equal(partnerCalls.length, 0)
+    assert.equal((await call(links, { token: 'unverified' })).status, 503)
+    await db.prepare('UPDATE eatgomap_web_sessions SET expires_at = 0').run()
+    assert.equal((await call(links, { token })).status, 503)
+    partnerDown = false
+    assert.equal((await call(links, { token })).status, 200)
+    assert.equal((await call(session, { method: 'DELETE', token })).status, 200)
+    assert.equal((await call(links, { token })).status, 401)
+  } finally {
+    partnerDown = false
+    delete users['Bearer ' + token]
+  }
+})

@@ -138,7 +138,9 @@ async function remove(item) {
         option(value="") 等級：不限
         option(v-for="level in levels" :key="level.value" :value="String(level.value)") {{ level.label }}
   p.web-empty(v-if="store.state.status === 'loading'") 正在載入網路收集…
-  p.web-error(v-else-if="store.state.status === 'error'" role="alert") {{ store.state.error }}
+  p.web-error(v-else-if="store.state.status === 'error'" role="alert")
+    span {{ store.state.error }}
+    button.web-retry(type="button" @click="store.load()") 重試
   p.web-empty(v-else-if="!store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
   .web-list
     article.web-card(v-for="item in orderedItems" :key="item.id" :class="{ editing: editing === item.id }")
@@ -327,6 +329,13 @@ async function remove(item) {
   color: #4f706a
   font-size: var(--egm-text-11)
   font-weight: 700
+
+.web-retry
+  margin-left: 8px
+  color: inherit
+  text-decoration: underline
+  background: transparent
+  border: 0
 
 .web-error
   margin: 8px 2px 0

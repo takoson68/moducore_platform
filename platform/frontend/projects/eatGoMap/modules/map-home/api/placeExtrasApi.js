@@ -1,4 +1,4 @@
-import { getPartnerToken } from './partnerApi.js'
+import { getPartnerToken, waitForWebSession } from './partnerApi.js'
 
 // 我們自己的 eatGoMap Worker（新店探索／推薦標記、排行與投票、主題）。以合作方 token 驗證身分；
 // 本機開發連 8790 的本機 Worker，部署後走同網域 /api。
@@ -92,6 +92,7 @@ export async function deletePlaceTheme(placeId, themeId) {
 }
 
 export async function listWebLinks() {
+  await waitForWebSession()
   return requestWorker('/api/eatgomap/web-links')
 }
 

@@ -10,7 +10,7 @@ import { errorResponse, HttpError, json } from './response.js'
 import { getYiLyReading } from './yi-ly-corpus.js'
 import { requireSession, projectForRequest } from './auth.js'
 import { handleIndexedDbBackups, isLocalBackupRequest } from './indexeddb-backups.js'
-import { authenticateEatGoMapPartner } from './eatgomap-partner.js'
+import { authenticateEatGoMapPartner, prepareWebSession, revokeWebSession } from './eatgomap-partner.js'
 import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './eatgomap-web-links.js'
 export { authenticateEatGoMapPartner } from './eatgomap-partner.js'
 export { ProjectIndexedDbBackups } from './indexeddb-backups.js'
@@ -28,6 +28,7 @@ const routes = new Map([
   ['/api/eatgomap/place-votes', { PUT: putEatGoMapPlaceVotes }],
   ['/api/eatgomap/themes', { POST: createEatGoMapTheme }],
   ['/api/eatgomap/place-themes', { PUT: putEatGoMapPlaceTheme, DELETE: deleteEatGoMapPlaceTheme }],
+  ['/api/eatgomap/web-session', { POST: prepareWebSession, DELETE: revokeWebSession }],
   ['/api/eatgomap/web-links', { GET: listWebLinks, POST: createWebLink, PUT: updateWebLink, DELETE: deleteWebLink }],
   ['/api/eatgomap/web-links/intent', { PUT: updateWebLinkIntent }],
   ['/api/eatgomap/web-links/preview', { POST: refreshWebLinkPreview }],

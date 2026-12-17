@@ -49,11 +49,11 @@ async function requestPartner(env, path, authorization, fetchImpl, unavailableCo
 }
 
 // 以合作方 GET /me 確認身分；回傳 { username, id }。id 為合作方 user id，取不到時為 null。
-export async function authenticateEatGoMapPartner(request, env, fetchImpl = fetch, now = Date.now()) {
+export async function authenticateEatGoMapPartner(request, env, fetchImpl = fetch, now = Date.now(), fresh = false) {
   const authorization = bearerAuthorization(request)
   const key = await identityCacheKey(authorization)
   const cached = identityCache.get(key)
-  if (cached && cached.expiresAt > now) return cached.identity
+  if (!fresh && cached && cached.expiresAt > now) return cached.identity
   if (cached) identityCache.delete(key)
 
   const response = await requestPartner(env, '/me', authorization, fetchImpl, 'PARTNER_AUTH_UNAVAILABLE', 'EatGoMap 登入驗證暫時無法使用。')
@@ -116,4 +116,45 @@ export async function hasPartnerUserRated(request, env, placeId, userId, fetchIm
   const payload = await response.json().catch(() => null)
   if (!Array.isArray(payload?.data)) throw new HttpError(502, 'PARTNER_INVALID_RESPONSE', '合作方打卡回應無效')
   return payload.data.some(checkIn => checkIn?.personal_rating !== null && checkIn?.personal_rating !== undefined)
+}
+
+// 網路收集限定的固定期限授權，跨 Worker 實例共用。讀取不延長期限。
+const WEB_SESSION_MS = 60 * 60 * 1000
+
+function revokedWebSession() {
+  return new HttpError(401, 'PARTNER_AUTH_INVALID', 'EatGoMap 登入已失效。')
+}
+
+export async function requireWebUser(request, env) {
+  const key = await identityCacheKey(bearerAuthorization(request))
+  const now = Date.now()
+  const row = await env.DB.prepare('SELECT user_id FROM eatgomap_web_sessions WHERE token_hash = ? AND expires_at > ?')
+    .bind(key, now).first()
+  if (row) {
+    if (!row.user_id) throw revokedWebSession()
+    return { id: row.user_id }
+  }
+
+  const user = await authenticateEatGoMapPartner(request, env, fetch, now, true)
+  if (!user.id) throw new HttpError(502, 'PARTNER_AUTH_INVALID_RESPONSE', '登入驗證回應缺少使用者 id。')
+  const [, , current] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM eatgomap_web_sessions WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('INSERT OR IGNORE INTO eatgomap_web_sessions VALUES (?, ?, ?)').bind(key, user.id, now + WEB_SESSION_MS),
+    env.DB.prepare('SELECT user_id FROM eatgomap_web_sessions WHERE token_hash = ?').bind(key)
+  ])
+  if (current.results[0]?.user_id !== user.id) throw revokedWebSession()
+  return user
+}
+
+export async function prepareWebSession(request, env) {
+  await requireWebUser(request, env)
+  return Response.json({ ok: true })
+}
+
+export async function revokeWebSession(request, env) {
+  const key = await identityCacheKey(bearerAuthorization(request))
+  identityCache.delete(key)
+  await env.DB.prepare('UPDATE eatgomap_web_sessions SET user_id = NULL, expires_at = ? WHERE token_hash = ?')
+    .bind(Date.now() + WEB_SESSION_MS, key).run()
+  return Response.json({ ok: true })
 }

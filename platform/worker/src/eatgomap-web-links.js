@@ -1,5 +1,5 @@
 import { HttpError, json, readJson } from './response.js'
-import { requireEatGoMapUser } from './eatgomap-partner.js'
+import { requireWebUser } from './eatgomap-partner.js'
 
 function parseUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) throw new HttpError(422, 'INVALID_URL', '請輸入有效網址')
@@ -169,12 +169,12 @@ export async function preview(url, fetcher = fetch) {
 }
 
 export async function listWebLinks(request, env) {
-  await requireEatGoMapUser(request, env)
+  await requireWebUser(request, env)
   return json({ items: await readItems(env) })
 }
 
 export async function createWebLink(request, env) {
-  const user = await requireEatGoMapUser(request, env)
+  const user = await requireWebUser(request, env)
   const body = await readJson(request)
   const url = parseUrl(body.url)
   const title = text(body.title, 255)
@@ -190,7 +190,7 @@ export async function createWebLink(request, env) {
 }
 
 export async function updateWebLink(request, env) {
-  await requireEatGoMapUser(request, env)
+  await requireWebUser(request, env)
   const id = idFrom(request)
   const body = await readJson(request)
   if (!(await env.DB.prepare('SELECT id FROM eatgomap_web_links WHERE id=?').bind(id).first())) throw new HttpError(404, 'NOT_FOUND', '找不到項目')
@@ -208,7 +208,7 @@ export async function updateWebLink(request, env) {
 }
 
 export async function updateWebLinkIntent(request, env) {
-  await requireEatGoMapUser(request, env)
+  await requireWebUser(request, env)
   const id = idFrom(request)
   const body = await readJson(request)
   const intent = level(body.intent_level)
@@ -229,7 +229,7 @@ function imageUrl(value) {
 }
 
 export async function refreshWebLinkPreview(request, env) {
-  await requireEatGoMapUser(request, env)
+  await requireWebUser(request, env)
   const id = idFrom(request)
   const item = await env.DB.prepare('SELECT * FROM eatgomap_web_links WHERE id=?').bind(id).first()
   if (!item) throw new HttpError(404, 'NOT_FOUND', '找不到項目')
@@ -240,7 +240,7 @@ export async function refreshWebLinkPreview(request, env) {
 }
 
 export async function deleteWebLink(request, env) {
-  await requireEatGoMapUser(request, env)
+  await requireWebUser(request, env)
   const id = idFrom(request)
   await env.DB.batch([
     env.DB.prepare('DELETE FROM eatgomap_web_link_tags WHERE link_id=?').bind(id),
