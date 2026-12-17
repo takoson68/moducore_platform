@@ -27,11 +27,19 @@ export default defineConfig(({ command, mode, isPreview }) => {
   }
   const isCloudflareBuild = env.MODUCORE_DEPLOY_TARGET === 'cloudflare'
   const isDevHttps = process.env.VITE_DEV_HTTPS === 'true'
-  // 目前專案以前後端同源為主，暫不使用 VITE_API_TARGET 覆寫 proxy 目標。
-  // 若未來改回前後端分離部署，再評估是否重新啟用 env 控制。
+  // eatGoMap 平常只需啟動前端；測試 Worker 變更時可明確切回本機 D1。
+  const useStaging = project === 'eatGoMap' && env.VITE_EATGOMAP_LOCAL_WORKER !== 'true'
   const apiTarget = project === 'eatGoMap'
-    ? 'http://127.0.0.1:8790'
+    ? (useStaging ? 'https://eatgomap-staging.takoson68.workers.dev' : 'http://127.0.0.1:8790')
     : project === 'yi-ly' ? 'http://127.0.0.1:8787' : 'http://moducore_platform.test'
+  const apiProxy = {
+    target: apiTarget,
+    changeOrigin: true,
+    // 驗證使用 Bearer，避免把 localhost 其他服務的 Cookie 傳到遠端。
+    ...(useStaging ? { configure(proxy) {
+      proxy.on('proxyReq', req => req.removeHeader('cookie'))
+    } } : {})
+  }
   const projectOutDir = isCloudflareBuild
     ? 'dist'
     : path.join('projects', project, 'dist')
@@ -92,26 +100,14 @@ export default defineConfig(({ command, mode, isPreview }) => {
         ? { port: 5180, strictPort: true }
         : !isDevHttps ? { port: 5181 } : {}),
       proxy: {
-        '/assets/QRC': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
-        '/api': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
+        '/assets/QRC': { ...apiProxy },
+        '/api': { ...apiProxy },
       },
     },
     preview: {
       proxy: {
-        '/assets/QRC': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
-        '/api': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
+        '/assets/QRC': { ...apiProxy },
+        '/api': { ...apiProxy },
       },
     },
   }

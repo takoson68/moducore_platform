@@ -1,13 +1,10 @@
 import { getPartnerToken, waitForWebSession } from './partnerApi.js'
 
-// 我們自己的 eatGoMap Worker（新店探索／推薦標記、排行與投票、主題）。以合作方 token 驗證身分；
-// 本機開發連 8790 的本機 Worker，部署後走同網域 /api。
-const WORKER_BASE = import.meta.env.DEV ? 'http://localhost:8790' : ''
-
+// 共用功能使用合作方 token，開發環境由 Vite 代理到 eatGoMap Worker。
 async function requestWorker(path, options = {}) {
   const token = getPartnerToken()
   if (!token) throw new Error('請先登入才能使用新店探索與排行')
-  const response = await fetch(`${WORKER_BASE}${path}`, {
+  const response = await fetch(path, {
     ...options,
     headers: {
       accept: 'application/json',

@@ -34,9 +34,7 @@ const activeMember = computed(() => eatGoMapMembers.find(member => member.id ===
 const activePartnerUser = computed(() => memberStore.state.partnerUser || null)
 
 const IdbBox = world.iDB.Box
-const indexedDbBackupUrl = import.meta.env.DEV
-  ? 'http://localhost:8790/api/idb-backups'
-  : '/api/idb-backups'
+const indexedDbBackupUrl = '/api/idb-backups'
 const indexedDbBackupToken = computed(() => activeMember.value ? getPartnerToken() : '')
 const releaseVersionLabel = import.meta.env.VITE_RELEASE_VERSION
   ? `v${import.meta.env.VITE_RELEASE_VERSION}`

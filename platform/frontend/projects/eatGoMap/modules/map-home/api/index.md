@@ -9,7 +9,7 @@
 1. `partnerApi.js`：使用者清單、登入、`/me`、token 保存及撤銷。
 2. `favoritesApi.js`：共同 Place 清單、建立、PATCH 更新、刪除、批次匯入請求及分頁回應。
 3. `activityApi.js`：Check-in CRUD 與 Place 留言讀取、新增、修改、刪除；列表自動讀完分頁。
-4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的新店探索／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`、`POST /api/eatgomap/themes`、`PUT`／`DELETE /api/eatgomap/place-themes`），以合作方 token 驗證；本機開發連 `http://localhost:8790`，需先在 `platform/worker` 執行 `npm run dev:eatgomap`（新增 Migration 後先執行 `npm run db:migrate:eatgomap:local`），本機 D1 與 Staging 資料分開。
+4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的新店探索／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`、`POST /api/eatgomap/themes`、`PUT`／`DELETE /api/eatgomap/place-themes`），以合作方 token 驗證；本機預設透過 Vite 的 /api 連到 eatgomap-staging，網路收集、身分驗證及 IndexedDB 備份亦同，讀寫共用 Staging 資料。需測本機 Worker 時，啟動 8790 並以 `VITE_EATGOMAP_LOCAL_WORKER=true npm run dev` 開啟前端。
 5. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
 ## 邊界

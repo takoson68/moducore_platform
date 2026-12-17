@@ -1,7 +1,7 @@
 const API_BASE = (import.meta.env.VITE_EATGOMAP_API_BASE_URL || 'https://eat-travel-map-api.onrender.com/api/v1').replace(/\/$/, '')
 const TOKEN_KEY = 'eatGoMap:partner-token'
 
-const webSessionUrl = (import.meta.env.DEV ? 'http://localhost:8790' : '') + '/api/eatgomap/web-session'
+const webSessionUrl = '/api/eatgomap/web-session'
 let preparing = null
 
 // 背景準備網路收集授權，不阻塞會員登入。下次讀取仍會由 Worker 驗證。

@@ -178,13 +178,9 @@ async function remove(item) {
         a.web-title(:href="item.url" target="_blank" rel="noopener noreferrer") {{ item.title || item.preview_description || item.source_label || item.url }}
         span.web-url {{ item.url }}
         p.web-note(:class="{ summary: !item.note }") {{ item.note || (item.title && item.preview_description) || '' }}
-      .web-card-bottom
-        .web-card-tags
-          span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
-          button(type="button" @click="edit(item)") ＋ 標籤
-        .web-card-actions
-          button(type="button" disabled title="下一階段開放") 轉成待吃
-          button(type="button" disabled title="下一階段開放") ＋ 轉為地點
+      .web-card-tags
+        span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
+        button(type="button" @click="edit(item)") ＋ 標籤
   .web-sheet-backdrop(v-if="draft" @click="draft = null; editing = null")
   section.web-sheet(v-if="draft" aria-label="編輯項目與標籤")
     span.web-sheet-grabber(aria-hidden="true")
@@ -564,22 +560,14 @@ async function remove(item) {
   text-overflow: ellipsis
   white-space: nowrap
 
-.web-card-bottom
+.web-card-tags
   grid-column: 1 / -1
   display: flex
   flex-wrap: wrap
-  align-items: center
-  gap: 8px
+  gap: 6px
   min-width: 0
   padding-top: 10px
   border-top: 1px dashed #e6e3da
-
-.web-card-tags
-  display: flex
-  flex: 1 1 auto
-  flex-wrap: wrap
-  gap: 6px
-  min-width: 0
 
 .web-card-tags span, .web-card-tags button
   padding: 4px 10px
@@ -600,20 +588,6 @@ async function remove(item) {
 .web-card-tags button:hover
   border-style: solid
   background: var(--wc-soft)
-
-.web-card-actions
-  display: flex
-  gap: 6px
-  margin-left: auto
-
-.web-card-actions button
-  padding: 4px 10px
-  border: 0
-  border-radius: 999px
-  background: #f1f0ea
-  color: #8e9c97
-  font-size: var(--egm-text-11)
-  white-space: nowrap
 
 // 編輯抽屜
 .web-sheet-backdrop
