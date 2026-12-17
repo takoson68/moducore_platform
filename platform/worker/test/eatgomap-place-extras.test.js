@@ -13,7 +13,12 @@ let mf, otherMf, db
 const users = { 'Bearer token-tako': { id: 1, display_name: 'Tako', avatar_code: 'tako' }, 'Bearer token-julie': { id: 2, display_name: 'Julie', avatar_code: 'julie' } }
 let partnerCalls = []
 let partnerDown = false
+function publicDns() {
+  return Response.json({ Status: 0, Answer: [{ type: 1, data: '104.21.63.82' }] })
+}
 function partner(request) {
+  if (request.url === 'https://www.threads.com/share/abc') return new Response('<meta property="og:title" content="網站原標題"><meta property="og:description" content="分享文章"><meta name="twitter:image:src" content="/map.jpg">', { headers: { 'content-type': 'text/html' } })
+  if (request.url.startsWith('https://cloudflare-dns.com/')) return publicDns()
   const url = new URL(request.url)
   if (url.hostname === 'demo.pixnet.net') return new Response('<html><head><meta property="og:title" content="人氣拉麵"><meta property="og:image" content="/cover.jpg"></head></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
   const authorization = request.headers.get('authorization')
@@ -86,6 +91,7 @@ test('網路收集由兩人共用、可共同編輯與移除，標籤跟隨項�
   const id = (await created.json()).created_id
   const julieList = await (await call(path, { token: 'token-julie' })).json()
   assert.equal(julieList.items[0].created_by, 1)
+  assert.equal(julieList.items[0].title, '拉麵文章')
   assert.deepEqual(julieList.items[0].tags, ['拉麵', '深夜食堂'].sort())
   const updated = await call(path + '?id=' + id, { method: 'PUT', token: 'token-julie', body: {
     title: '一起去吃', note: '週末', intent_level: 3, tags: ['拉麵']
@@ -150,9 +156,9 @@ test('分享短網址只在 IG／FB／Threads 平台內跟隨 HTTPS 轉址', asy
   assert.equal(loops, 4)
   assert.equal(endless.image, '')
 
-  // 其他白名單部落格維持不跟隨轉址。
+  // 一般網站遇到私人位址立即停止。
   const blogCalls = []
-  const blog = await preview(new URL('https://demo.pixnet.net/old'), async href => { blogCalls.push(href); return new Response(null, { status: 301, headers: { location: 'https://demo.pixnet.net/new' } }) })
+  const blog = await preview(new URL('https://demo.pixnet.net/old'), async href => { if (href.includes('dns-query')) return publicDns(); blogCalls.push(href); return new Response(null, { status: 301, headers: { location: 'https://10.0.0.1/new' } }) })
   assert.equal(blogCalls.length, 1)
   assert.equal(blog.image, '')
 
@@ -171,12 +177,12 @@ test('分享短網址只在 IG／FB／Threads 平台內跟隨 HTTPS 轉址', asy
   assert.equal(selfImage.image, '')
 })
 
-test('白名單部落格新增後擷取 og 縮圖與標題', async () => {
-  const fetcher = async () => new Response('<html><head><meta property="og:title" content="人氣拉麵"><meta property="og:image" content="/cover.jpg"></head></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+test('公開部落格新增後擷取 og 縮圖與標題', async () => {
+  const fetcher = async href => href.includes('dns-query') ? publicDns() : new Response('<html><head><meta property="og:title" content="人氣拉麵"><meta property="og:image" content="/cover.jpg"></head></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
   const item = await preview(new URL('https://demo.pixnet.net/post/ramen'), fetcher)
   assert.equal(item.title, '人氣拉麵')
   assert.equal(item.image, 'https://demo.pixnet.net/cover.jpg')
-  assert.equal((await preview(new URL('https://example.com/ramen'), () => { throw new Error('不應擷取非白名單網址') })).image, '')
+  assert.equal((await preview(new URL('https://twobunnytravel.tw/ramen'), fetcher)).title, '人氣拉麵')
   const created = await call('/api/eatgomap/web-links', { method: 'POST', token: 'token-tako', body: { url: 'https://demo.pixnet.net/post/ramen', tags: [] } })
   assert.equal(created.status, 201)
   const saved = (await created.json()).items.find(row => row.url.includes('demo.pixnet.net'))
@@ -432,4 +438,56 @@ test('網路收集跨請求驗證：合作方休眠可讀，過期、撤銷與�
     partnerDown = false
     delete users['Bearer ' + token]
   }
+})
+
+test('一般網站拒絕內網、含私人 DNS 回應及非標準連接埠', async () => {
+  const calls = []
+  const fetcher = async href => {
+    calls.push(href)
+    return Response.json({ Status: 0, Answer: [{ type: 1, data: '104.21.63.82' }, { type: 28, data: '::1' }] })
+  }
+  for (const url of ['https://localhost/', 'https://127.1/', 'https://[::1]/', 'https://example.com:8443/', 'https://host.internal/']) {
+    await preview(new URL(url), fetcher)
+  }
+  assert.equal(calls.length, 0)
+  await preview(new URL('https://mixed.example.org/'), fetcher)
+  assert.equal(calls.length, 2)
+  assert.ok(calls.every(href => href.startsWith('https://cloudflare-dns.com/dns-query?')))
+})
+
+test('公開頁面逐欄使用備援，拒絕私人圖片並解析 JSON-LD 與文章主圖', async () => {
+  const page = html => preview(new URL('https://twobunnytravel.tw/osaka-food-guide/'), async href =>
+    href.includes('dns-query') ? publicDns() : new Response(html, { headers: { 'content-type': 'text/html' } }))
+  const result = await page('<meta property="og:image" content="https://127.0.0.1/private"><meta property="og:image:secure_url" content="/food.jpg"><meta name="description" content="大阪 &amp; 京都"><script type="application/ld+json">{"@graph":[{"@type":"Article","headline":"美食地圖"}]}</script>')
+  assert.equal(result.image, 'https://twobunnytravel.tw/food.jpg')
+  assert.equal(result.title, '美食地圖')
+  assert.equal(result.description, '大阪 & 京都')
+  const article = await page('<article><h1>旅行</h1><img data-src="/map.jpg"></article>')
+  assert.equal(article.title, '旅行')
+  assert.equal(article.image, 'https://twobunnytravel.tw/map.jpg')
+})
+
+test('Threads 同一網址貼兩次仍可補圖，保留手動內容，沒有有效資料時只多試一次', async () => {
+  let count = 0
+  const url = 'https://www.threads.com/share/abc'
+  const meta = await preview(new URL(url), async () => {
+    count++
+    return new Response('<title>Threads</title><meta property="og:description" content="大阪散步">', { headers: { 'content-type': 'text/html' } })
+  })
+  assert.equal(count, 2)
+  assert.equal(meta.title, '')
+  assert.equal(meta.description, '大阪散步')
+  const path = '/api/eatgomap/web-links'
+  const token = 'token-tako'
+  const res = await call(path, { method: 'POST', token, body: { url: url + ' ' + url, title: '我的標題', note: '保留', tags: ['自訂'] } })
+  assert.equal(res.status, 201)
+  const id = (await res.json()).created_id
+  await db.prepare("UPDATE eatgomap_web_links SET preview_title='', preview_image_url='', preview_description='', needs_preview=1 WHERE id=?").bind(id).run()
+  const refreshed = await call(path + '/preview?missing=1&id=' + id, { method: 'POST', token })
+  const saved = (await refreshed.json()).items.find(row => row.id === id)
+  assert.equal(saved.needs_preview, 0)
+  assert.deepEqual([saved.url, saved.manual_title, saved.note, saved.tags], [url, '我的標題', '保留', ['自訂']])
+  assert.equal(saved.title, '網站原標題')
+  assert.equal(saved.preview_description, '分享文章')
+  assert.equal(saved.preview_image_url, 'https://www.threads.com/map.jpg')
 })

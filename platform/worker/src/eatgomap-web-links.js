@@ -3,6 +3,9 @@ import { requireWebUser } from './eatgomap-partner.js'
 
 function parseUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) throw new HttpError(422, 'INVALID_URL', '請輸入有效網址')
+  const parts = value.trim().split(/\s+(?=https?:\/\/)/i)
+  if (new Set(parts).size !== 1) throw new HttpError(422, 'INVALID_URL', '一次請貼上一個網址')
+  value = parts[0]
   let url
   try { url = new URL(value.trim()) } catch { throw new HttpError(422, 'INVALID_URL', '請輸入有效網址') }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new HttpError(422, 'INVALID_URL', '只接受 HTTP／HTTPS 網址')
@@ -43,11 +46,16 @@ async function readItems(env) {
     if (!byId.has(row.link_id)) byId.set(row.link_id, [])
     byId.get(row.link_id).push(row.tag)
   }
-  return links.results.map(item => ({ ...item, tags: byId.get(item.id) || [] }))
+  return links.results.map(item => ({
+    ...item,
+    url: item.url.replace(/^(https?:\/\/\S+)\s+\1$/i, '$1'),
+    manual_title: item.title,
+    title: item.preview_title || item.title,
+    tags: byId.get(item.id) || []
+  }))
 }
 
-const PREVIEW_HOSTS = ['pixnet.net', 'blogspot.com', 'medium.com', 'wordpress.com', 'instagram.com', 'threads.net', 'threads.com', 'facebook.com', 'niniyeh.com', 'smiletaiwan.cw.com.tw']
-// 只有 IG、FB、Threads 的分享短網址會先轉址到實際貼文；起點與每一站都必須仍在這三個平台內。
+const THREADS = ['threads.net', 'threads.com']
 const REDIRECT_HOSTS = ['instagram.com', 'facebook.com', 'threads.net', 'threads.com']
 const MAX_PREVIEW_REDIRECTS = 3
 // Worker 預設不帶 User-Agent，IG／FB 會改回「更新瀏覽器」頁；以誠實的通用識別取得公開預覽。
@@ -55,10 +63,6 @@ const PREVIEW_USER_AGENT = 'Mozilla/5.0 (compatible; eatGoMapPreview/1.0)'
 
 function hostIn(list, host) {
   return list.some(domain => host === domain || host.endsWith('.' + domain))
-}
-
-function allowedPreviewHost(host) {
-  return hostIn(PREVIEW_HOSTS, host)
 }
 
 async function limitedText(response, limit) {
@@ -88,7 +92,7 @@ async function limitedHeadText(response, limit) {
     const { done, value } = await reader.read()
     if (done) break
     html += decoder.decode(value, { stream: true })
-    if (html.toLowerCase().includes('</head>')) break
+    if (/<\/head>/i.test(html) && /<meta[^>]*og:image/i.test(html)) break
   }
   await reader.cancel().catch(() => {})
   return html.slice(0, limit)
@@ -106,55 +110,120 @@ function decodeEntities(value) {
 }
 
 function pageMeta(html, base) {
-  let title = ''
-  let image = ''
-  for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+  const fields = new Map()
+  const clean = value => decodeEntities(typeof value === 'string' ? value : '').replace(/\s+/g, ' ').trim()
+  for (const tag of html.match(/<meta\b[^>]{1,8192}>/gi) || []) {
     const name = (htmlAttribute(tag, 'property') || htmlAttribute(tag, 'name')).toLowerCase()
-    const content = decodeEntities(htmlAttribute(tag, 'content')).trim()
-    if (!title && ['og:title', 'twitter:title'].includes(name)) title = content.slice(0, 255)
-    if (!image && ['og:image', 'twitter:image'].includes(name)) image = content
+    if (!fields.has(name)) fields.set(name, [])
+    fields.get(name).push(clean(htmlAttribute(tag, 'content')))
   }
-  if (!title) title = decodeEntities(html.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim().slice(0, 255)
-  title = title.replace(/\s+/g, ' ').trim()
-  try {
-    const candidate = new URL(image, base)
-    image = candidate.protocol === 'https:' && !candidate.username && !candidate.password ? candidate.href.slice(0, 2048) : ''
-  } catch { image = '' }
-  return { title, image }
+  const values = (...names) => names.flatMap(name => fields.get(name) || []).filter(Boolean)
+  const articles = []
+  for (const block of html.matchAll(/<script\b[^>]{0,512}application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const data = JSON.parse(block[1])
+      for (const node of [data].flatMap(item => item?.['@graph'] ?? item)) {
+        if (node && /article|posting|recipe|webpage|videoobject|newsarticle/i.test(String(node['@type']))) articles.push(node)
+      }
+    } catch { /* 略過不完整的結構化資料 */ }
+  }
+  articles.sort((a, b) => Number(a['@type'] === 'WebPage') - Number(b['@type'] === 'WebPage'))
+  const textOf = tag => clean(html.match(new RegExp('<' + tag + '\\b[^>]*>([\\s\\S]*?)</' + tag + '>', 'i'))?.[1]?.replace(/<[^>]+>/g, ' '))
+  const threads = hostIn(THREADS, base.hostname)
+  const usable = value => value && !(threads && /^(threads(?: by instagram)?|脆|log in(?: to threads)?|登入)$/i.test(value))
+  const description = [...values('og:description', 'twitter:description', 'description'), ...articles.map(a => clean(a.description))].find(usable) || ''
+  const title = [...values('og:title', 'twitter:title'), ...articles.flatMap(a => [clean(a.headline), clean(a.name)]),
+    textOf('title'), textOf('h1')].find(usable) || ''
+  const linked = (html.match(/<link\b[^>]{1,4096}>/gi) || []).filter(t => htmlAttribute(t, 'rel').toLowerCase() === 'image_src')
+  const main = html.split(/<(?:article|main)\b/i, 2)[1] || ''
+  const images = [
+    ...values('og:image', 'og:image:secure_url', 'og:image:url', 'twitter:image', 'twitter:image:src'),
+    ...linked.map(t => clean(htmlAttribute(t, 'href'))),
+    ...articles.flatMap(a => [a.image, a.thumbnailUrl].flat()).map(i => clean(i?.url || i?.contentUrl || i)),
+    ...(main.match(/<img\b[^>]{1,8192}>/gi) || []).slice(0, 5).map(t => clean(htmlAttribute(t, 'data-src') || htmlAttribute(t, 'src')))
+  ]
+  for (const src of images.filter(Boolean)) {
+    try {
+      const image = new URL(src, base)
+      if (allowedPreviewUrl(image) && image.href !== base.href && image.href.length <= 2048) {
+        return { title: title.slice(0, 255), image: image.href, description: description.slice(0, 500) }
+      }
+    } catch { /* 接著檢查其他候選圖片 */ }
+  }
+  return { title: title.slice(0, 255), image: '', description: description.slice(0, 500) }
 }
 
 function allowedPreviewUrl(url) {
-  return url.protocol === 'https:' && !url.username && !url.password && allowedPreviewHost(url.hostname.toLowerCase())
+  return url.protocol === 'https:' && !url.port && !url.username && !url.password &&
+    /^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(url.hostname) &&
+    !hostIn(['localhost', 'local', 'internal', 'home.arpa', 'invalid', 'test', 'onion'], url.hostname)
 }
 
-// 只擷取明列來源的公開頁面；僅 IG／FB／Threads 在平台內 HTTPS 轉址，其他網址仍可無圖收錄。
+// 一般網站逐站檢查 A 和 AAAA。只接受公開位址，解析失敗也不發送網頁請求。
+function publicAddress(ip) {
+  if (ip.includes(':')) return /^[23][0-9a-f]{3}:/i.test(ip) && !/^(2001:(?:0*:|0?db8:)|2002:|3fff:)/i.test(ip)
+  const [a, b] = ip.split('.').map(Number)
+  return /^\d+\.\d+\.\d+\.\d+$/.test(ip) && a > 0 && a < 224 && ![10, 127].includes(a) &&
+    !(a === 100 && b >= 64 && b <= 127) && !(a === 169 && b === 254) &&
+    !(a === 172 && b >= 16 && b <= 31) && !(a === 192 && [0, 168].includes(b)) &&
+    !(a === 198 && [18, 19, 51].includes(b)) && !ip.startsWith('203.0.113.')
+}
+
+async function publicHost(host, fetcher, signal) {
+  const answers = await Promise.all(['A', 'AAAA'].map(async type => {
+    const response = await fetcher('https://cloudflare-dns.com/dns-query?name=' + host + '&type=' + type,
+      { signal, redirect: 'manual', headers: { accept: 'application/dns-json' } })
+    if (!response.ok) throw new Error('DNS 查詢失敗')
+    const data = JSON.parse(await limitedText(response, 32768))
+    if (data.Status !== 0) throw new Error('DNS 解析失敗')
+    return (data.Answer || []).filter(r => r.type === 1 || r.type === 28).map(r => r.data)
+  }))
+  const addresses = answers.flat()
+  return addresses.length > 0 && addresses.every(publicAddress)
+}
+
+async function fetchPage(url, fetcher, signal) {
+  const social = hostIn(REDIRECT_HOSTS, url.hostname)
+  let current = url
+  for (let hop = 0; hop <= MAX_PREVIEW_REDIRECTS; hop++) {
+    if (!allowedPreviewUrl(current) || (social && !hostIn(REDIRECT_HOSTS, current.hostname))) return null
+    if (!social && !await publicHost(current.hostname, fetcher, signal)) return null
+    const response = await fetcher(current.href, { signal, redirect: 'manual',
+      headers: { accept: 'text/html', 'user-agent': PREVIEW_USER_AGENT } })
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location')
+      await response.body?.cancel().catch(() => {})
+      if (!location) return null
+      current = new URL(location, current)
+      continue
+    }
+    if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type') || '')) {
+      await response.body?.cancel().catch(() => {})
+      if (response.status >= 500) throw new Error('來源暫時無法使用')
+      return null
+    }
+    return pageMeta(await limitedHeadText(response, 262144), current)
+  }
+  return null
+}
+
 export async function preview(url, fetcher = fetch) {
   const host = url.hostname.toLowerCase()
+  if (!allowedPreviewUrl(url)) return { title: '', image: '', source: host }
   if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) {
-    const empty = { title: '', image: '', source: host }
-    if (!allowedPreviewUrl(url)) return empty
-    try {
-      const signal = AbortSignal.timeout(3500)
-      let current = url
-      for (let hop = 0; hop <= MAX_PREVIEW_REDIRECTS; hop++) {
-        const response = await fetcher(current.href, { signal, redirect: 'manual', headers: { accept: 'text/html', 'user-agent': PREVIEW_USER_AGENT } })
-        if (response.status >= 300 && response.status < 400) {
-          const location = response.headers.get('location')
-          await response.body?.cancel().catch(() => {})
-          if (!location || hop === MAX_PREVIEW_REDIRECTS || !hostIn(REDIRECT_HOSTS, current.hostname.toLowerCase())) return empty
-          const next = new URL(location, current)
-          if (!allowedPreviewUrl(next) || !hostIn(REDIRECT_HOSTS, next.hostname.toLowerCase())) return empty
-          current = next
-          continue
-        }
-        if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type') || '')) return empty
-        const meta = pageMeta(await limitedHeadText(response, 131072), current)
-        // 不存在的貼文可能把頁面本身填為 og:image，這不是圖片，不保存。
-        if (meta.image === current.href || meta.image === url.href) meta.image = ''
-        return { ...meta, source: host }
-      }
-      return empty
-    } catch { return empty }
+    const result = { title: '', image: '', description: '', source: host }
+    const threads = hostIn(THREADS, host)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const meta = await fetchPage(url, fetcher, AbortSignal.timeout(4500))
+        if (!meta) break
+        result.title ||= meta.title
+        result.description ||= meta.description
+        result.image ||= meta.image
+        if (!threads || result.image) break
+      } catch { if (!threads) break }
+    }
+    return result
   }
   const videoId = host === 'youtu.be' ? url.pathname.slice(1) : url.searchParams.get('v')
   if (!/^[\w-]{11}$/.test(videoId || '')) return { title: '', image: '', source: 'YouTube' }
@@ -183,8 +252,8 @@ export async function createWebLink(request, env) {
   const intent = level(body.intent_level ?? 4)
   if (await env.DB.prepare('SELECT id FROM eatgomap_web_links WHERE normalized_url=?').bind(url.normalized).first()) throw new HttpError(409, 'DUPLICATE_URL', '這個網址已在清單')
   const meta = await preview(url.url)
-  const row = await env.DB.prepare('INSERT INTO eatgomap_web_links (url, normalized_url, title, note, preview_image_url, source_label, intent_level, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-    .bind(url.original, url.normalized, title || meta.title, note, meta.image, meta.source, intent, user.id).first()
+  const row = await env.DB.prepare('INSERT INTO eatgomap_web_links (url, normalized_url, title, note, preview_image_url, source_label, intent_level, created_by, preview_description, preview_title) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+    .bind(url.original, url.normalized, title, note, meta.image, meta.source, intent, user.id, meta.description || '', meta.title).first()
   if (tagList.length) await env.DB.batch(tagList.map(tag => env.DB.prepare('INSERT INTO eatgomap_web_link_tags (link_id, tag) VALUES (?, ?)').bind(row.id, tag)))
   return json({ items: await readItems(env), created_id: row.id }, 201)
 }
@@ -223,7 +292,7 @@ function imageUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) throw new HttpError(422, 'INVALID_IMAGE_URL', '請輸入有效圖片網址')
   try {
     const url = new URL(value)
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
+    if (allowedPreviewUrl(url)) return url.href
   } catch {}
   throw new HttpError(422, 'INVALID_IMAGE_URL', '圖片須使用 HTTPS 網址')
 }
@@ -233,9 +302,13 @@ export async function refreshWebLinkPreview(request, env) {
   const id = idFrom(request)
   const item = await env.DB.prepare('SELECT * FROM eatgomap_web_links WHERE id=?').bind(id).first()
   if (!item) throw new HttpError(404, 'NOT_FOUND', '找不到項目')
-  const meta = await preview(new URL(item.url))
-  await env.DB.prepare("UPDATE eatgomap_web_links SET title=CASE WHEN title='' OR instr(title, char(65533))>0 THEN ? ELSE title END, preview_image_url=CASE WHEN ?='' THEN preview_image_url ELSE ? END, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id=?")
-    .bind(meta.title, meta.image, meta.image, id).run()
+  const automatic = new URL(request.url).searchParams.get('missing') === '1'
+  if (automatic && (!item.needs_preview || item.preview_image_url)) {
+    return json({ items: await readItems(env), preview_found: Boolean(item.preview_image_url) })
+  }
+  const meta = await preview(parseUrl(item.url).url)
+  await env.DB.prepare("UPDATE eatgomap_web_links SET needs_preview=0, preview_title=COALESCE(NULLIF(?, ''), preview_title), preview_image_url=CASE WHEN ?='' OR (?=1 AND preview_image_url<>'') THEN preview_image_url ELSE ? END, preview_description=COALESCE(NULLIF(?, ''), preview_description), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id=?")
+    .bind(meta.title, meta.image, automatic ? 1 : 0, meta.image, meta.description || '', id).run()
   return json({ items: await readItems(env), preview_found: Boolean(meta.image) })
 }
 

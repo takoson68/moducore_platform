@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import world from '@/world.js'
 import foodIcon from '../assets/markers/food.svg'
 
@@ -38,11 +38,27 @@ const orderedItems = computed(() => {
 })
 const suggested = computed(() => {
   if (!draft.value) return []
-  const words = (draft.value.title + ' ' + draft.value.url).toLocaleLowerCase()
+  const words = ((draft.value.previewTitle || draft.value.title) + ' ' + draft.value.url).toLocaleLowerCase()
   return tagCounts.value.map(([tag]) => tag).filter(tag => !draft.value.tags.includes(tag) && words.includes(tag.toLocaleLowerCase())).slice(0, 6)
 })
 
-onMounted(() => { void store.load() })
+// 先顯示清單，再逐筆補舊資料缺圖。離開分頁後不再發出下一筆。
+let closed = false
+onUnmounted(() => { closed = true })
+onMounted(async () => {
+  await store.load()
+  if (store.state.status !== 'ready') return
+  for (const item of store.state.items) {
+    if (closed) return
+    if (!item.needs_preview || item.preview_image_url || editing.value === item.id) continue
+    try { await store.refreshPreview(item.id, true) } catch { break }
+  }
+})
+
+function normalizePaste(event) {
+  const parts = event.target.value.trim().split(/\s+(?=https?:\/\/)/i)
+  if (parts.length > 1 && new Set(parts).size === 1) event.target.value = url.value = parts[0]
+}
 
 async function saveUrl() {
   if (!url.value.trim() || busy.value) return
@@ -58,7 +74,7 @@ async function saveUrl() {
 function edit(item) {
   intentMenuId.value = null
   editing.value = item.id
-  draft.value = { id: item.id, url: item.url, title: item.title, note: item.note, preview_image_url: item.preview_image_url, intent_level: item.intent_level, tags: [...item.tags] }
+  draft.value = { id: item.id, url: item.url, title: item.manual_title ?? item.title, previewTitle: item.preview_title, initialImage: item.preview_image_url, note: item.note, preview_image_url: item.preview_image_url, intent_level: item.intent_level, tags: [...item.tags] }
   tagInput.value = ''
   tagPickerOpen.value = false
   error.value = ''
@@ -81,12 +97,15 @@ async function refreshPreview() {
   error.value = ''
   previewMessage.value = ''
   try {
-    const previousTitle = store.state.items.find(item => item.id === draft.value.id)?.title
+    const current = draft.value
+    const previous = store.state.items.find(item => item.id === current.id)
     const found = await store.refreshPreview(draft.value.id)
-    const updated = store.state.items.find(item => item.id === draft.value.id)
+    if (draft.value !== current) return
+    const updated = store.state.items.find(item => item.id === current.id)
     if (updated) {
-      draft.value.preview_image_url = updated.preview_image_url
-      if (draft.value.title === previousTitle) draft.value.title = updated.title
+      if (found) hiddenImages.value.delete(current.id)
+      if (draft.value.preview_image_url === previous?.preview_image_url) draft.value.preview_image_url = updated.preview_image_url
+      draft.value.previewTitle = updated.preview_title
     }
     previewMessage.value = found ? '已取得預覽圖。' : '來源網站未提供可擷取的預覽圖，可貼上圖片網址。'
   } catch (cause) { error.value = cause.message }
@@ -105,7 +124,7 @@ async function saveEdit() {
   busy.value = true
   error.value = ''
   try {
-    await store.update(draft.value.id, { title: draft.value.title, note: draft.value.note, preview_image_url: draft.value.preview_image_url, intent_level: draft.value.intent_level, tags: draft.value.tags })
+    await store.update(draft.value.id, { title: draft.value.title, note: draft.value.note, preview_image_url: draft.value.preview_image_url === draft.value.initialImage ? undefined : draft.value.preview_image_url, intent_level: draft.value.intent_level, tags: draft.value.tags })
     editing.value = null
     draft.value = null
   } catch (cause) { error.value = cause.message }
@@ -124,7 +143,7 @@ async function remove(item) {
     form.web-add(@submit.prevent="saveUrl")
       svg.web-add-icon(viewBox="0 0 24 24" aria-hidden="true")
         path(d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.2 1.2M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.2-1.2")
-      input(v-model="url" type="url" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
+      input(v-model="url" type="url" @input="normalizePaste" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
       button(type="submit" :disabled="busy") {{ busy ? '新增中…' : '＋ 新增' }}
     p.web-error(v-if="error" role="alert") {{ error }}
     .web-filters(aria-label="網路收集排列條件")
@@ -145,7 +164,7 @@ async function remove(item) {
   .web-list
     article.web-card(v-for="item in orderedItems" :key="item.id" :class="{ editing: editing === item.id }")
       .web-card-media
-        img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" @error="hiddenImages.add(item.id)")
+        img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="hiddenImages.add(item.id)")
         .web-thumb.placeholder(v-else aria-hidden="true")
           img(:src="foodIcon" alt="")
         .web-intent-picker(:class="{ open: intentMenuId === item.id }" @click.stop)
@@ -156,9 +175,9 @@ async function remove(item) {
             button(v-for="level in levels" :key="level.value" type="button" role="menuitemradio" :aria-checked="item.intent_level === level.value" :class="'level-' + level.value" @click="selectIntent(item, level.value)") {{ level.label }}
       .web-card-main
         button.web-more(type="button" :aria-label="'編輯或移除 ' + (item.title || item.url)" @click="edit(item)") ⋯
-        a.web-title(:href="item.url" target="_blank" rel="noopener noreferrer") {{ item.title || item.source_label || item.url }}
+        a.web-title(:href="item.url" target="_blank" rel="noopener noreferrer") {{ item.title || item.preview_description || item.source_label || item.url }}
         span.web-url {{ item.url }}
-        p.web-note {{ item.note || '' }}
+        p.web-note(:class="{ summary: !item.note }") {{ item.note || (item.title && item.preview_description) || '' }}
       .web-card-bottom
         .web-card-tags
           span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
@@ -172,8 +191,9 @@ async function remove(item) {
     header
       strong 編輯項目與標籤
       button(type="button" aria-label="關閉" @click="draft = null; editing = null") ×
-    label 標題
-      input(v-model="draft.title" maxlength="255")
+    p(v-if="draft.previewTitle") 網站標題：{{ draft.previewTitle }}
+    label 備用標題
+      input(v-model="draft.title" maxlength="255" placeholder="網站沒有標題時顯示")
     label 備註
       input(v-model="draft.note" maxlength="1000")
     label 預覽圖片網址
@@ -516,6 +536,12 @@ async function remove(item) {
 
 .web-title:hover
   text-decoration: underline
+
+.web-note.summary
+  display: -webkit-box
+  -webkit-line-clamp: 3
+  -webkit-box-orient: vertical
+  overflow: hidden
 
 .web-note
   flex: 1

@@ -112,6 +112,6 @@ export async function deleteWebLink(id) {
   return requestWorker('/api/eatgomap/web-links?id=' + encodeURIComponent(id), { method: 'DELETE' })
 }
 
-export async function refreshWebLinkPreview(id) {
-  return requestWorker('/api/eatgomap/web-links/preview?id=' + encodeURIComponent(id), { method: 'POST' })
+export async function refreshWebLinkPreview(id, missing = false) {
+  return requestWorker('/api/eatgomap/web-links/preview?id=' + encodeURIComponent(id) + (missing ? '&missing=1' : ''), { method: 'POST' })
 }

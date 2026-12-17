@@ -271,8 +271,21 @@ export function createEatGoMapWebLinkStore() {
         const result = await deleteWebLink(id)
         store.set({ items: result.items || [], status: 'ready', error: '' })
       },
-      async refreshPreview(store, id) {
-        const result = await refreshWebLinkPreview(id)
+      async refreshPreview(store, id, missing = false) {
+        const result = await refreshWebLinkPreview(id, missing)
+        if (missing) {
+          const updated = result.items?.find(item => item.id === id)
+          if (updated) {
+            const state = store.get()
+            const items = state.items.map(item => item.id === id ? {
+              ...item, needs_preview: updated.needs_preview, preview_title: updated.preview_title,
+              title: updated.preview_title || item.title, preview_description: updated.preview_description,
+              preview_image_url: item.preview_image_url || updated.preview_image_url
+            } : item)
+            store.set({ ...state, items })
+          }
+          return result.preview_found
+        }
         store.set({ items: result.items || [], status: 'ready', error: '' })
         return result.preview_found
       }
