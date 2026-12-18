@@ -40,6 +40,7 @@ const releaseVersionLabel = import.meta.env.VITE_RELEASE_VERSION
   ? `v${import.meta.env.VITE_RELEASE_VERSION}`
   : '本機版'
 const reopenMemberPickerKey = 'eatGoMap:reopen-member-picker'
+const refreshQueryKey = '_egm_refresh'
 
 function openMemberPicker() {
   memberDialog.value.showModal()
@@ -47,7 +48,10 @@ function openMemberPicker() {
 
 function reloadForMemberPicker() {
   window.sessionStorage.setItem(reopenMemberPickerKey, '1')
-  window.location.reload()
+  // 重新取得入口 HTML，讓瀏覽器依新版檔名載入對應程式與樣式。
+  const target = new URL(window.location.href)
+  target.searchParams.set(refreshQueryKey, String(Date.now()))
+  window.location.replace(target.href)
 }
 
 async function selectMember(memberId) {
@@ -1542,6 +1546,11 @@ watch([visiblePlaces, selectedPlaceId], () => {
 onMounted(async () => {
   const reopenMemberPicker = window.sessionStorage.getItem(reopenMemberPickerKey) === '1'
   window.sessionStorage.removeItem(reopenMemberPickerKey)
+  if (reopenMemberPicker && refreshQueryKey in route.query) {
+    const query = { ...route.query }
+    delete query[refreshQueryKey]
+    await router.replace({ path: route.path, query, hash: route.hash })
+  }
   favoritePageMounted = true
   document.addEventListener('visibilitychange', handleFavoriteVisibilityChange)
   favoriteFallbackTimer = window.setTimeout(() => { showFavoriteCache.value = true }, 2000)
