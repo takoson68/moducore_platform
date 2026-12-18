@@ -1,9 +1,18 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import world from '@/world.js'
+import MemberAvatar from './MemberAvatar.vue'
+import { eatGoMapMembers } from '../store.js'
 import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
+const extras = world.store('eatGoMapPlaceExtrasStore')
+// 直接進入收藏頁時，使用者清單可能尚未載入。沿用已核對的兩位合作方會員編號。
+const knownCreators = { 1: 'tako', 2: 'julie' }
+function creator(id) {
+  const code = extras.state.users[id]?.avatar_code ?? knownCreators[id]
+  return eatGoMapMembers.find(member => member.avatarCode === code)
+}
 const url = ref('')
 const tagPickerOpen = ref(false)
 const tagInput = ref('')
@@ -29,7 +38,7 @@ const tagCounts = computed(() => {
 const orderedItems = computed(() => {
   const priority = item => Number(Boolean(selectedTag.value && (item.tags || []).includes(selectedTag.value)))
     + Number(Boolean(selectedLevel.value && item.intent_level === Number(selectedLevel.value)))
-  return store.state.items.slice().sort((a, b) => {
+  return store.state.items.map(item => ({ ...item, creator: creator(item.created_by) })).sort((a, b) => {
     const priorityDifference = priority(b) - priority(a)
     if (priorityDifference) return priorityDifference
     const difference = (a.created_at || '').localeCompare(b.created_at || '') || Number(a.id) - Number(b.id)
@@ -163,6 +172,8 @@ async function remove(item) {
   p.web-empty(v-else-if="!store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
   .web-list
     article.web-card(v-for="item in orderedItems" :key="item.id" :class="{ editing: editing === item.id }")
+      .web-creator(v-if="item.creator" role="img" :aria-label="item.creator.label + ' 分享'" :title="item.creator.label + ' 分享'")
+        MemberAvatar(:member-id="item.creator.id")
       .web-card-media
         img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="hiddenImages.add(item.id)")
         .web-thumb.placeholder(v-else aria-hidden="true")
@@ -178,9 +189,10 @@ async function remove(item) {
         a.web-title(:href="item.url" target="_blank" rel="noopener noreferrer") {{ item.title || item.preview_description || item.source_label || item.url }}
         span.web-url {{ item.url }}
         p.web-note(:class="{ summary: !item.note }") {{ item.note || (item.title && item.preview_description) || '' }}
-      .web-card-tags
-        span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
-        button(type="button" @click="edit(item)") ＋ 標籤
+      .web-card-footer
+        .web-card-tags
+          span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
+          button(type="button" @click="edit(item)") ＋ 標籤
   .web-sheet-backdrop(v-if="draft" @click="draft = null; editing = null")
   section.web-sheet(v-if="draft" aria-label="編輯項目與標籤")
     span.web-sheet-grabber(aria-hidden="true")
@@ -372,12 +384,15 @@ async function remove(item) {
 
 // 小卡
 .web-list
+  isolation: isolate
+  padding: 14px 0 0 5px
   display: grid
   grid-template-columns: minmax(0, 1fr)
-  gap: 12px
+  gap: 16px
   min-width: 0
 
 .web-card
+  position: relative
   box-sizing: border-box
   display: grid
   grid-template-columns: 98px minmax(0, 1fr)
@@ -560,14 +575,38 @@ async function remove(item) {
   text-overflow: ellipsis
   white-space: nowrap
 
-.web-card-tags
+.web-card-footer
   grid-column: 1 / -1
+  display: flex
+  align-items: flex-end
+  gap: 8px
+  padding-top: 10px
+  border-top: 1px dashed #e6e3da
+
+.web-creator
+  // 20px 圓角的弧線中點距外緣約 6px，扣除卡片邊框 1px。
+  position: absolute
+  top: 5px
+  left: 5px
+  transform: translate(-50%, -50%)
+  z-index: 13
+  width: 30px
+  box-shadow: 0 0 0 2px var(--wc-card), 0 2px 5px #173b3933
+  height: 30px
+  border-radius: 50%
+  overflow: hidden
+  background: var(--wc-soft)
+  img
+    width: 100%
+    height: 100%
+    object-fit: cover
+
+.web-card-tags
+  flex: 1
   display: flex
   flex-wrap: wrap
   gap: 6px
   min-width: 0
-  padding-top: 10px
-  border-top: 1px dashed #e6e3da
 
 .web-card-tags span, .web-card-tags button
   padding: 4px 10px
@@ -577,6 +616,10 @@ async function remove(item) {
   white-space: nowrap
 
 .web-card-tags span
+  max-width: 100%
+  box-sizing: border-box
+  white-space: normal
+  overflow-wrap: anywhere
   background: var(--wc-soft)
   color: #35675f
 
