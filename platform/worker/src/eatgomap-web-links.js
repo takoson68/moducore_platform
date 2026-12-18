@@ -49,8 +49,12 @@ async function readItems(env) {
   return links.results.map(item => ({
     ...item,
     url: item.url.replace(/^(https?:\/\/\S+)\s+\1$/i, '$1'),
+    // 新增後暫時缺圖的社群連結等五分鐘再於下次開啟補抓一次。
+    needs_preview: item.needs_preview && Date.now() - Date.parse(item.created_at) >= 300000 ? 1 : 0,
     manual_title: item.title,
-    title: item.preview_title || item.title,
+    title: blockedTitle(item.preview_title) ? item.title : item.preview_title || item.title,
+    preview_title: blockedTitle(item.preview_title) ? '' : item.preview_title,
+    preview_description: blockedTitle(item.preview_title) ? '' : item.preview_description,
     tags: byId.get(item.id) || []
   }))
 }
@@ -182,27 +186,63 @@ async function publicHost(host, fetcher, signal) {
   return addresses.length > 0 && addresses.every(publicAddress)
 }
 
-async function fetchPage(url, fetcher, signal) {
+function blockedTitle(title) {
+  return /^(?:log ?in (?:to|on) (?:facebook|threads|instagram)|facebook (?:–|-) log in or sign up|登入\s*(?:facebook|instagram|threads)|(?:facebook|instagram|threads)\s*[–|-]\s*(?:登入|log ?in)|update your browser|更新你的瀏覽器|just a moment|security check|請稍候|checking your browser|verify you are human|你使用的瀏覽器不受支援)/i.test(title?.trim() || '')
+}
+
+function loginPage(url) {
+  return /^\/(?:login(?:\.php)?|accounts\/login|checkpoint|challenge|consent|captcha)(?:\/|$)/i.test(url.pathname)
+}
+
+// 登入頁本身不抓取。若分享轉址明列同站的公開貼文，只重試該貼文，不帶登入資訊。
+function publicPost(login) {
+  const next = login.searchParams.get('next')
+  if (!next) return null
+  const post = new URL(next, login)
+  const sameSite = REDIRECT_HOSTS.some(domain => hostIn([domain], login.hostname) && hostIn([domain], post.hostname))
+  if (!sameSite || !allowedPreviewUrl(post) || !/^\/(?:reels?\/|watch\/?$|story\.php$|permalink\.php$|photo\.php$|p\/|[^/]+\/(?:videos|posts|post)\/)/i.test(post.pathname)) return null
+  return post
+}
+
+async function fetchPage(url, fetcher, signal, state) {
   const social = hostIn(REDIRECT_HOSTS, url.hostname)
   let current = url
   for (let hop = 0; hop <= MAX_PREVIEW_REDIRECTS; hop++) {
-    if (!allowedPreviewUrl(current) || (social && !hostIn(REDIRECT_HOSTS, current.hostname))) return null
+    if (!allowedPreviewUrl(current) || (social && !hostIn(REDIRECT_HOSTS, current.hostname))) {
+      state.stop = true
+      return null
+    }
     if (!social && !await publicHost(current.hostname, fetcher, signal)) return null
+    if (social && loginPage(current)) {
+      state.retryUrl = publicPost(current) || state.retryUrl
+      return null
+    }
+    state.retryUrl = new URL(current)
+    if (social) {
+      for (const key of ['mibextid', 'fbclid', 'igsh']) state.retryUrl.searchParams.delete(key)
+    }
     const response = await fetcher(current.href, { signal, redirect: 'manual',
-      headers: { accept: 'text/html', 'user-agent': PREVIEW_USER_AGENT } })
+      headers: { accept: 'text/html', 'accept-language': 'zh-TW,zh;q=0.9,en;q=0.7', 'user-agent': PREVIEW_USER_AGENT } })
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location')
       await response.body?.cancel().catch(() => {})
       if (!location) return null
+      if (hop === MAX_PREVIEW_REDIRECTS) { state.stop = true; return null }
       current = new URL(location, current)
       continue
     }
     if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type') || '')) {
       await response.body?.cancel().catch(() => {})
+      if (response.status === 429 || response.status === 403) state.stop = true
       if (response.status >= 500) throw new Error('來源暫時無法使用')
       return null
     }
-    return pageMeta(await limitedHeadText(response, 262144), current)
+    const html = await limitedHeadText(response, 262144)
+    const meta = pageMeta(html, current)
+    if (blockedTitle(meta.title) || blockedTitle(html.match(/<title\b[^>]*>([^<]*)/i)?.[1]) ||
+        /^(?:log in to facebook to start|log in to instagram to see)/i.test(meta.description)) return null
+    if (social && /^(?:facebook|instagram|threads)$/i.test(meta.title)) meta.title = ''
+    return meta
   }
   return null
 }
@@ -212,16 +252,18 @@ export async function preview(url, fetcher = fetch) {
   if (!allowedPreviewUrl(url)) return { title: '', image: '', source: host }
   if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) {
     const result = { title: '', image: '', description: '', source: host }
-    const threads = hostIn(THREADS, host)
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const social = hostIn(REDIRECT_HOSTS, host)
+    const state = { retryUrl: url, stop: false }
+    for (let attempt = 0; attempt < (social ? 2 : 1); attempt++) {
       try {
-        const meta = await fetchPage(url, fetcher, AbortSignal.timeout(4500))
-        if (!meta) break
-        result.title ||= meta.title
-        result.description ||= meta.description
-        result.image ||= meta.image
-        if (!threads || result.image) break
-      } catch { if (!threads) break }
+        const meta = await fetchPage(state.retryUrl, fetcher, AbortSignal.timeout(4500), state)
+        if (meta) {
+          result.title ||= meta.title
+          result.description ||= meta.description
+          result.image ||= meta.image
+        }
+        if (state.stop || (result.image && result.title)) break
+      } catch { /* 社群來源暫時失敗時，最多再試一次 */ }
     }
     return result
   }
@@ -252,8 +294,8 @@ export async function createWebLink(request, env) {
   const intent = level(body.intent_level ?? 4)
   if (await env.DB.prepare('SELECT id FROM eatgomap_web_links WHERE normalized_url=?').bind(url.normalized).first()) throw new HttpError(409, 'DUPLICATE_URL', '這個網址已在清單')
   const meta = await preview(url.url)
-  const row = await env.DB.prepare('INSERT INTO eatgomap_web_links (url, normalized_url, title, note, preview_image_url, source_label, intent_level, created_by, preview_description, preview_title) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-    .bind(url.original, url.normalized, title, note, meta.image, meta.source, intent, user.id, meta.description || '', meta.title).first()
+  const row = await env.DB.prepare('INSERT INTO eatgomap_web_links (url, normalized_url, title, note, preview_image_url, source_label, intent_level, created_by, preview_description, preview_title, needs_preview) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+    .bind(url.original, url.normalized, title, note, meta.image, meta.source, intent, user.id, meta.description || '', meta.title, !meta.image && hostIn(REDIRECT_HOSTS, url.url.hostname) ? 1 : 0).first()
   if (tagList.length) await env.DB.batch(tagList.map(tag => env.DB.prepare('INSERT INTO eatgomap_web_link_tags (link_id, tag) VALUES (?, ?)').bind(row.id, tag)))
   return json({ items: await readItems(env), created_id: row.id }, 201)
 }

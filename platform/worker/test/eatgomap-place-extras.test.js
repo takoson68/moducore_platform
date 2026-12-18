@@ -491,3 +491,34 @@ test('Threads 同一網址貼兩次仍可補圖，保留手動內容，沒有有
   assert.equal(saved.preview_description, '分享文章')
   assert.equal(saved.preview_image_url, 'https://www.threads.com/map.jpg')
 })
+
+test('Facebook 分享被導向登入頁只重試公開貼文，不保存登入頁或夾帶授權', async () => {
+  const calls = []
+  const result = await preview(new URL('https://www.facebook.com/share/r/abc?mibextid=x'), async (href, options) => {
+    calls.push(href)
+    assert.equal(options.headers.authorization, undefined)
+    if (calls.length === 1) return Response.redirect('https://www.facebook.com/login/?next=%2Freel%2F123')
+    return new Response('<meta property="og:title" content="大阪散步"><meta property="og:image" content="/photo.jpg">', { headers: { 'content-type': 'text/html' } })
+  })
+  assert.equal(calls[1], 'https://www.facebook.com/reel/123')
+  assert.equal(result.title, '大阪散步')
+  assert.equal(result.image, 'https://www.facebook.com/photo.jpg')
+})
+
+test('社群登入、瀏覽器更新和驗證頁均不作為預覽，限流不連續請求', async () => {
+  for (const [host, title] of [['facebook.com', 'Log in to Facebook'], ['instagram.com', '更新你的瀏覽器'], ['threads.com', 'Just a moment...']]) {
+    let count = 0
+    const page = await preview(new URL('https://' + host + '/x'), async () => {
+      count++
+      return new Response('<title>' + title + '</title><meta property="og:image" content="/logo.png"><meta name="description" content="wrong">', { headers: { 'content-type': 'text/html' } })
+    })
+    assert.equal(count, 2)
+    assert.deepEqual([page.title, page.image, page.description], ['', '', ''])
+  }
+  let hits = 0
+  await preview(new URL('https://www.threads.com/share/demo'), async () => {
+    hits++
+    return new Response(null, { status: 429 })
+  })
+  assert.equal(hits, 1)
+})
