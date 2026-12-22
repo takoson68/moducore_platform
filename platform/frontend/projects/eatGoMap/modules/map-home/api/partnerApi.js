@@ -23,7 +23,7 @@ function prepareWebSession(token) {
 export async function waitForWebSession() {
   if (!preparing || preparing.token !== getPartnerToken()) return
   const response = await preparing.promise
-  if (response?.status === 401) throw new Error('登入已失效，請重新選擇使用者。')
+  if (response?.status === 401) throw Object.assign(new Error('登入已失效，請重新選擇使用者。'), { status: 401 })
   if (!response?.ok) throw new Error('暫時無法確認登入狀態，請稍後重試。')
 }
 
@@ -82,11 +82,12 @@ export async function getPartnerMe() {
   const token = getPartnerToken()
   if (!token) return null
   try {
-    const payload = await request('/me', { token })
-    if (payload?.data && token === getPartnerToken()) prepareWebSession(token)
-    return payload?.data || null
+    const payload = await request('/me', { token, signal: AbortSignal.timeout(60000) })
+    if (token !== getPartnerToken() || !payload?.data?.avatar_code) throw new Error('尚未取得有效的會員資料')
+    prepareWebSession(token)
+    return payload.data
   } catch (error) {
-    if (error?.status === 401) {
+    if (error?.status === 401 && token === getPartnerToken()) {
       void webSession(token, 'DELETE')
       clearPartnerToken()
       return null

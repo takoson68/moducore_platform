@@ -1,7 +1,7 @@
 import world from '@/world.js'
 import { watch } from 'vue'
 import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
-import { getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
+import { getPartnerToken, getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
 import { listCheckIns } from './api/activityApi.js'
 import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes } from './api/placeExtrasApi.js'
 import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './api/placeExtrasApi.js'
@@ -242,36 +242,91 @@ export function createEatGoMapMapPreferenceStore() {
 
 // 網路線索由 eatGoMap Worker＋D1 保存；本 Store 僅投影 API 回應。
 export function createEatGoMapWebLinkStore() {
+  const record = { module: 'map-home', category: 'web-links', id: 'last-list' }
+  let version = 0
+  let pending
+  let owner
+  let saving = Promise.resolve()
+
+  // 同一瀏覽器只留最後一份清單。摘要只用來區隔快照，不授予操作權限。
+  async function fingerprint(token) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+    return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
+  }
+
+  function commit(store, token, items) {
+    if (!token || token !== getPartnerToken()) return
+    if (!Array.isArray(items)) throw new Error('網路收集回應不完整')
+    version++
+    owner = token
+    const savedAt = Date.now()
+    const data = JSON.parse(JSON.stringify(items))
+    store.set({ items, savedAt, status: 'ready', error: '' })
+    // 本機寫入失敗不影響已成功的線上操作，依回應順序寫入以免舊清單蓋過新清單。
+    saving = saving.then(async () => {
+      const key = await fingerprint(token)
+      if (token === getPartnerToken()) await world.iDB.save({ ...record, data: { key, items: data, savedAt } })
+    }).catch(() => {})
+  }
+
   return world.createStore({
     name: 'eatGoMapWebLinkStore',
-    defaultValue: { items: [], status: 'idle', error: '' },
+    defaultValue: { items: [], savedAt: 0, status: 'idle', error: '' },
     actions: {
-      async load(store) {
-        store.set({ ...store.get(), status: 'loading', error: '' })
+      async loadCached(store) {
+        const token = getPartnerToken()
+        if (owner === token && token && (store.get().savedAt || pending?.token === token)) return
+        const current = ++version
+        owner = token
+        store.set({ items: [], savedAt: 0, status: 'idle', error: '' })
+        if (!token) return
         try {
-          const result = await listWebLinks()
-          store.set({ items: result.items || [], status: 'ready', error: '' })
-        } catch (error) {
-          store.set({ ...store.get(), status: 'error', error: error.message })
-        }
+          const [cached, key] = await Promise.all([world.iDB.get(record), fingerprint(token)])
+          if (current !== version || token !== getPartnerToken() || cached?.key !== key || !Array.isArray(cached.items)) return
+          store.set({ ...store.get(), items: cached.items, savedAt: cached.savedAt })
+        } catch { /* 快照不可用時仍以線上回應為準 */ }
+      },
+      async load(store) {
+        const token = getPartnerToken()
+        if (pending?.token === token && token) return pending.promise
+        const current = version
+        store.set({ ...store.get(), status: 'loading', error: '' })
+        const promise = listWebLinks().then(result => {
+          if (current === version) commit(store, token, result.items)
+        }).catch(error => {
+          if (current !== version || token !== getPartnerToken()) return
+          const denied = [401, 403].includes(error.status)
+          store.set({ ...store.get(), ...(denied ? { items: [], savedAt: 0 } : {}), status: denied ? 'denied' : 'error', error: error.message })
+          if (denied) {
+            version++
+            saving = saving.then(() => world.iDB.remove(record)).catch(() => {})
+          }
+        }).finally(() => { if (pending?.promise === promise) pending = null })
+        pending = { token, promise }
+        return promise
       },
       async create(store, input) {
+        const token = getPartnerToken()
         const result = await createWebLink(input)
-        store.set({ items: result.items || [], status: 'ready', error: '' })
+        commit(store, token, result.items)
       },
       async update(store, id, input) {
+        const token = getPartnerToken()
         const result = await updateWebLink(id, input)
-        store.set({ items: result.items || [], status: 'ready', error: '' })
+        commit(store, token, result.items)
       },
       async setIntent(store, id, intentLevel) {
+        const token = getPartnerToken()
         const result = await updateWebLinkIntent(id, intentLevel)
-        store.set({ items: result.items || [], status: 'ready', error: '' })
+        commit(store, token, result.items)
       },
       async remove(store, id) {
+        const token = getPartnerToken()
         const result = await deleteWebLink(id)
-        store.set({ items: result.items || [], status: 'ready', error: '' })
+        commit(store, token, result.items)
       },
       async refreshPreview(store, id, missing = false) {
+        const token = getPartnerToken()
         const result = await refreshWebLinkPreview(id, missing)
         if (missing) {
           const updated = result.items?.find(item => item.id === id)
@@ -282,11 +337,11 @@ export function createEatGoMapWebLinkStore() {
               title: updated.preview_title || item.title, preview_description: updated.preview_description,
               preview_image_url: item.preview_image_url || updated.preview_image_url
             } : item)
-            store.set({ ...state, items })
+            if (state.status === 'ready') commit(store, token, items)
           }
           return result.preview_found
         }
-        store.set({ items: result.items || [], status: 'ready', error: '' })
+        commit(store, token, result.items)
         return result.preview_found
       }
     }
@@ -409,7 +464,10 @@ export function createEatGoMapMemberStore() {
       },
       async restoreSession(store) {
         const user = await getPartnerMe()
-        if (!user) return null
+        if (!user) {
+          store.clear()
+          return null
+        }
         const member = eatGoMapMembers.find(item => item.avatarCode === user.avatar_code)
         if (!member) throw new Error('登入使用者不在目前可選清單')
         store.set({ memberId: member.id, partnerUser: user })

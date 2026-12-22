@@ -90,7 +90,7 @@ export async function deletePlaceTheme(placeId, themeId) {
 
 export async function listWebLinks() {
   await waitForWebSession()
-  return requestWorker('/api/eatgomap/web-links')
+  return requestWorker('/api/eatgomap/web-links', { signal: AbortSignal.timeout(20000) })
 }
 
 export async function createWebLink(input) {

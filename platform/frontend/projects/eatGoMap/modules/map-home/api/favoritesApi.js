@@ -31,8 +31,10 @@ async function listFavoritesPages({ latitude, longitude, radius } = {}) {
     if (Number.isFinite(longitude)) query.set('longitude', String(longitude))
     // 合作方 API 以 radius_meters（公尺）作為位置篩選半徑；帶座標時為必填
     if (Number.isFinite(radius)) query.set('radius_meters', String(radius))
-    const payload = await requestPartnerApi(`/places?${query}`)
-    items.push(...(Array.isArray(payload?.data) ? payload.data : []))
+    const payload = await requestPartnerApi(`/places?${query}`, { signal: AbortSignal.timeout(60000) })
+    // 代理頁或截斷的回應不可當成空清單清除本機快照。
+    if (!Array.isArray(payload?.data)) throw new Error('收藏清單回應不完整')
+    items.push(...payload.data)
     if (page === 1) {
       firstMeta = payload?.meta || null
       firstLinks = payload?.links || null

@@ -1,11 +1,13 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import world from '@/world.js'
 import MemberAvatar from './MemberAvatar.vue'
 import { eatGoMapMembers } from '../store.js'
 import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
+const props = defineProps({ verified: Boolean })
+const writable = computed(() => props.verified && store.state.status === 'ready')
 const extras = world.store('eatGoMapPlaceExtrasStore')
 // 直接進入收藏頁時，使用者清單可能尚未載入。沿用已核對的兩位合作方會員編號。
 const knownCreators = { 1: 'tako', 2: 'julie' }
@@ -53,16 +55,48 @@ const suggested = computed(() => {
 
 // 先顯示清單，再逐筆補舊資料缺圖。離開分頁後不再發出下一筆。
 let closed = false
-onUnmounted(() => { closed = true })
-onMounted(async () => {
+let timer
+let failures = 0
+function resume() {
+  window.clearTimeout(timer)
+  if (!document.hidden && props.verified && ['idle', 'error'].includes(store.state.status)) void refresh()
+}
+watch(() => store.state.status, status => {
+  window.clearTimeout(timer)
+  if (status === 'ready') failures = 0
+  if (status === 'error' && !document.hidden) {
+    timer = window.setTimeout(resume, [3000, 10000, 30000, 60000][Math.min(failures++, 3)])
+  }
+})
+watch(() => props.verified, verified => {
+  if (!verified) return
+  if (store.state.status === 'ready') void fillPreviews()
+  else if (store.state.status !== 'loading') void refresh()
+})
+onUnmounted(() => {
+  closed = true
+  window.clearTimeout(timer)
+  window.removeEventListener('online', resume)
+  document.removeEventListener('visibilitychange', resume)
+})
+onMounted(() => {
+  window.addEventListener('online', resume)
+  document.addEventListener('visibilitychange', resume)
+  void store.loadCached()
+  // Worker 可用既有授權回傳清單，讀取不必等合作方 /me。
+  void refresh()
+})
+async function refresh() {
   await store.load()
-  if (store.state.status !== 'ready') return
+  if (writable.value) await fillPreviews()
+}
+async function fillPreviews() {
   for (const item of store.state.items) {
-    if (closed) return
+    if (closed || document.hidden || !writable.value) return
     if (!item.needs_preview || item.preview_image_url || editing.value === item.id) continue
     try { await store.refreshPreview(item.id, true) } catch { break }
   }
-})
+}
 
 function normalizePaste(event) {
   const parts = event.target.value.trim().split(/\s+(?=https?:\/\/)/i)
@@ -70,7 +104,7 @@ function normalizePaste(event) {
 }
 
 async function saveUrl() {
-  if (!url.value.trim() || busy.value) return
+  if (!writable.value || !url.value.trim() || busy.value) return
   busy.value = true
   error.value = ''
   try {
@@ -153,7 +187,7 @@ async function remove(item) {
       svg.web-add-icon(viewBox="0 0 24 24" aria-hidden="true")
         path(d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.2 1.2M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.2-1.2")
       input(v-model="url" type="url" @input="normalizePaste" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
-      button(type="submit" :disabled="busy") {{ busy ? '新增中…' : '＋ 新增' }}
+      button(type="submit" :disabled="busy || !writable") {{ busy ? '新增中…' : '＋ 新增' }}
     p.web-error(v-if="error" role="alert") {{ error }}
     .web-filters(aria-label="網路收集排列條件")
       select(v-model="dateOrder" aria-label="日期排序")
@@ -165,11 +199,12 @@ async function remove(item) {
       select(v-model="selectedLevel" aria-label="想吃等級優先排列")
         option(value="") 等級：不限
         option(v-for="level in levels" :key="level.value" :value="String(level.value)") {{ level.label }}
-  p.web-empty(v-if="store.state.status === 'loading'") 正在載入網路收集…
-  p.web-error(v-else-if="store.state.status === 'error'" role="alert")
+  p.web-empty(v-if="!writable && store.state.savedAt" role="status") 上次同步 {{ new Date(store.state.savedAt).toLocaleString('zh-TW') }} · {{ store.state.status === 'error' ? '暫時離線，會自動重試' : '同步中，暫時僅供瀏覽' }}
+  p.web-empty(v-else-if="!store.state.items.length && (!verified || ['idle', 'loading'].includes(store.state.status))") 正在載入網路收集…
+  p.web-error(v-if="verified && ['error', 'denied'].includes(store.state.status)" role="alert")
     span {{ store.state.error }}
     button.web-retry(type="button" @click="store.load()") 重試
-  p.web-empty(v-else-if="!store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
+  p.web-empty(v-else-if="writable && !store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
   .web-list
     article.web-card(v-for="item in orderedItems" :key="item.id" :class="{ editing: editing === item.id }")
       .web-creator(v-if="item.creator" role="img" :aria-label="item.creator.label + ' 分享'" :title="item.creator.label + ' 分享'")
@@ -179,22 +214,22 @@ async function remove(item) {
         .web-thumb.placeholder(v-else aria-hidden="true")
           img(:src="foodIcon" alt="")
         .web-intent-picker(:class="{ open: intentMenuId === item.id }" @click.stop)
-          button.web-level(type="button" :class="'level-' + item.intent_level" :aria-label="'調整狀態，目前' + levelName(item.intent_level)" :aria-expanded="intentMenuId === item.id" :disabled="savingIntentId === item.id" @click="intentMenuId = intentMenuId === item.id ? null : item.id")
+          button.web-level(type="button" :class="'level-' + item.intent_level" :aria-label="'調整狀態，目前' + levelName(item.intent_level)" :aria-expanded="intentMenuId === item.id" :disabled="!writable || savingIntentId === item.id" @click="intentMenuId = intentMenuId === item.id ? null : item.id")
             | {{ levelName(item.intent_level) }}
             span.web-caret(aria-hidden="true") ▾
-          .web-intent-menu(v-if="intentMenuId === item.id" role="menu" aria-label="選擇狀態")
+          .web-intent-menu(v-if="writable && intentMenuId === item.id" role="menu" aria-label="選擇狀態")
             button(v-for="level in levels" :key="level.value" type="button" role="menuitemradio" :aria-checked="item.intent_level === level.value" :class="'level-' + level.value" @click="selectIntent(item, level.value)") {{ level.label }}
       .web-card-main
-        button.web-more(type="button" :aria-label="'編輯或移除 ' + (item.title || item.url)" @click="edit(item)") ⋯
+        button.web-more(:disabled="!writable" type="button" :aria-label="'編輯或移除 ' + (item.title || item.url)" @click="edit(item)") ⋯
         a.web-title(:href="item.url" target="_blank" rel="noopener noreferrer") {{ item.title || item.preview_description || item.source_label || item.url }}
         span.web-url {{ item.url }}
         p.web-note(:class="{ summary: !item.note }") {{ item.note || (item.title && item.preview_description) || '' }}
       .web-card-footer
         .web-card-tags
           span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
-          button(type="button" @click="edit(item)") ＋ 標籤
-  .web-sheet-backdrop(v-if="draft" @click="draft = null; editing = null")
-  section.web-sheet(v-if="draft" aria-label="編輯項目與標籤")
+          button(type="button" :disabled="!writable" @click="edit(item)") ＋ 標籤
+  .web-sheet-backdrop(v-if="writable && draft" @click="draft = null; editing = null")
+  section.web-sheet(v-if="writable && draft" aria-label="編輯項目與標籤")
     span.web-sheet-grabber(aria-hidden="true")
     header
       strong 編輯項目與標籤
