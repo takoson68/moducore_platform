@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
+import PhotoPicker from '../components/PhotoPicker.vue'
 import WebCollection from '../components/WebCollection.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
 import manRatingIcon from '../assets/man-icon.svg'
@@ -928,6 +929,12 @@ function beginCheckIn() {
   editingCheckInId.value = null
   checkInDraft.value = { mode: 'realtime', ...now, timezone: currentTimezone(), rating: '', comment: '' }
 }
+
+const remainingPhotoSlots = computed(() => {
+  const item = selectedCheckIns.value.find(entry => entry.id === editingCheckInId.value)
+  if (!item || item.user?.id !== activePartnerUser.value?.id || !Number.isInteger(item.photo_count)) return 0
+  return Math.max(0, 3 - Math.max(0, item.photo_count))
+})
 
 function beginEditCheckIn(checkIn) {
   isCreatingCheckIn.value = true
@@ -2031,6 +2038,7 @@ main.map-home
           button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'comments'" :class="{ active: favoriteDetailTab === 'comments' }" @click="favoriteDetailTab = 'comments'") 留言
 
         .favorite-detail-panel(v-if="!activityLoading && !activityError && favoriteDetailTab === 'info'")
+          PhotoPicker(:key="[selectedFavorite.id, activeMember?.id, activeTab].join('-')" label="地點主圖" :limit="1" kind="place" :target-id="selectedFavorite.id" :verified="favoriteSessionReady")
           .favorite-info-row
             span.detail-icon ◉
             div
@@ -2107,6 +2115,8 @@ main.map-home
                   img(:src="ratingIconForAvatarCode(activePartnerUser?.avatar_code)" alt="")
             label.mock-field-label(for="mock-checkin-note") 留下這次的心得
             textarea#mock-checkin-note(v-model="checkInDraft.comment" rows="3" maxlength="2000" placeholder="例如：餐點、氣氛或下次想試的菜色…")
+            PhotoPicker(v-if="!editingCheckInId" :key="[selectedFavorite.id, activeMember?.id, activeTab].join('-')" label="打卡照片" :limit="3")
+            PhotoPicker(v-else-if="remainingPhotoSlots" :key="[editingCheckInId, activeMember?.id, activeTab].join('-')" label="打卡照片" :limit="remainingPhotoSlots" kind="checkIn" :target-id="editingCheckInId" :verified="favoriteSessionReady")
             button.mock-save-button(type="submit" :disabled="activitySaving") {{ activitySaving ? '儲存中…' : '儲存打卡' }}
           template(v-else)
             .checkin-record(v-for="checkin in selectedCheckIns" :key="checkin.id")

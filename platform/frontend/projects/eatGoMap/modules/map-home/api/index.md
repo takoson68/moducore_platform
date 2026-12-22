@@ -12,6 +12,8 @@
 4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的新店探索／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`、`POST /api/eatgomap/themes`、`PUT`／`DELETE /api/eatgomap/place-themes`），以合作方 token 驗證；本機預設透過 Vite 的 /api 連到 eatgomap-staging，網路收集、身分驗證及 IndexedDB 備份亦同，讀寫共用 Staging 資料。需測本機 Worker 時，啟動 8790 並以 `VITE_EATGOMAP_LOCAL_WORKER=true npm run dev` 開啟前端。
 5. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
+6. [photoUploadApi.js](./photoUploadApi.js) 處理地點及既有打卡的照片申請與 R2 雙版本 PUT。完成關聯由後續 P3、P4 處理。
+
 ## 邊界
 
 - Base URL 預設為合作方 Production API；可由 `VITE_EATGOMAP_API_BASE_URL` 覆寫。
