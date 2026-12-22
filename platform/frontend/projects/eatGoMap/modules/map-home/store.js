@@ -2,6 +2,7 @@ import world from '@/world.js'
 import { watch } from 'vue'
 import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
 import { getPartnerToken, getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
+import { readCover, fetchCover, saveCover, deleteCover } from './api/photoUploadApi.js'
 import { listCheckIns } from './api/activityApi.js'
 import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes } from './api/placeExtrasApi.js'
 import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './api/placeExtrasApi.js'
@@ -486,6 +487,31 @@ export function createEatGoMapMemberStore() {
 }
 
 export function createEatGoMapFavoriteStore() {
+  // 主圖是短效的 API 投影，與要寫入 IndexedDB 的 Place 主紀錄分開。
+  const coverReads = new Map()
+  const coverWrites = new Set()
+  const revisions = new Map()
+  let revision = 0
+
+  function applyCovers(store, places, started) {
+    const covers = { ...store.get().covers }
+    let changed = false
+    for (const place of places) {
+      const id = backendPlaceId(place)
+      const cover = readCover(place)
+      if (!id || cover === undefined || (revisions.get(id) || 0) > started || coverWrites.has(id)) continue
+      if (covers[id]?.thumbnail_url === cover?.thumbnail_url && Object.hasOwn(covers, id)) continue
+      covers[id] = cover
+      changed = true
+    }
+    if (changed) store.set({ ...store.get(), covers })
+  }
+
+  function publishCover(store, id, cover) {
+    revisions.set(id, ++revision)
+    store.set({ ...store.get(), covers: { ...store.get().covers, [id]: cover } })
+  }
+
   let hydrationPromise = null
   let allHydrationPromise = null
   let activeListFilters = {}
@@ -527,8 +553,55 @@ export function createEatGoMapFavoriteStore() {
 
   return world.createStore({
     name: 'eatGoMapFavoriteStore',
-    defaultValue: { items: [], allItems: [], cachedItems: [], hydrated: false, syncState: 'loading', allSyncState: 'loading', refreshing: false, allRefreshing: false },
+    defaultValue: { covers: {}, items: [], allItems: [], cachedItems: [], hydrated: false, syncState: 'loading', allSyncState: 'loading', refreshing: false, allRefreshing: false },
     actions: {
+      async refreshCover(store, id) {
+        if (!Number.isSafeInteger(id) || id <= 0 || coverWrites.has(id)) return
+        if (coverReads.has(id)) return coverReads.get(id)
+        const started = revision
+        const token = getPartnerToken()
+        const pending = fetchCover(id).then(cover => {
+          if (getPartnerToken() === token && !coverWrites.has(id) && (revisions.get(id) || 0) <= started) {
+            publishCover(store, id, cover)
+          }
+        }).finally(() => coverReads.delete(id))
+        coverReads.set(id, pending)
+        return pending
+      },
+      async changeCover(store, id, operation, uploadId) {
+        const token = getPartnerToken()
+        if (!token || !Number.isSafeInteger(id) || id <= 0 || !['save', 'delete'].includes(operation)) {
+          throw new Error('請先確認登入和地點。')
+        }
+        if (coverWrites.has(id)) throw new Error('主圖處理中，請稍候。')
+        coverWrites.add(id)
+        revisions.set(id, ++revision)
+        try {
+          const deleting = operation === 'delete'
+          const response = await (deleting ? deleteCover(id) : saveCover(id, uploadId))
+          if (getPartnerToken() !== token) throw new Error()
+          const data = response?.data ?? response
+          let cover = deleting ? null : readCover(data?.place ?? data)
+          if (!deleting && !cover) cover = await fetchCover(id)
+          if (getPartnerToken() !== token || (!deleting && !cover)) throw new Error()
+          publishCover(store, id, cover)
+        } catch (error) {
+          if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+            throw new Error('主圖操作失敗（HTTP ' + error.status + '），請確認權限或重新選圖。')
+          }
+          // 完成回應可能遺失，僅重新查詢，不自動重送 PUT 或 DELETE。
+          if (getPartnerToken() === token) {
+            try {
+              const current = await fetchCover(id)
+              if (getPartnerToken() === token) publishCover(store, id, current)
+            } catch { /* 保留先前已確認的畫面 */ }
+          }
+          throw new Error('主圖操作結果尚未確認，請重新查看主圖後再操作。')
+        } finally {
+          revisions.set(id, ++revision)
+          coverWrites.delete(id)
+        }
+      },
       async loadCached(store) {
         inventoryLoad = loadInventory().catch(error => { inventoryLoad = null; throw error })
         const entries = await inventoryLoad
@@ -546,6 +619,7 @@ export function createEatGoMapFavoriteStore() {
         store.set({ ...store.get(), ...(background ? { allRefreshing: true } : { allSyncState: 'loading' }), allError: '' })
         allHydrationPromise = (async () => {
           try {
+            const started = revision
             const { items: remoteFavorites } = await listFavorites()
             await ensureInventory()
             const current = store.get()
@@ -554,6 +628,7 @@ export function createEatGoMapFavoriteStore() {
             const remoteIds = new Set(items.map(item => String(item.id)))
             const removed = [...localInventory.keys()].filter(id => !remoteIds.has(id))
             await Promise.all([...changed.map(writePlace), ...removed.map(deletePlace)])
+            applyCovers(store, remoteFavorites, started)
             if (background && samePlaceList(items, current.allItems)) {
               store.set({ ...store.get(), allRefreshing: false })
               return true
@@ -578,12 +653,14 @@ export function createEatGoMapFavoriteStore() {
         if (force) store.set({ ...store.get(), ...(background ? { refreshing: true } : { hydrated: false, syncState: 'loading' }), error: '' })
         hydrationPromise = (async () => {
           try {
+            const started = revision
             const { items: remoteFavorites, meta, links } = await listFavorites(activeListFilters)
             await ensureInventory()
             const current = store.get()
             const { items, changed } = await mergeRemotePlaces(remoteFavorites, knownPlaceMap(current), localInventory)
             // 附近清單只是部分收藏，只寫入缺少或變動的紀錄，不據此刪除
             await Promise.all(changed.map(writePlace))
+            applyCovers(store, remoteFavorites, started)
             if (background && samePlaceList(items, current.items)) {
               store.set({ ...store.get(), refreshing: false })
               return true
@@ -668,6 +745,7 @@ export function createEatGoMapFavoriteStore() {
         if (!id) throw new Error('移除收藏缺少後端 Place ID')
         await deleteFavorite(id)
         await deletePlace(id)
+        publishCover(store, id, null)
         store.set({ ...store.get(), items: store.get().items.filter(item => item.id !== id), allItems: store.get().allItems.filter(item => item.id !== id), cachedItems: store.get().cachedItems.filter(item => item.id !== id), syncState: 'ready' })
       },
       // 後端缺經緯度、但本機已有完整 Google 資料的收藏，批次送 POST /place-imports 補齊（單批最多 500 筆）。

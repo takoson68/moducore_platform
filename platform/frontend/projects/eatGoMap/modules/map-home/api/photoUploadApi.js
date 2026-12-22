@@ -91,3 +91,30 @@ export async function transferPhoto({ kind, id, photo, signal, onProgress }) {
   if (token !== getPartnerToken()) throw new Error('登入狀態已變更。')
   return { upload_id: intent.upload_id, etags }
 }
+
+// 只保留顯示所需的短效網址，不保存物件路徑或整份簽名回應。
+export function readCover(place) {
+  const cover = place?.cover_photo
+  if (cover === null) return null
+  if (!cover || typeof cover.thumbnail_url !== 'string' || !cover.thumbnail_url.startsWith('https://')) return undefined
+  return { thumbnail_url: cover.thumbnail_url, url_expires_at: cover.url_expires_at }
+}
+
+export async function fetchCover(id) {
+  const payload = await requestPartnerApi(`/places/${id}`, { signal: AbortSignal.timeout(20000), cache: 'no-store' })
+  const place = payload?.data?.place ?? payload?.data ?? payload
+  const cover = readCover(place)
+  if (Number(place?.id) !== id || cover === undefined) throw new Error('無法取得這個地點的主圖狀態。')
+  return cover
+}
+
+export function saveCover(id, uploadId) {
+  if (!uploadId?.trim()) throw new Error('缺少上傳識別碼。')
+  return requestPartnerApi(`/places/${id}/cover-photo`, {
+    method: 'PUT', body: JSON.stringify({ upload_id: uploadId }), signal: AbortSignal.timeout(30000)
+  })
+}
+
+export function deleteCover(id) {
+  return requestPartnerApi(`/places/${id}/cover-photo`, { method: 'DELETE', signal: AbortSignal.timeout(30000) })
+}

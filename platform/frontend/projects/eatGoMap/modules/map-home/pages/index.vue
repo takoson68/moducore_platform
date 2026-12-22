@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
+import CoverThumbnail from '../components/CoverThumbnail.vue'
 import PhotoPicker from '../components/PhotoPicker.vue'
 import WebCollection from '../components/WebCollection.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
@@ -1990,7 +1991,7 @@ main.map-home
       article.favorite-detail-sheet(v-if="selectedFavorite" aria-label="收藏地點詳情")
         header.favorite-detail-header
           .favorite-detail-thumb(aria-hidden="true")
-            img(:src="markerAssetForPlace(selectedFavorite)" alt="")
+            CoverThumbnail(:place-id="selectedFavorite.id" :fallback="markerAssetForPlace(selectedFavorite)")
           .favorite-detail-title
             span.favorite-detail-kicker ★ 共同收藏
             h2 {{ selectedFavorite.displayName }}
@@ -2216,7 +2217,7 @@ main.map-home
       .favorites-list(v-if="favoriteListTab !== 'web' && visibleFavoriteList.length")
         article.favorite-item(v-for="place in visibleFavoriteList" :key="place.id")
           .favorite-thumb(aria-hidden="true")
-            img(:src="favoriteListMarker(place)" alt="")
+            CoverThumbnail(:place-id="place.id" :fallback="favoriteListMarker(place)")
           .favorite-item-content
             span.favorite-kicker {{ place.kind === 'poi' ? 'Google 地圖地標' : '搜尋地點' }}
             template(v-if="editingFavoriteId === place.id")
