@@ -123,10 +123,10 @@ async function remove() {
 </template>
 
 <style scoped>
-.photo-strip { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.photo-strip { display:flex; overflow-x:auto; gap:6px; margin-top:10px; }
 button { border:0; padding:0; background:none; color:inherit; font:inherit; cursor:pointer; }
-.photo-strip button:has(img) { width:min(30%, 96px); aspect-ratio:1; }
-.photo-strip img { display:block; width:100%; height:100%; object-fit:cover; border-radius:10px; }
+.photo-strip button:has(img) { flex:none; }
+.photo-strip img { display:block; height:96px; width:auto; max-width:none; border-radius:10px; }
 dialog { margin:auto; padding:10px; border:0; border-radius:16px; width:min(92vw, 960px); background:#112222; color:white; text-align:center; }
 dialog::backdrop { background:#061011e6; }
 dialog img { display:block; width:100%; height:calc(85dvh - 144px); object-fit:contain; }
