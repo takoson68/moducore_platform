@@ -40,7 +40,7 @@
 ## 6. 非目標
 
 - 本階段已選用 Google Maps JavaScript API 顯示地圖底圖；首頁地圖載入時請求一次瀏覽器 Geolocation，使用者也可再點定位按鈕重試；不持續追蹤或分享。合作方後端程式與資料庫 Schema 不屬於本 Repository，前端只依已提供的 API 契約串接。
-- 本專案不承諾：目前的 UI 草稿即為最終視覺、尚無契約的照片與旅遊日誌已具備可用後端（日誌目前為前端展示資料），或合作方伺服器已具備正式上線條件。
+- 本專案不承諾：目前的 UI 草稿即為最終視覺、旅遊日誌已具備可用後端（日誌目前為前端展示資料），或合作方伺服器已具備正式上線條件。
 
 ## 7. 已知限制
 
@@ -51,8 +51,8 @@
 ## 8. 外部依賴
 
 - 外部系統：合作方維護的後端與資料庫。
-- 外部 API：合作方 Eat Travel Map API v1 已提供登入、Place CRUD、Check-in CRUD 與 Place 留言（2026-12-05 Production 部署，前端已串接）；Google Maps JavaScript API 用於底圖，Google Places API (New) 用於店家／地標與地址搜尋。照片與旅遊日誌尚無後端契約。
-- 第三方服務：Google Maps 已選用；照片物件儲存或共用雲端空間仍待選定。
+- 外部 API：合作方 Eat Travel Map API v1 已提供登入、Place CRUD、Check-in CRUD、Place 留言與 Trips 第一版；2026-12-11 前端已完成 Trips 串接，Tako 實測列表為 200，寫入流程待第一筆真實 Trip 驗證。Google Maps JavaScript API 用於底圖，Google Places API (New) 用於店家／地標與地址搜尋。地點主圖與打卡照片已依[照片契約](./docs/PHOTO_UPLOAD_FLOW.md)串接，Staging v0.1.80 實機驗收通過。
+- 第三方服務：Google Maps 已選用；照片使用私有 Cloudflare R2，由合作方 API 核發短效簽名網址。
 
 ## 9. 假設
 

@@ -61,7 +61,7 @@
 
 - 已完成核心能力：Tako／Julie 登入、地圖探索、Google 地點搜尋、共同收藏、個人文字 Check-in CRUD 與 Place 留言串。
 - 目前主要頁面：地圖（`/`）、收藏（`/favorites`）、排行（`/ranking`，評分榜）與旅遊日誌（`/journal`）。日誌由獨立模組 `travel-journal` 以標示「展示資料」的假資料提供，只在當前頁面有效，尚未串接後端；進度見 [`docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md`](./docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md)。
-- 後續能力：照片、美食日誌、旅遊日誌、旅程與足跡。
+- 後續能力：美食日誌、旅遊日誌、旅程與足跡。
 - `map-home`：提供地圖首頁視覺原型、合成 Marker、美食／景點循環分類篩選（預設全部）、距離切換與地點卡片互動。
 - 共同收藏、Check-in 與 Place 留言以合作方 API 為事實來源。IndexedDB 以後端 `id` 保存 Place 主紀錄，Google 名稱、地址、電話與座標補入 `google_details`；Check-in 與留言不另存本機假資料。現行資料流見 [`D009_partner_place_api.md`](./decisions/D009_partner_place_api.md)。
 
@@ -69,8 +69,8 @@
 
 - 初期使用者為兩位已知成員，身分驗證不是第一階段阻塞項目。
 - 後端由合作開發者維護並部署在獨立伺服器，前端只透過 API 交換資料。
-- Google Maps Key 的最終網站來源限制與照片儲存仍待確認；合作方 API 認證及 CORS 已實測，環境分流仍需在部署前確認。
-- 本階段已接入 Google Maps、Places 搜尋、合作方登入、Place CRUD、Check-in CRUD 及 Place 留言；照片與日誌尚未完成。
+- Google Maps Key 的最終網站來源限制仍待確認；合作方 API 認證及 CORS 已實測，環境分流仍需在部署前確認。
+- 本階段已接入 Google Maps、Places 搜尋、合作方登入、Place CRUD、Check-in CRUD 及 Place 留言；地點主圖與打卡照片已使用 private Cloudflare R2，Staging v0.1.80 通過實機驗收。日誌另案追蹤。
 
 ## 7. 文件 Registry
 
@@ -82,6 +82,8 @@
 - `docs/PROJECT_BRIEF.md`
 - `docs/MAP_HOME_PROTOTYPE.md`
 - `docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md`
+- [照片契約](./docs/PHOTO_UPLOAD_FLOW.md)
+- [照片上傳執行書](./docs/PHOTO_UPLOAD_EXECUTION_PLAN.md)
 - `docs/APP_ICON_DESIGN_PROMPT.md`
 - `docs/assets/EatGoMap 共享旅遊日誌流程.png`
 - `docs/SOURCE_REGISTRY.md`

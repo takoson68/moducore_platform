@@ -1,10 +1,15 @@
 ---
 status: active
-updated: 2026-12-08
+updated: 2026-12-22
 authority: work-state
 ---
 
 # 當前工作
+
+## eatGoMap 照片上傳第一版（P6 已結案）
+
+- 2026-12-22 使用者確認 Staging v0.1.80 照片上傳實機測試正常。主圖管理、打卡多張上傳、瀏覽、刪除與跨分頁身分修正已交付。[執行書](../platform/frontend/projects/eatGoMap/docs/PHOTO_UPLOAD_EXECUTION_PLAN.md)已記錄驗收證據與限制。
+- `dep_eatgomap_v0.1.80`（1bed21f），[部署流程](https://github.com/takoson68/moducore_platform/actions/runs/51021297526)通過。已移出未完成清單。此次僅更新文件，未重新部署。
 
 ## 2026-12-08｜eatGoMap 評分榜單雙列底色（Staging v0.1.41）
 

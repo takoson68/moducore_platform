@@ -12,7 +12,7 @@
 4. `placeExtrasApi.js`：我們自己的 eatGoMap Worker 的新店探索／推薦標記與排行投票（`GET /api/eatgomap/place-extras`、`PUT`／`DELETE /api/eatgomap/place-marks`、`PUT`／`DELETE /api/eatgomap/place-ranking`、`PUT /api/eatgomap/place-votes`、`POST /api/eatgomap/themes`、`PUT`／`DELETE /api/eatgomap/place-themes`），以合作方 token 驗證；本機預設透過 Vite 的 /api 連到 eatgomap-staging，網路收集、身分驗證及 IndexedDB 備份亦同，讀寫共用 Staging 資料。需測本機 Worker 時，啟動 8790 並以 `VITE_EATGOMAP_LOCAL_WORKER=true npm run dev` 開啟前端。
 5. `../store.js`：API 呼叫時機、Place ID 對應、30 日詳情更新與本機持久化。
 
-6. [photoUploadApi.js](./photoUploadApi.js) 處理地點及既有打卡的照片申請與 R2 雙版本 PUT。P3 透過 PUT／DELETE 管理地點主圖，必要時 GET 單筆地點。短效網址只在收藏 Store 的 covers 暫存，P4 取得打卡 ID 後逐張申請，向 POST /check-ins/{id}/photos 一次提交成功照片，重試時不重送文字。
+6. [photoUploadApi.js](./photoUploadApi.js) 處理地點及既有打卡的照片申請與 R2 雙版本 PUT。P3 透過 PUT／DELETE 管理地點主圖，必要時 GET 單筆地點。短效網址只在收藏 Store 的 covers 暫存，P4 取得打卡 ID 後逐張申請，向 POST /check-ins/{id}/photos 一次提交成功照片，重試時不重送文字。P5 以 GET /check-ins/{id}/photos 讀取短效網址，僅暫存在 CheckInPhotos 元件。本人可用 DELETE /check-ins/{id}/photos/{photo} 移除單張。
 
 ## 邊界
 
