@@ -131,3 +131,37 @@ export async function completeCheckInPhotos(id, receipts, existing = 0) {
     method: 'POST', body: JSON.stringify({ uploads }), signal: AbortSignal.timeout(30000)
   })
 }
+
+function photoPathId(id) {
+  if (!/^[a-z0-9_-]+$/i.test(String(id ?? '')) || !['string', 'number'].includes(typeof id)) {
+    throw new Error('照片或打卡識別碼無效。')
+  }
+  return String(id)
+}
+
+export async function fetchCheckInPhotos(checkInId, signal) {
+  const payload = await requestPartnerApi('/check-ins/' + photoPathId(checkInId) + '/photos', {
+    cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)])
+  })
+  const data = payload?.data ?? payload
+  const rows = data?.photos ?? data
+  if (!Array.isArray(rows)) throw new Error('無法辨識打卡照片清單。')
+  const ids = new Set()
+  return rows.map((row, i) => {
+    const id = photoPathId(row.id ?? row.photo_id)
+    const display = row.display_url ?? row.display?.url
+    const thumbnail = row.thumbnail_url ?? row.thumbnail?.url
+    if (ids.has(id) || [display, thumbnail].some(url => URL.parse(url)?.protocol !== 'https:')) {
+      throw new Error('打卡照片資料不完整。')
+    }
+    ids.add(id)
+    const expiry = row.url_expires_at ?? row.expires_at ?? data.url_expires_at ?? data.expires_at
+    return { id, display, thumbnail, order: Number(row.sort_order ?? i + 1), expires: Date.parse(expiry) || Date.now() + 300000 }
+  }).sort((a, b) => a.order - b.order)
+}
+
+export function deleteCheckInPhoto(checkInId, photoId) {
+  return requestPartnerApi('/check-ins/' + photoPathId(checkInId) + '/photos/' + photoPathId(photoId), {
+    method: 'DELETE', signal: AbortSignal.timeout(20000)
+  })
+}

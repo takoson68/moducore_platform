@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 // 只載入實際 API 模組。測試全程攔截 Laravel 與 R2，不使用站台憑證。
 const server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true } })
 after(() => server.close())
-const { transferPhoto, completeCheckInPhotos, readCover, fetchCover, saveCover, deleteCover } = await server.ssrLoadModule('/projects/eatGoMap/modules/map-home/api/photoUploadApi.js')
+const { fetchCheckInPhotos, deleteCheckInPhoto, transferPhoto, completeCheckInPhotos, readCover, fetchCover, saveCover, deleteCover } = await server.ssrLoadModule('/projects/eatGoMap/modules/map-home/api/photoUploadApi.js')
 const display = new Blob(['full'], { type: 'image/jpeg' })
 const thumbnail = new Blob(['sm'], { type: 'image/jpeg' })
 const metadata = {
@@ -30,7 +30,7 @@ beforeEach(() => {
 globalThis.window = { localStorage: { getItem: () => token } }
 globalThis.fetch = async (url, options) => {
   requests.push({ url, ...options, body: options.body ? JSON.parse(options.body) : undefined })
-  return Response.json({ data: url.includes('/check-ins/') ? { uploads: [intent] } : intent })
+  return Response.json({ data: url.includes('/check-ins/') && options.method === 'POST' ? { uploads: [intent] } : intent })
 }
 globalThis.XMLHttpRequest = class {
   upload = {}
@@ -147,4 +147,29 @@ test('照片全部失敗、超額、重複或無打卡編號時，不呼叫完�
   await assert.rejects(completeCheckInPhotos(22, [one, one]))
   await assert.rejects(completeCheckInPhotos(0, [one]))
   assert.equal(requests.length, 0)
+})
+
+test('打卡照片依排序讀取，忽略物件鍵與多餘欄位', async () => {
+  const row = { display_url: target('display').url, thumbnail_url: target('thumbnail').url, object_key: 'private' }
+  intent = { photos: [{ ...row, id: 9, sort_order: 2 }, { ...row, id: 8, sort_order: 1 }] }
+  const rows = await fetchCheckInPhotos(22, controller.signal)
+  assert.deepEqual(rows.map(item => item.id), ['8', '9'])
+  assert.equal(rows[0].object_key, undefined)
+  assert.equal(requests[0].cache, 'no-store')
+  assert.ok(requests[0].url.endsWith('/check-ins/22/photos'))
+})
+
+test('打卡照片區分空清單與錯誤回應', async () => {
+  intent = []
+  assert.deepEqual(await fetchCheckInPhotos(22, controller.signal), [])
+  intent = [{ id: 1, display_url: 'http://example.com' }]
+  await assert.rejects(fetchCheckInPhotos(22, controller.signal))
+})
+
+test('單張刪除只送指定打卡及照片 ID', async () => {
+  assert.throws(() => deleteCheckInPhoto(22, '../3'))
+  await deleteCheckInPhoto(22, 'photo-3')
+  assert.equal(requests.length, 1)
+  assert.ok(requests[0].url.endsWith('/check-ins/22/photos/photo-3'))
+  assert.equal(requests[0].method, 'DELETE')
 })

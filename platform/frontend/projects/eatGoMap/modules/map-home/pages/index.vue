@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
 import MemberAvatar from '../components/MemberAvatar.vue'
 import CoverThumbnail from '../components/CoverThumbnail.vue'
+import CheckInPhotos from '../components/CheckInPhotos.vue'
 import PhotoPicker from '../components/PhotoPicker.vue'
 import WebCollection from '../components/WebCollection.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
@@ -2195,7 +2196,13 @@ main.map-home
                     span.rating-character-fill
                       img(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
                 p {{ checkin.comment || '這次到訪沒有留下文字心得。' }}
-                span(v-if="checkin.photo_count > 0") 照片 {{ checkin.photo_count }} 張
+                CheckInPhotos(
+                  v-if="checkin.photo_count > 0 && favoriteSessionReady"
+                  :key="activePartnerUser?.id"
+                  :check-in-id="checkin.id"
+                  :can-delete="!!activePartnerUser && checkin.user?.id === activePartnerUser.id"
+                  @count="checkin.photo_count = $event"
+                )
                 .record-actions(v-if="activePartnerUser && checkin.user?.id === activePartnerUser.id")
                   button(type="button" @click="beginEditCheckIn(checkin)") 編輯
                   button(type="button" @click="removeCheckIn(checkin)") 刪除
