@@ -2,10 +2,11 @@
 import world from '@/world.js'
 import CoverThumbnail from './CoverThumbnail.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { transferPhoto } from '../api/photoUploadApi.js'
+import { getPartnerToken } from '../api/partnerApi.js'
+import { completeCheckInPhotos, transferPhoto } from '../api/photoUploadApi.js'
 import { preparePhoto } from '../photoPreparation.js'
 
-const props = defineProps({ kind: String, targetId: Number, verified: Boolean, limit: { type: Number, required: true }, label: { type: String, required: true } })
+const props = defineProps({ locked: Boolean, kind: String, targetId: Number, verified: Boolean, limit: { type: Number, required: true }, label: { type: String, required: true } })
 const input = ref(null)
 const rows = ref([])
 const notice = ref('')
@@ -50,6 +51,13 @@ async function removeCover() {
 
 let nextId = 0
 let running = false
+let disposed = false
+const pending = computed(() => rows.value.some(row => !row.saved && row.result))
+const processing = computed(() => rows.value.some(row => row.file))
+const uncertain = ref(false)
+const hasPhotos = computed(() => rows.value.some(row => row.result))
+const invalidCount = computed(() => rows.value.filter(row => row.error).length)
+defineExpose({ uploadCheckIn, processing, pending, uncertain, hasPhotos, invalidCount })
 
 function remove(row) {
   row.controller.abort()
@@ -60,6 +68,7 @@ function remove(row) {
 }
 
 onBeforeUnmount(() => {
+  disposed = true
   for (const row of rows.value) remove(row)
 })
 
@@ -99,45 +108,90 @@ function select(event) {
   void processQueue()
 }
 
-async function upload(row) {
-  if (!props.verified || !props.targetId || !row.result || row.receipt || sending.value) return
-  if (isCover.value && (cover.value === undefined || coverError.value || loadingCover.value)) return
-  if (isCover.value && cover.value && !window.confirm('確定更換共用主圖？新主圖儲存成功後會永久刪除原圖。')) return
-  sending.value = true
-  notice.value = ''
+async function transfer(row, id) {
   row.transfer = new AbortController()
   row.message = '正在申請上傳…'
   row.failed = false
   row.percent = 0
   try {
     row.receipt = await transferPhoto({
-      kind: props.kind, id: props.targetId, photo: row.result, signal: row.transfer.signal,
+      kind: props.kind, id, photo: row.result, signal: row.transfer.signal,
       onProgress(version, percent) {
         row.percent = percent
         row.message = (version === 'display' ? '顯示圖' : '縮圖') + '上傳中 ' + percent + '%'
       }
     })
-    if (isCover.value) {
-      row.transfer.signal.throwIfAborted()
-      confirming.value = true
-      row.message = '正在確認地點主圖…'
-      await favorites.changeCover(props.targetId, 'save', row.receipt.upload_id)
-      remove(row)
-      notice.value = '已儲存地點主圖。'
-    } else {
-      row.message = '兩版已傳至 R2，尚未儲存。'
-    }
+    row.message = '已上傳，等待確認…'
   } catch (error) {
     row.failed = true
     row.message = row.transfer.signal.aborted ? '已取消，未儲存。' : error.message
-    if (confirming.value) {
-      coverError.value = error.message
-      row.message = ''
-      row.receipt = null
-    }
+  } finally {
+    row.transfer = null
+  }
+}
+
+async function upload(row) {
+  if (!props.verified || !props.targetId || !row.result || row.receipt || sending.value) return
+  if (!isCover.value || cover.value === undefined || coverError.value || loadingCover.value) return
+  if (cover.value && !window.confirm('確定更換共用主圖？新主圖儲存成功後會永久刪除原圖。')) return
+  sending.value = true
+  notice.value = ''
+  try {
+    await transfer(row, props.targetId)
+    if (disposed || !row.receipt) return
+    confirming.value = true
+    row.message = '正在確認地點主圖…'
+    await favorites.changeCover(props.targetId, 'save', row.receipt.upload_id)
+    remove(row)
+    notice.value = '已儲存地點主圖。'
+  } catch (error) {
+    coverError.value = error.message
+    row.message = ''
+    row.receipt = null
   } finally {
     confirming.value = false
-    row.transfer = null
+    sending.value = false
+  }
+}
+
+async function uploadCheckIn(id, token) {
+  if (disposed || sending.value || uncertain.value || !props.verified || !token || token !== getPartnerToken()) return false
+  sending.value = true
+  notice.value = ''
+  const ready = []
+  try {
+    const existing = 3 - props.limit + rows.value.filter(row => row.saved).length
+    for (const row of rows.value) {
+      if (disposed || token !== getPartnerToken()) return false
+      if (row.saved || !row.result) continue
+      await transfer(row, id)
+      if (row.receipt) ready.push(row)
+    }
+    if (disposed || token !== getPartnerToken()) return false
+    if (ready.length) {
+      confirming.value = true
+      try {
+        await completeCheckInPhotos(id, ready.map(row => row.receipt), existing)
+      } catch (error) {
+        // 若完成請求可能已生效，不重新送出，避免重複建立照片。
+        uncertain.value = !(error.status >= 400 && error.status < 500 && error.status !== 408)
+        for (const row of ready) {
+          row.failed = true
+          row.receipt = null
+          row.message = uncertain.value ? '儲存結果待確認' : '照片未儲存（HTTP ' + error.status + '）'
+        }
+        return false
+      }
+      if (disposed || token !== getPartnerToken()) return false
+      for (const row of ready) {
+        row.saved = true
+        row.message = '已儲存'
+        row.receipt = null
+      }
+    }
+    return !pending.value
+  } finally {
+    confirming.value = false
     sending.value = false
   }
 }
@@ -152,7 +206,7 @@ function describe({ width, height, file_size }) {
     <header>
       <strong>{{ label }} {{ rows.length }}/{{ limit }}</strong>
       <input ref="input" hidden type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" :multiple="limit > 1" @change="select">
-      <button type="button" :disabled="rows.length >= limit || sending" @click="input.click()">＋ 選照片</button>
+      <button type="button" :disabled="rows.length >= limit || sending || locked || uncertain" @click="input.click()">＋ 選照片</button>
     </header>
     <template v-if="isCover">
       <div v-if="cover" class="current">
@@ -163,8 +217,8 @@ function describe({ width, height, file_size }) {
       <p v-else-if="loadingCover || cover === undefined">正在確認目前的主圖…</p>
       <p v-else>{{ cover ? '選好照片後按「更換主圖」，原圖會保留至儲存成功。' : '尚無主圖。選好照片後按「新增主圖」，兩位成員都能看到。' }}</p>
     </template>
-    <p v-else-if="targetId">選圖只在本機預覽。直傳測試會將兩份圖片送到 R2，不會建立打卡照片紀錄。移除只清除預覽。</p>
-    <p v-else>僅本機預覽，不會上傳或儲存。離開後清除。</p>
+    <p v-else>每次打卡最多 3 張。先儲存打卡，再依選取順序上傳照片。</p>
+    <p v-if="!isCover && invalidCount" role="alert">有 {{ invalidCount }} 張無法處理，儲存時將略過。</p>
     <p v-if="notice" role="alert">{{ notice }}</p>
     <div aria-live="polite">
       <div v-for="row in rows" :key="row.id" class="photo-row">
@@ -179,12 +233,12 @@ function describe({ width, height, file_size }) {
           <span v-else>{{ row.name }} · {{ row.status }}</span>
         </div>
         <button v-if="row.transfer" :disabled="confirming" type="button" @click="row.transfer.abort()">取消</button>
-        <button v-else type="button" :aria-label="'移除 ' + row.name" @click="remove(row)">移除</button>
-        <div v-if="targetId && row.result" class="transfer">
+        <button v-else-if="!row.saved && !uncertain" :disabled="sending || locked" type="button" :aria-label="'移除 ' + row.name" @click="remove(row)">移除</button>
+        <div v-if="row.result && (isCover || row.message)" class="transfer">
           <span v-if="row.message" :role="row.failed ? 'alert' : 'status'">{{ row.message }}</span>
           <progress v-if="row.transfer" :value="row.percent" max="100" aria-label="上傳進度"></progress>
-          <button v-else-if="!row.receipt" type="button" :disabled="!verified || sending || (isCover && (cover === undefined || loadingCover || !!coverError))" @click="upload(row)">
-            {{ !verified ? '等待登入確認' : isCover ? (cover ? '更換主圖' : '新增主圖') : row.failed ? '重新申請並直傳' : '直傳 R2 測試' }}
+          <button v-else-if="isCover && !row.receipt && !confirming" type="button" :disabled="!verified || sending || (isCover && (cover === undefined || loadingCover || !!coverError))" @click="upload(row)">
+            {{ !verified ? '等待登入確認' : cover ? '更換主圖' : '新增主圖' }}
           </button>
         </div>
       </div>

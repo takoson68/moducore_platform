@@ -37,7 +37,7 @@ export async function createCheckIn(fields) {
     method: 'POST',
     body: JSON.stringify(fields)
   })
-  return payload?.data || null
+  return payload?.data?.check_in ?? payload?.check_in ?? payload?.data ?? null
 }
 
 export async function updateCheckIn(checkInId, fields) {

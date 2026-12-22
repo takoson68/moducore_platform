@@ -923,7 +923,25 @@ async function removeComment(comment) {
   }
 }
 
+const checkInPicker = ref(null)
+const savedCheckIn = ref(null)
+const checkInMessage = ref('')
+
+function resetCheckInForm() {
+  savedCheckIn.value = null
+  checkInMessage.value = ''
+  isCreatingCheckIn.value = false
+  editingCheckInId.value = null
+}
+
+watch([selectedFavoriteId, activeMember, activeTab], resetCheckInForm, { flush: 'sync' })
+
+watch(favoriteDetailTab, tab => {
+  if (tab !== 'checkins' && savedCheckIn.value) void finishCheckInForm()
+})
+
 function beginCheckIn() {
+  resetCheckInForm()
   favoriteDetailTab.value = 'checkins'
   const now = localDateParts()
   isCreatingCheckIn.value = true
@@ -938,41 +956,77 @@ const remainingPhotoSlots = computed(() => {
 })
 
 function beginEditCheckIn(checkIn) {
+  if (checkIn.user?.id !== activePartnerUser.value?.id || !activePartnerUser.value) return
+  resetCheckInForm()
   isCreatingCheckIn.value = true
   editingCheckInId.value = checkIn.id
   checkInDraft.value = {
     mode: 'backfill',
     visitedDate: checkIn.visited_date,
     visitedTime: checkIn.visited_time || '',
-    timezone: checkIn.timezone,
+    timezone: checkIn.timezone || currentTimezone(),
     rating: checkIn.personal_rating === null ? '' : Math.round(Number(checkIn.personal_rating)),
     comment: checkIn.comment || ''
   }
 }
 
+async function finishCheckInForm() {
+  const placeId = selectedFavoriteId.value
+  const saved = savedCheckIn.value
+  const skipped = checkInPicker.value?.invalidCount || 0
+  resetCheckInForm()
+  if (!saved || !placeId) return
+  await Promise.all([loadPlaceActivity(placeId), favoriteStore.hydrate({ force: true })])
+  if (selectedFavoriteId.value === placeId) showLocationMessage(skipped ? '打卡已儲存，已略過 ' + skipped + ' 張無法處理的照片。' : '打卡已儲存。')
+}
+
 async function saveCheckIn() {
   if (!canWriteFavorites()) return
   const placeId = selectedFavoriteId.value
-  if (!placeId || activitySaving.value) return
+  const picker = checkInPicker.value
+  const token = getPartnerToken()
+  if (!placeId || activitySaving.value || picker?.processing || picker?.uncertain || !token) return
+  if (savedCheckIn.value && (!Number.isSafeInteger(savedCheckIn.value.id) || savedCheckIn.value.id <= 0)) return
+  const current = () => selectedFavoriteId.value === placeId && isCreatingCheckIn.value &&
+    picker === checkInPicker.value && token === getPartnerToken()
   activitySaving.value = true
-  activityError.value = ''
-  const rating = checkInDraft.value.rating === '' ? null : Math.round(Number(checkInDraft.value.rating))
-  const fields = {
-    visited_date: checkInDraft.value.visitedDate,
-    visited_time: checkInDraft.value.visitedTime || null,
-    timezone: checkInDraft.value.timezone || currentTimezone(),
-    personal_rating: rating,
-    comment: checkInDraft.value.comment.trim() || null
-  }
+  checkInMessage.value = ''
   try {
-    if (editingCheckInId.value) await updateCheckIn(editingCheckInId.value, fields)
-    else await createCheckIn({ place_id: placeId, mode: checkInDraft.value.mode, ...fields })
-    isCreatingCheckIn.value = false
-    editingCheckInId.value = null
-    await Promise.all([loadPlaceActivity(placeId), favoriteStore.hydrate({ force: true })])
-    showLocationMessage('打卡已儲存。')
+    // 一旦文字成功便只沿用該次打卡 ID，即使照片全部失敗也不重送文字。
+    if (!savedCheckIn.value) {
+      const draft = checkInDraft.value
+      const fields = {
+        visited_date: draft.visitedDate,
+        visited_time: draft.visitedTime || null,
+        timezone: draft.timezone,
+        personal_rating: draft.rating === '' ? null : Math.round(Number(draft.rating)),
+        comment: draft.comment.trim() || null
+      }
+      const editing = editingCheckInId.value
+      const result = editing
+        ? await updateCheckIn(editing, fields)
+        : await createCheckIn({ place_id: placeId, mode: draft.mode, ...fields })
+      if (!current()) return
+      const id = Number(editing || result?.id)
+      savedCheckIn.value = { id }
+      if (picker?.hasPhotos && (!Number.isSafeInteger(id) || id <= 0)) {
+        checkInMessage.value = '未取得打卡編號，沒有上傳照片。請先返回清單確認打卡。'
+        return
+      }
+    }
+    if (picker?.hasPhotos) {
+      const complete = await picker.uploadCheckIn(savedCheckIn.value.id, token)
+      if (!current()) return
+      if (!complete) {
+        checkInMessage.value = picker.uncertain
+          ? '打卡已儲存，照片結果尚未確認。請返回清單核對張數。'
+          : '打卡已儲存。可重試未完成的照片，或直接返回清單。'
+        return
+      }
+    }
+    await finishCheckInForm()
   } catch (error) {
-    activityError.value = error?.message || '打卡儲存失敗。'
+    if (current()) checkInMessage.value = savedCheckIn.value ? '打卡已儲存，照片未完成。' : error?.message || '打卡儲存失敗。'
   } finally {
     activitySaving.value = false
   }
@@ -2034,9 +2088,9 @@ main.map-home
             button.recommend-close(type="button" @click="isRecommendPickerOpen = false") 關閉
 
         nav.favorite-detail-tabs(role="tablist" aria-label="地點內容")
-          button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'info'" :class="{ active: favoriteDetailTab === 'info' }" @click="favoriteDetailTab = 'info'") 資訊
-          button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'checkins'" :class="{ active: favoriteDetailTab === 'checkins' }" @click="favoriteDetailTab = 'checkins'") 打卡
-          button(type="button" role="tab" :aria-selected="favoriteDetailTab === 'comments'" :class="{ active: favoriteDetailTab === 'comments' }" @click="favoriteDetailTab = 'comments'") 留言
+          button(type="button" role="tab" :disabled="activitySaving" :aria-selected="favoriteDetailTab === 'info'" :class="{ active: favoriteDetailTab === 'info' }" @click="favoriteDetailTab = 'info'") 資訊
+          button(type="button" role="tab" :disabled="activitySaving" :aria-selected="favoriteDetailTab === 'checkins'" :class="{ active: favoriteDetailTab === 'checkins' }" @click="favoriteDetailTab = 'checkins'") 打卡
+          button(type="button" role="tab" :disabled="activitySaving" :aria-selected="favoriteDetailTab === 'comments'" :class="{ active: favoriteDetailTab === 'comments' }" @click="favoriteDetailTab = 'comments'") 留言
 
         .favorite-detail-panel(v-if="!activityLoading && !activityError && favoriteDetailTab === 'info'")
           PhotoPicker(:key="[selectedFavorite.id, activeMember?.id, activeTab].join('-')" label="地點主圖" :limit="1" kind="place" :target-id="selectedFavorite.id" :verified="favoriteSessionReady")
@@ -2083,42 +2137,45 @@ main.map-home
         .favorite-detail-panel.checkin-panel(v-if="!activityLoading && !activityError && favoriteDetailTab === 'checkins'")
           form.mock-checkin-form(v-if="isCreatingCheckIn" @submit.prevent="saveCheckIn")
             .mock-form-heading
-              strong {{ editingCheckInId ? '編輯打卡' : '新增打卡' }}
-              button(type="button" aria-label="取消打卡編輯" @click="isCreatingCheckIn = false; editingCheckInId = null") ×
-            label.mock-field-label(v-if="!editingCheckInId")
-              | 打卡方式
-              select(v-model="checkInDraft.mode")
-                option(value="realtime") 現在打卡
-                option(value="backfill") 補登打卡
-            .checkin-date-fields(v-if="checkInDraft.mode === 'backfill' || editingCheckInId")
+              strong {{ savedCheckIn ? '打卡已儲存' : editingCheckInId ? '編輯打卡' : '新增打卡' }}
+              button(type="button" :disabled="activitySaving" @click="finishCheckInForm") {{ savedCheckIn ? '返回清單' : '取消' }}
+            fieldset.checkin-fields(v-if="!savedCheckIn" :disabled="activitySaving")
+              label.mock-field-label(v-if="!editingCheckInId")
+                | 打卡方式
+                select(v-model="checkInDraft.mode")
+                  option(value="realtime") 現在打卡
+                  option(value="backfill") 補登打卡
+              .checkin-date-fields(v-if="checkInDraft.mode === 'backfill' || editingCheckInId")
+                label.mock-field-label
+                  | 造訪日期
+                  input(v-model="checkInDraft.visitedDate" type="date" required)
+                label.mock-field-label
+                  | 造訪時間（可留空）
+                  input(v-model="checkInDraft.visitedTime" type="time" step="1")
               label.mock-field-label
-                | 造訪日期
-                input(v-model="checkInDraft.visitedDate" type="date" required)
-              label.mock-field-label
-                | 造訪時間（可留空）
-                input(v-model="checkInDraft.visitedTime" type="time" step="1")
-            label.mock-field-label
-              | 時區
-              input(v-model="checkInDraft.timezone" type="text" required placeholder="Asia/Taipei")
-            .mock-field-label
-              span 這次評幾分？
-              small.rating-hint 有評分才算吃過；只打卡沒評分的店仍可放在新店探索
-              .rating-picker(role="group" aria-label="選擇整數評分")
-                button(
-                  v-for="rating in 5"
-                  :key="rating"
-                  type="button"
-                  :aria-label="`${rating} 分`"
-                  :aria-pressed="Number(checkInDraft.rating) === rating"
-                  :class="{ selected: Number(checkInDraft.rating) >= rating }"
-                  @click="checkInDraft.rating = rating"
-                )
-                  img(:src="ratingIconForAvatarCode(activePartnerUser?.avatar_code)" alt="")
-            label.mock-field-label(for="mock-checkin-note") 留下這次的心得
-            textarea#mock-checkin-note(v-model="checkInDraft.comment" rows="3" maxlength="2000" placeholder="例如：餐點、氣氛或下次想試的菜色…")
-            PhotoPicker(v-if="!editingCheckInId" :key="[selectedFavorite.id, activeMember?.id, activeTab].join('-')" label="打卡照片" :limit="3")
-            PhotoPicker(v-else-if="remainingPhotoSlots" :key="[editingCheckInId, activeMember?.id, activeTab].join('-')" label="打卡照片" :limit="remainingPhotoSlots" kind="checkIn" :target-id="editingCheckInId" :verified="favoriteSessionReady")
-            button.mock-save-button(type="submit" :disabled="activitySaving") {{ activitySaving ? '儲存中…' : '儲存打卡' }}
+                | 時區
+                input(v-model="checkInDraft.timezone" type="text" required placeholder="Asia/Taipei")
+              .mock-field-label
+                span 這次評幾分？
+                small.rating-hint 有評分才算吃過；只打卡沒評分的店仍可放在新店探索
+                .rating-picker(role="group" aria-label="選擇整數評分")
+                  button(
+                    v-for="rating in 5"
+                    :key="rating"
+                    type="button"
+                    :aria-label="`${rating} 分`"
+                    :aria-pressed="Number(checkInDraft.rating) === rating"
+                    :class="{ selected: Number(checkInDraft.rating) >= rating }"
+                    @click="checkInDraft.rating = rating"
+                  )
+                    img(:src="ratingIconForAvatarCode(activePartnerUser?.avatar_code)" alt="")
+              label.mock-field-label(for="mock-checkin-note") 留下這次的心得
+              textarea#mock-checkin-note(v-model="checkInDraft.comment" rows="3" maxlength="2000" placeholder="例如：餐點、氣氛或下次想試的菜色…")
+            PhotoPicker(v-if="!editingCheckInId || remainingPhotoSlots" ref="checkInPicker" label="打卡照片" kind="checkIn" :limit="editingCheckInId ? remainingPhotoSlots : 3" :verified="favoriteSessionReady" :locked="activitySaving || !!savedCheckIn")
+            p(v-else) 目前無法追加照片，請確認照片數量及打卡權限。
+            p(v-if="checkInMessage" role="status") {{ checkInMessage }}
+            button.mock-save-button(v-if="!savedCheckIn || (savedCheckIn.id > 0 && checkInPicker?.pending && !checkInPicker?.uncertain)" type="submit" :disabled="activitySaving || checkInPicker?.processing")
+              | {{ activitySaving ? (savedCheckIn ? '照片上傳中…' : '儲存中…') : checkInPicker?.processing ? '處理照片中…' : savedCheckIn ? '重試未完成照片' : '儲存打卡' }}
           template(v-else)
             .checkin-record(v-for="checkin in selectedCheckIns" :key="checkin.id")
               .checkin-avatar(aria-hidden="true")
@@ -2138,7 +2195,8 @@ main.map-home
                     span.rating-character-fill
                       img(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
                 p {{ checkin.comment || '這次到訪沒有留下文字心得。' }}
-                .record-actions(v-if="checkin.user?.id === activePartnerUser?.id")
+                span(v-if="checkin.photo_count > 0") 照片 {{ checkin.photo_count }} 張
+                .record-actions(v-if="activePartnerUser && checkin.user?.id === activePartnerUser.id")
                   button(type="button" @click="beginEditCheckIn(checkin)") 編輯
                   button(type="button" @click="removeCheckIn(checkin)") 刪除
             p.activity-empty(v-if="!selectedCheckIns.length") 還沒有打卡紀錄。
@@ -3063,6 +3121,14 @@ main.map-home
   padding: 11px
   border-radius: 13px
   background: #f6f5f0
+
+.checkin-fields
+  display: grid
+  min-width: 0
+  gap: 9px
+  padding: 0
+  border: 0
+  margin: 0
 
 .mock-form-heading
   display: flex

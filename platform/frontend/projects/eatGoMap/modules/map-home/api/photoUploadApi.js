@@ -118,3 +118,16 @@ export function saveCover(id, uploadId) {
 export function deleteCover(id) {
   return requestPartnerApi(`/places/${id}/cover-photo`, { method: 'DELETE', signal: AbortSignal.timeout(30000) })
 }
+
+// 同一輪只提交兩版都成功的照片。先前已儲存的照片保留原位。
+export async function completeCheckInPhotos(id, receipts, existing = 0) {
+  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isInteger(existing) || existing < 0 ||
+      !receipts.length || existing + receipts.length > 3) throw new Error('請確認打卡編號及照片數量。')
+  const uploads = receipts.map(({ upload_id }, index) => ({ upload_id, sort_order: existing + index + 1 }))
+  if (uploads.some(item => !item.upload_id?.trim()) || new Set(uploads.map(item => item.upload_id)).size !== uploads.length) {
+    throw new Error('照片上傳識別碼缺漏或重複。')
+  }
+  return requestPartnerApi(`/check-ins/${id}/photos`, {
+    method: 'POST', body: JSON.stringify({ uploads }), signal: AbortSignal.timeout(30000)
+  })
+}

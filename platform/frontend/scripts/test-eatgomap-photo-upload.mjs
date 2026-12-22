@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 // 只載入實際 API 模組。測試全程攔截 Laravel 與 R2，不使用站台憑證。
 const server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true } })
 after(() => server.close())
-const { transferPhoto, readCover, fetchCover, saveCover, deleteCover } = await server.ssrLoadModule('/projects/eatGoMap/modules/map-home/api/photoUploadApi.js')
+const { transferPhoto, completeCheckInPhotos, readCover, fetchCover, saveCover, deleteCover } = await server.ssrLoadModule('/projects/eatGoMap/modules/map-home/api/photoUploadApi.js')
 const display = new Blob(['full'], { type: 'image/jpeg' })
 const thumbnail = new Blob(['sm'], { type: 'image/jpeg' })
 const metadata = {
@@ -121,4 +121,30 @@ test('單筆地點讀取只投影主圖縮圖及期限，區分缺欄位與明�
   assert.equal(readCover({ cover_photo: null }), null)
   assert.equal(readCover({}), undefined)
   await assert.rejects(fetchCover(8), /無法取得/)
+})
+
+test('打卡只提交成功的兩張，跳過中間失敗項並連續排序', async () => {
+  await completeCheckInPhotos(22, [{ upload_id: 'first', etags: {} }, { upload_id: 'third' }])
+  assert.equal(requests.length, 1)
+  assert.ok(requests[0].url.endsWith('/check-ins/22/photos'))
+  assert.equal(requests[0].method, 'POST')
+  assert.equal(requests[0].headers.authorization, 'Bearer mock')
+  assert.deepEqual(requests[0].body, { uploads: [
+    { upload_id: 'first', sort_order: 1 }, { upload_id: 'third', sort_order: 2 }
+  ] })
+})
+
+test('已有兩張的打卡追加一張，不重送建立打卡請求', async () => {
+  await completeCheckInPhotos(22, [{ upload_id: 'retry' }], 2)
+  assert.equal(requests.length, 1)
+  assert.deepEqual(requests[0].body.uploads, [{ upload_id: 'retry', sort_order: 3 }])
+})
+
+test('照片全部失敗、超額、重複或無打卡編號時，不呼叫完成 API', async () => {
+  const one = { upload_id: 'one' }
+  await assert.rejects(completeCheckInPhotos(22, []))
+  await assert.rejects(completeCheckInPhotos(22, [one], 3))
+  await assert.rejects(completeCheckInPhotos(22, [one, one]))
+  await assert.rejects(completeCheckInPhotos(0, [one]))
+  assert.equal(requests.length, 0)
 })
