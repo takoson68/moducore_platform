@@ -928,7 +928,18 @@ const checkInPicker = ref(null)
 const savedCheckIn = ref(null)
 const checkInMessage = ref('')
 
+// 打卡和照片重試必須沿用開啟表單時的登入身分。
+let checkInFormToken = ''
+
+function discardChangedCheckInSession() {
+  if (!isCreatingCheckIn.value || checkInFormToken === getPartnerToken()) return false
+  resetCheckInForm()
+  showLocationMessage('登入身分已變更，已停止送出。請重新整理並確認打卡紀錄。')
+  return true
+}
+
 function resetCheckInForm() {
+  checkInFormToken = ''
   savedCheckIn.value = null
   checkInMessage.value = ''
   isCreatingCheckIn.value = false
@@ -945,6 +956,7 @@ function beginCheckIn() {
   resetCheckInForm()
   favoriteDetailTab.value = 'checkins'
   const now = localDateParts()
+  checkInFormToken = getPartnerToken()
   isCreatingCheckIn.value = true
   editingCheckInId.value = null
   checkInDraft.value = { mode: 'realtime', ...now, timezone: currentTimezone(), rating: '', comment: '' }
@@ -959,6 +971,7 @@ const remainingPhotoSlots = computed(() => {
 function beginEditCheckIn(checkIn) {
   if (checkIn.user?.id !== activePartnerUser.value?.id || !activePartnerUser.value) return
   resetCheckInForm()
+  checkInFormToken = getPartnerToken()
   isCreatingCheckIn.value = true
   editingCheckInId.value = checkIn.id
   checkInDraft.value = {
@@ -982,7 +995,7 @@ async function finishCheckInForm() {
 }
 
 async function saveCheckIn() {
-  if (!canWriteFavorites()) return
+  if (discardChangedCheckInSession() || !canWriteFavorites()) return
   const placeId = selectedFavoriteId.value
   const picker = checkInPicker.value
   const token = getPartnerToken()
@@ -1029,6 +1042,7 @@ async function saveCheckIn() {
   } catch (error) {
     if (current()) checkInMessage.value = savedCheckIn.value ? '打卡已儲存，照片未完成。' : error?.message || '打卡儲存失敗。'
   } finally {
+    discardChangedCheckInSession()
     activitySaving.value = false
   }
 }
@@ -1697,6 +1711,7 @@ watch([visiblePlaces, selectedPlaceId], () => {
 })
 
 onMounted(async () => {
+  window.addEventListener('storage', discardChangedCheckInSession)
   const reopenMemberPicker = window.sessionStorage.getItem(reopenMemberPickerKey) === '1'
   window.sessionStorage.removeItem(reopenMemberPickerKey)
   if (reopenMemberPicker && refreshQueryKey in route.query) {
@@ -1783,6 +1798,7 @@ async function initializeMap() {
 }
 
 onUnmounted(() => {
+  window.removeEventListener('storage', discardChangedCheckInSession)
   favoritePageMounted = false
   document.removeEventListener('visibilitychange', handleFavoriteVisibilityChange)
   stopFavoriteForegroundSync()
