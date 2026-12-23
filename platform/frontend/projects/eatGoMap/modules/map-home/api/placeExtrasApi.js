@@ -1,4 +1,4 @@
-import { getPartnerToken, prepareWebSession } from './partnerApi.js'
+import { getPartnerToken } from './partnerApi.js'
 
 // 共用功能使用合作方 token，開發環境由 Vite 代理到 eatGoMap Worker。
 async function requestWorker(path, options = {}) {
@@ -14,12 +14,9 @@ async function requestWorker(path, options = {}) {
   })
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) {
-    // 僅在專用授權缺失時背景補建。使用者寫入不自動重送。
-    if (response.status === 428 && payload?.error?.code === 'WEB_SESSION_REQUIRED' && token === getPartnerToken()) {
-      prepareWebSession(token)
-    }
     const error = new Error(payload?.error?.message || `eatGoMap API 請求失敗（HTTP ${response.status}）`)
     error.status = response.status
+    error.code = payload?.error?.code
     throw error
   }
   return payload

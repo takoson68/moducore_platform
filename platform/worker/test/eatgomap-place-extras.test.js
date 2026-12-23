@@ -16,7 +16,7 @@ let partnerDown = false
 function publicDns() {
   return Response.json({ Status: 0, Answer: [{ type: 1, data: '104.21.63.82' }] })
 }
-function partner(request) {
+async function partner(request) {
   if (request.url === 'https://www.threads.com/share/abc') return new Response('<meta property="og:title" content="網站原標題"><meta property="og:description" content="分享文章"><meta name="twitter:image:src" content="/map.jpg">', { headers: { 'content-type': 'text/html' } })
   if (request.url.startsWith('https://cloudflare-dns.com/')) return publicDns()
   const url = new URL(request.url)
@@ -24,6 +24,11 @@ function partner(request) {
   const authorization = request.headers.get('authorization')
   if (url.origin === new URL(partnerBase).origin) partnerCalls.push(`${url.pathname} ${authorization}`)
   if (partnerDown) return new Response('down', { status: 503 })
+  if (url.pathname === '/api/v1/auth/tokens') {
+    const { avatar_code, device_name } = await request.json()
+    const token = device_name === 'session-test' ? 'token-web-session' : 'token-' + avatar_code
+    return Response.json({ data: { token, user: users['Bearer ' + token] } }, { status: 201 })
+  }
   if (!users[authorization]) return Response.json({ message: 'Unauthenticated.' }, { status: 401 })
   if (url.pathname === '/api/v1/me') return Response.json({ data: users[authorization] })
   // 打卡查詢：Tako（user 1）在 Place 30 有評分打卡（吃過）、在 Place 31 只打卡沒評分；其餘皆無
@@ -65,11 +70,15 @@ before(async () => {
     await db.batch(statements.map(statement => db.prepare(statement)))
   }
   for (const token of ['token-tako', 'token-julie']) {
-    assert.equal((await call('/api/eatgomap/web-session', { method: 'POST', token })).status, 200)
+    assert.equal((await signIn(token.slice(6))).status, 201)
   }
 })
 
 after(async () => { await Promise.all([mf?.dispose(), otherMf?.dispose()]) })
+
+function signIn(avatar_code, device_name = 'test') {
+  return call('/api/eatgomap/member-login', { method: 'POST', body: { avatar_code, device_name } })
+}
 
 function call(path, { method = 'GET', body, token } = {}, worker = mf) {
   const headers = {}
@@ -422,8 +431,11 @@ test('網路收集跨請求驗證：合作方休眠可讀，過期、撤銷與�
   users['Bearer ' + token] = users['Bearer token-tako']
   const session = '/api/eatgomap/web-session'
   const links = '/api/eatgomap/web-links'
-  assert.equal((await call(session, { method: 'POST' })).status, 401)
-  assert.equal((await call(session, { method: 'POST', token })).status, 200)
+  partnerCalls = []
+  assert.equal((await signIn('unknown')).status, 400)
+  assert.equal((await signIn('tako', 'session-test')).status, 201)
+  assert.equal(partnerCalls.length, 1)
+  assert.match(partnerCalls[0], /^\/api\/v1\/auth\/tokens /)
   partnerDown = true
   partnerCalls = []
   try {
@@ -438,18 +450,19 @@ test('網路收集跨請求驗證：合作方休眠可讀，過期、撤銷與�
     assert.equal((await call(links + '/intent?id=' + id, { method: 'PUT', token, body: { intent_level: 1 } })).status, 200)
     assert.equal((await call(links + '/preview?id=' + id, { method: 'POST', token })).status, 200)
     assert.equal((await call(links + '?id=' + id, { method: 'DELETE', token })).status, 200)
-    assert.equal((await call(links, { token: 'unverified' })).status, 428)
+    assert.equal((await call(links, { token: 'unverified' })).status, 409)
     const sessionKey = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('Bearer ' + token))
     const key = Buffer.from(sessionKey).toString('hex')
     const row = await db.prepare('SELECT expires_at FROM eatgomap_web_sessions WHERE token_hash = ?').bind(key).first()
-    assert.ok(row.expires_at > Date.now() + 24 * 60 * 60 * 1000)
-    await db.prepare('UPDATE eatgomap_web_sessions SET expires_at = 0 WHERE token_hash = ?').bind(key).run()
-    assert.equal((await call(links, { token })).status, 428)
-    assert.equal((await call(links, { token, method: 'DELETE' })).status, 428)
-    assert.equal(partnerCalls.length, 0)
-    partnerDown = false
-    assert.equal((await call(session, { method: 'POST', token })).status, 200)
+    assert.equal(row.expires_at, Number.MAX_SAFE_INTEGER)
+    await db.prepare('UPDATE eatgomap_web_sessions SET expires_at = ? WHERE token_hash = ?').bind(Date.now() + 60000, key).run()
     assert.equal((await call(links, { token })).status, 200)
+    assert.equal((await db.prepare('SELECT expires_at FROM eatgomap_web_sessions WHERE token_hash = ?').bind(key).first()).expires_at, Number.MAX_SAFE_INTEGER)
+    await db.prepare('UPDATE eatgomap_web_sessions SET expires_at = 0 WHERE token_hash = ?').bind(key).run()
+    assert.equal((await call(links, { token })).status, 409)
+    assert.equal((await call(links, { token, method: 'DELETE' })).status, 409)
+    assert.equal(partnerCalls.length, 0)
+    assert.equal((await call(session, { method: 'POST', token })).status, 405)
     assert.equal((await call(session, { method: 'DELETE', token })).status, 200)
     assert.equal((await call(links, { token })).status, 401)
   } finally {

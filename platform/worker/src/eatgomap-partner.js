@@ -1,4 +1,4 @@
-import { HttpError } from './response.js'
+import { HttpError, json, readJson } from './response.js'
 
 // eatGoMap 與合作方 API 的共用工具：以使用者自己的合作方 token 確認身分、查詢地點。
 // 我們的 Worker 不保存合作方 token；身分快取只以 token 的 SHA-256 雜湊作為 key。
@@ -118,48 +118,62 @@ export async function hasPartnerUserRated(request, env, placeId, userId, fetchIm
   return payload.data.some(checkIn => checkIn?.personal_rating !== null && checkIn?.personal_rating !== undefined)
 }
 
-// 網路收集專用授權。只在登入或背景恢復時建立，讀寫不延長效期。
-const WEB_SESSION_MS = 7 * 24 * 60 * 60 * 1000
+// 與瀏覽器登入一同建立和撤銷。沿用既有 D1 欄位，不再用七天計時器要求補驗。
+const LOGIN_LIFETIME = Number.MAX_SAFE_INTEGER
 
 function revokedWebSession() {
   return new HttpError(401, 'PARTNER_AUTH_INVALID', 'EatGoMap 登入已失效。')
 }
 
-async function webIdentity(env, key, now) {
-  const row = await env.DB.prepare('SELECT user_id FROM eatgomap_web_sessions WHERE token_hash = ? AND expires_at > ?')
-    .bind(key, now).first()
-  if (row && !row.user_id) throw revokedWebSession()
-  return row
+// 只轉送固定的登入端點。會員編號及新憑證必須來自同一次合作方登入回應。
+export async function loginEatGoMapMember(request, env) {
+  const { avatar_code, device_name } = await readJson(request)
+  if (!['tako', 'julie'].includes(avatar_code) || typeof device_name !== 'string' || !device_name.trim() || device_name.length > 128) {
+    throw new HttpError(400, 'INVALID_MEMBER', '請重新選擇會員。')
+  }
+  let response
+  try {
+    response = await fetch(partnerApiBase(env) + '/auth/tokens', {
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(60000),
+      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ avatar_code, device_name })
+    })
+  } catch {
+    throw new HttpError(503, 'PARTNER_UNAVAILABLE', '登入服務暫時無法使用。')
+  }
+  if (!response.ok) throw new HttpError(response.status >= 400 ? response.status : 502, 'LOGIN_FAILED', '會員登入失敗，請稍後重試。')
+  const payload = await response.json().catch(() => null)
+  const { token, user } = payload?.data ?? {}
+  if (typeof token !== 'string' || !/^\S+$/.test(token) || user?.avatar_code !== avatar_code ||
+      !Number.isSafeInteger(user.id) || user.id <= 0) {
+    throw new HttpError(502, 'INVALID_LOGIN_RESPONSE', '無法確認登入會員。')
+  }
+  const key = await identityCacheKey('Bearer ' + token)
+  await env.DB.prepare('INSERT INTO eatgomap_web_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .bind(key, user.id, LOGIN_LIFETIME).run()
+  return json({ data: { token, user } }, response.status)
 }
 
-// 所有網路收集端點只查 D1。未完成授權時不轉送請求或信任前端傳來的建立者。
 export async function requireWebUser(request, env) {
   const key = await identityCacheKey(bearerAuthorization(request))
-  const row = await webIdentity(env, key, Date.now())
-  if (!row) throw new HttpError(428, 'WEB_SESSION_REQUIRED', '網路收集尚未取得授權，請稍後重試。')
+  const row = await env.DB.prepare('SELECT user_id, expires_at FROM eatgomap_web_sessions WHERE token_hash = ?')
+    .bind(key).first()
+  if (row && !row.user_id) throw revokedWebSession()
+  if (!row || row.expires_at <= Date.now()) {
+    throw new HttpError(409, 'MEMBER_LOGIN_REQUIRED', '舊版登入紀錄已失效，請重新選擇一次會員。')
+  }
+  // 僅接續仍有效的舊版登入，不恢復過期或已撤銷的紀錄。
+  if (row.expires_at !== LOGIN_LIFETIME) {
+    const result = await env.DB.prepare('UPDATE eatgomap_web_sessions SET expires_at = ? WHERE token_hash = ? AND user_id = ? AND expires_at > ?')
+      .bind(LOGIN_LIFETIME, key, row.user_id, Date.now()).run()
+    if (!result.meta.changes) throw revokedWebSession()
+  }
   return { id: row.user_id }
-}
-
-export async function prepareWebSession(request, env) {
-  const key = await identityCacheKey(bearerAuthorization(request))
-  const now = Date.now()
-  if (await webIdentity(env, key, now)) return Response.json({ ok: true })
-  const user = await authenticateEatGoMapPartner(request, env, fetch, now, true)
-  if (!user.id) throw new HttpError(502, 'PARTNER_AUTH_INVALID_RESPONSE', '登入驗證回應缺少使用者 id。')
-  const [, , current] = await env.DB.batch([
-    env.DB.prepare('DELETE FROM eatgomap_web_sessions WHERE expires_at <= ?').bind(now),
-    env.DB.prepare('INSERT OR IGNORE INTO eatgomap_web_sessions VALUES (?, ?, ?)').bind(key, user.id, now + WEB_SESSION_MS),
-    env.DB.prepare('SELECT user_id FROM eatgomap_web_sessions WHERE token_hash = ?').bind(key)
-  ])
-  if (current.results[0]?.user_id !== user.id) throw revokedWebSession()
-  return Response.json({ ok: true })
 }
 
 export async function revokeWebSession(request, env) {
   const key = await identityCacheKey(bearerAuthorization(request))
   identityCache.delete(key)
-  // 即使首次建立仍在途中也要保留撤銷紀錄。
-  await env.DB.prepare('INSERT INTO eatgomap_web_sessions VALUES (?, NULL, ?) ON CONFLICT(token_hash) DO UPDATE SET user_id = NULL, expires_at = excluded.expires_at')
-    .bind(key, Date.now() + WEB_SESSION_MS).run()
-  return Response.json({ ok: true })
+  await env.DB.prepare('UPDATE eatgomap_web_sessions SET user_id = NULL WHERE token_hash = ?').bind(key).run()
+  return json({ ok: true })
 }

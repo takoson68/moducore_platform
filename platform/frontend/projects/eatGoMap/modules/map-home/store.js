@@ -269,7 +269,7 @@ export function createEatGoMapWebLinkStore() {
       const result = await send()
       commit(store, token, result.items)
     } catch (error) {
-      if (token === getPartnerToken() && [401, 403, 428].includes(error.status)) void store.load()
+      if (token === getPartnerToken() && ([401, 403].includes(error.status) || error.code === 'MEMBER_LOGIN_REQUIRED')) void store.load()
       throw error
     }
   }
@@ -317,7 +317,7 @@ export function createEatGoMapWebLinkStore() {
         }).catch(error => {
           if (current !== version || token !== getPartnerToken()) return
           const denied = [401, 403].includes(error.status)
-          store.set({ ...store.get(), ...(denied ? { items: [], savedAt: 0 } : {}), status: denied ? 'denied' : 'error', error: error.message })
+          store.set({ ...store.get(), ...(denied ? { items: [], savedAt: 0 } : {}), status: denied ? 'denied' : error.code === 'MEMBER_LOGIN_REQUIRED' ? 'reselect' : 'error', error: error.message })
           if (denied) {
             version++
             saving = saving.then(() => world.iDB.remove(record)).catch(() => {})

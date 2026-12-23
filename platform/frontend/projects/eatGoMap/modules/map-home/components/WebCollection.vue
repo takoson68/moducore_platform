@@ -7,6 +7,7 @@ import { eatGoMapMembers } from '../store.js'
 import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
+defineEmits(['reselect'])
 const initialToken = getPartnerToken()
 const changed = ref(false)
 const writable = computed(() => !changed.value && store.state.status === 'ready')
@@ -210,7 +211,10 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
         option(v-for="level in levels" :key="level.value" :value="String(level.value)") {{ level.label }}
   small.web-sync(v-if="!writable && store.state.savedAt" role="status") 上次同步 {{ new Date(store.state.savedAt).toLocaleString('zh-TW') }}
   p.web-empty(v-else-if="!store.state.items.length && ['idle', 'loading'].includes(store.state.status)") 正在載入網路收集…
-  p.web-error(v-if="['error', 'denied'].includes(store.state.status)" role="alert")
+  p.web-error(v-if="store.state.status === 'reselect'" role="status")
+    span {{ store.state.error }}
+    button.web-retry(type="button" @click="$emit('reselect')") 選擇會員
+  p.web-error(v-else-if="['error', 'denied'].includes(store.state.status)" role="alert")
     span {{ store.state.error }}
     button.web-retry(type="button" @click="store.load()") 重試
   p.web-empty(v-else-if="writable && !store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
