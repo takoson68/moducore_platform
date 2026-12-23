@@ -1,13 +1,23 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import world from '@/world.js'
+import { getPartnerToken } from '../api/partnerApi.js'
 import MemberAvatar from './MemberAvatar.vue'
 import { eatGoMapMembers } from '../store.js'
 import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
-const props = defineProps({ verified: Boolean })
-const writable = computed(() => props.verified && store.state.status === 'ready')
+const initialToken = getPartnerToken()
+const changed = ref(false)
+const writable = computed(() => !changed.value && store.state.status === 'ready')
+
+function checkSession() {
+  if (initialToken === getPartnerToken()) return
+  changed.value = true
+  draft.value = null
+  url.value = ''
+  window.clearTimeout(timer)
+}
 const extras = world.store('eatGoMapPlaceExtrasStore')
 // 直接進入收藏頁時，使用者清單可能尚未載入。沿用已核對的兩位合作方會員編號。
 const knownCreators = { 1: 'tako', 2: 'julie' }
@@ -59,31 +69,29 @@ let timer
 let failures = 0
 function resume() {
   window.clearTimeout(timer)
-  if (!document.hidden && props.verified && ['idle', 'error'].includes(store.state.status)) void refresh()
+  if (!changed.value && !document.hidden && ['idle', 'error'].includes(store.state.status)) void refresh()
 }
 watch(() => store.state.status, status => {
   window.clearTimeout(timer)
   if (status === 'ready') failures = 0
+  if (status === 'denied') { draft.value = null; url.value = '' }
   if (status === 'error' && !document.hidden) {
     timer = window.setTimeout(resume, [3000, 10000, 30000, 60000][Math.min(failures++, 3)])
   }
 })
-watch(() => props.verified, verified => {
-  if (!verified) return
-  if (store.state.status === 'ready') void fillPreviews()
-  else if (store.state.status !== 'loading') void refresh()
-})
 onUnmounted(() => {
   closed = true
   window.clearTimeout(timer)
+  window.removeEventListener('storage', checkSession)
   window.removeEventListener('online', resume)
   document.removeEventListener('visibilitychange', resume)
 })
 onMounted(() => {
+  window.addEventListener('storage', checkSession)
   window.addEventListener('online', resume)
   document.addEventListener('visibilitychange', resume)
   void store.loadCached()
-  // Worker 可用既有授權回傳清單，讀取不必等合作方 /me。
+  // 只依網路收集自己的 API 結果開放操作。
   void refresh()
 })
 async function refresh() {
@@ -181,7 +189,8 @@ async function remove(item) {
 </script>
 
 <template lang="pug">
-.web-collection(@click="intentMenuId = null" @keydown.esc="intentMenuId = null; tagPickerOpen = false")
+p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理頁面。
+.web-collection(v-else @click="intentMenuId = null" @keydown.esc="intentMenuId = null; tagPickerOpen = false")
   .web-toolbar
     form.web-add(@submit.prevent="saveUrl")
       svg.web-add-icon(viewBox="0 0 24 24" aria-hidden="true")
@@ -199,9 +208,9 @@ async function remove(item) {
       select(v-model="selectedLevel" aria-label="想吃等級優先排列")
         option(value="") 等級：不限
         option(v-for="level in levels" :key="level.value" :value="String(level.value)") {{ level.label }}
-  p.web-empty(v-if="!writable && store.state.savedAt" role="status") 上次同步 {{ new Date(store.state.savedAt).toLocaleString('zh-TW') }} · {{ store.state.status === 'error' ? '暫時離線，會自動重試' : '同步中，暫時僅供瀏覽' }}
-  p.web-empty(v-else-if="!store.state.items.length && (!verified || ['idle', 'loading'].includes(store.state.status))") 正在載入網路收集…
-  p.web-error(v-if="verified && ['error', 'denied'].includes(store.state.status)" role="alert")
+  small.web-sync(v-if="!writable && store.state.savedAt" role="status") 上次同步 {{ new Date(store.state.savedAt).toLocaleString('zh-TW') }}
+  p.web-empty(v-else-if="!store.state.items.length && ['idle', 'loading'].includes(store.state.status)") 正在載入網路收集…
+  p.web-error(v-if="['error', 'denied'].includes(store.state.status)" role="alert")
     span {{ store.state.error }}
     button.web-retry(type="button" @click="store.load()") 重試
   p.web-empty(v-else-if="writable && !store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
@@ -406,6 +415,12 @@ async function remove(item) {
   border-radius: 10px
   background: #fdeceb
   color: #aa3932
+  font-size: var(--egm-text-12)
+
+.web-sync
+  display: block
+  margin: 6px 2px
+  color: var(--wc-muted)
   font-size: var(--egm-text-12)
 
 .web-empty

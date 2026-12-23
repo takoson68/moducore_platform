@@ -255,6 +255,25 @@ export function createEatGoMapWebLinkStore() {
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
   }
 
+  // 另一個分頁換人後，舊畫面的草稿不得用新會員送出。
+  function currentOwner() {
+    const token = getPartnerToken()
+    if (!token || owner !== token) throw new Error('登入身分已變更，請重新整理網路收集。')
+    return token
+  }
+
+  // 授權在編輯期間改變時只重新查詢，避免自動重送新增或刪除。
+  async function write(store, send) {
+    const token = currentOwner()
+    try {
+      const result = await send()
+      commit(store, token, result.items)
+    } catch (error) {
+      if (token === getPartnerToken() && [401, 403, 428].includes(error.status)) void store.load()
+      throw error
+    }
+  }
+
   function commit(store, token, items) {
     if (!token || token !== getPartnerToken()) return
     if (!Array.isArray(items)) throw new Error('網路收集回應不完整')
@@ -290,6 +309,7 @@ export function createEatGoMapWebLinkStore() {
       async load(store) {
         const token = getPartnerToken()
         if (pending?.token === token && token) return pending.promise
+        if (owner !== token) void store.loadCached()
         const current = version
         store.set({ ...store.get(), status: 'loading', error: '' })
         const promise = listWebLinks().then(result => {
@@ -307,27 +327,19 @@ export function createEatGoMapWebLinkStore() {
         return promise
       },
       async create(store, input) {
-        const token = getPartnerToken()
-        const result = await createWebLink(input)
-        commit(store, token, result.items)
+        return write(store, () => createWebLink(input))
       },
       async update(store, id, input) {
-        const token = getPartnerToken()
-        const result = await updateWebLink(id, input)
-        commit(store, token, result.items)
+        return write(store, () => updateWebLink(id, input))
       },
       async setIntent(store, id, intentLevel) {
-        const token = getPartnerToken()
-        const result = await updateWebLinkIntent(id, intentLevel)
-        commit(store, token, result.items)
+        return write(store, () => updateWebLinkIntent(id, intentLevel))
       },
       async remove(store, id) {
-        const token = getPartnerToken()
-        const result = await deleteWebLink(id)
-        commit(store, token, result.items)
+        return write(store, () => deleteWebLink(id))
       },
       async refreshPreview(store, id, missing = false) {
-        const token = getPartnerToken()
+        const token = currentOwner()
         const result = await refreshWebLinkPreview(id, missing)
         if (missing) {
           const updated = result.items?.find(item => item.id === id)

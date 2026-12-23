@@ -118,23 +118,32 @@ export async function hasPartnerUserRated(request, env, placeId, userId, fetchIm
   return payload.data.some(checkIn => checkIn?.personal_rating !== null && checkIn?.personal_rating !== undefined)
 }
 
-// 網路收集限定的固定期限授權，跨 Worker 實例共用。讀取不延長期限。
-const WEB_SESSION_MS = 60 * 60 * 1000
+// 網路收集專用授權。只在登入或背景恢復時建立，讀寫不延長效期。
+const WEB_SESSION_MS = 7 * 24 * 60 * 60 * 1000
 
 function revokedWebSession() {
   return new HttpError(401, 'PARTNER_AUTH_INVALID', 'EatGoMap 登入已失效。')
 }
 
-export async function requireWebUser(request, env) {
-  const key = await identityCacheKey(bearerAuthorization(request))
-  const now = Date.now()
+async function webIdentity(env, key, now) {
   const row = await env.DB.prepare('SELECT user_id FROM eatgomap_web_sessions WHERE token_hash = ? AND expires_at > ?')
     .bind(key, now).first()
-  if (row) {
-    if (!row.user_id) throw revokedWebSession()
-    return { id: row.user_id }
-  }
+  if (row && !row.user_id) throw revokedWebSession()
+  return row
+}
 
+// 所有網路收集端點只查 D1。未完成授權時不轉送請求或信任前端傳來的建立者。
+export async function requireWebUser(request, env) {
+  const key = await identityCacheKey(bearerAuthorization(request))
+  const row = await webIdentity(env, key, Date.now())
+  if (!row) throw new HttpError(428, 'WEB_SESSION_REQUIRED', '網路收集尚未取得授權，請稍後重試。')
+  return { id: row.user_id }
+}
+
+export async function prepareWebSession(request, env) {
+  const key = await identityCacheKey(bearerAuthorization(request))
+  const now = Date.now()
+  if (await webIdentity(env, key, now)) return Response.json({ ok: true })
   const user = await authenticateEatGoMapPartner(request, env, fetch, now, true)
   if (!user.id) throw new HttpError(502, 'PARTNER_AUTH_INVALID_RESPONSE', '登入驗證回應缺少使用者 id。')
   const [, , current] = await env.DB.batch([
@@ -143,18 +152,14 @@ export async function requireWebUser(request, env) {
     env.DB.prepare('SELECT user_id FROM eatgomap_web_sessions WHERE token_hash = ?').bind(key)
   ])
   if (current.results[0]?.user_id !== user.id) throw revokedWebSession()
-  return user
-}
-
-export async function prepareWebSession(request, env) {
-  await requireWebUser(request, env)
   return Response.json({ ok: true })
 }
 
 export async function revokeWebSession(request, env) {
   const key = await identityCacheKey(bearerAuthorization(request))
   identityCache.delete(key)
-  await env.DB.prepare('UPDATE eatgomap_web_sessions SET user_id = NULL, expires_at = ? WHERE token_hash = ?')
-    .bind(Date.now() + WEB_SESSION_MS, key).run()
+  // 即使首次建立仍在途中也要保留撤銷紀錄。
+  await env.DB.prepare('INSERT INTO eatgomap_web_sessions VALUES (?, NULL, ?) ON CONFLICT(token_hash) DO UPDATE SET user_id = NULL, expires_at = excluded.expires_at')
+    .bind(key, Date.now() + WEB_SESSION_MS).run()
   return Response.json({ ok: true })
 }

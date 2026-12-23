@@ -6,25 +6,17 @@ let preparing = null
 
 // 背景準備網路收集授權，不阻塞會員登入。下次讀取仍會由 Worker 驗證。
 async function webSession(token, method) {
-  if (method === 'DELETE' && preparing?.token === token) await preparing.promise
   return fetch(webSessionUrl, {
     method, headers: { authorization: 'Bearer ' + token },
     signal: AbortSignal.timeout(method === 'DELETE' ? 3000 : 12000)
   }).catch(() => null)
 }
 
-function prepareWebSession(token) {
+export function prepareWebSession(token) {
   if (preparing?.token === token) return
   const pending = { token, promise: webSession(token, 'POST') }
   preparing = pending
   pending.promise.finally(() => { if (preparing === pending) preparing = null })
-}
-
-export async function waitForWebSession() {
-  if (!preparing || preparing.token !== getPartnerToken()) return
-  const response = await preparing.promise
-  if (response?.status === 401) throw Object.assign(new Error('登入已失效，請重新選擇使用者。'), { status: 401 })
-  if (!response?.ok) throw new Error('暫時無法確認登入狀態，請稍後重試。')
 }
 
 function clearPartnerToken() {
@@ -81,10 +73,10 @@ export function getPartnerToken() {
 export async function getPartnerMe() {
   const token = getPartnerToken()
   if (!token) return null
+  prepareWebSession(token)
   try {
     const payload = await request('/me', { token, signal: AbortSignal.timeout(60000) })
     if (token !== getPartnerToken() || !payload?.data?.avatar_code) throw new Error('尚未取得有效的會員資料')
-    prepareWebSession(token)
     return payload.data
   } catch (error) {
     if (error?.status === 401 && token === getPartnerToken()) {

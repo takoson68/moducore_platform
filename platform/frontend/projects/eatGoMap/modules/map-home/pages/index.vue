@@ -1927,7 +1927,7 @@ main.map-home
             :disabled="favoriteListTab !== 'web' && isRefreshingFavorites"
             aria-label="重新整理收藏"
             title="重新整理收藏"
-            @click="!favoriteSessionReady ? restoreFavoriteSession() : favoriteListTab === 'web' ? webLinkStore.load() : synchronizeFavorites('manual')"
+            @click="favoriteListTab === 'web' ? webLinkStore.load() : !favoriteSessionReady ? restoreFavoriteSession() : synchronizeFavorites('manual')"
           ) {{ favoriteListTab !== 'web' && isRefreshingFavorites ? '更新中' : '更新' }}
         IdbBox(
           v-else
@@ -2286,7 +2286,7 @@ main.map-home
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'nearby'" :class="{ selected: favoriteListTab === 'nearby' }" @click="favoriteListTab = 'nearby'") 附近收藏
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'all'" :class="{ selected: favoriteListTab === 'all' }" @click="favoriteListTab = 'all'") 所有收藏
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'web'" :class="{ selected: favoriteListTab === 'web' }" @click="favoriteListTab = 'web'") 網路收集
-      WebCollection(v-if="favoriteListTab === 'web' && !selectingMember && (sessionWaiting || favoriteSessionReady)" :verified="favoriteSessionReady")
+      WebCollection(v-if="favoriteListTab === 'web' && !selectingMember && (sessionWaiting || favoriteSessionReady)" :key="activeMember?.id")
       p.favorites-notice(v-if="favoriteListTab === 'web' && (selectingMember || (!sessionWaiting && !favoriteSessionReady))") {{ selectingMember ? '正在連線…' : '請先選擇使用者以查看網路收集。' }}
       p.favorites-notice(v-if="favoriteListTab !== 'web' && (sessionWaiting || retrying)" role="status") {{ syncNotice }}
       p.favorites-notice(v-else-if="favoriteListTab === 'nearby' && !currentCoordinates") {{ favoriteLocationState === 'loading' ? '正在取得位置，取得後即可從本機收藏篩選附近地點…' : '無法取得位置，請允許定位或改看「所有收藏」。' }}

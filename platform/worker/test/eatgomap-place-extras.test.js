@@ -22,7 +22,7 @@ function partner(request) {
   const url = new URL(request.url)
   if (url.hostname === 'demo.pixnet.net') return new Response('<html><head><meta property="og:title" content="人氣拉麵"><meta property="og:image" content="/cover.jpg"></head></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
   const authorization = request.headers.get('authorization')
-  partnerCalls.push(`${url.pathname} ${authorization}`)
+  if (url.origin === new URL(partnerBase).origin) partnerCalls.push(`${url.pathname} ${authorization}`)
   if (partnerDown) return new Response('down', { status: 503 })
   if (!users[authorization]) return Response.json({ message: 'Unauthenticated.' }, { status: 401 })
   if (url.pathname === '/api/v1/me') return Response.json({ data: users[authorization] })
@@ -63,6 +63,9 @@ before(async () => {
   for (const file of (await readdir(dir)).filter(name => name.endsWith('.sql')).sort()) {
     const statements = (await readFile(new URL(file, dir), 'utf8')).split(';').map(value => value.trim()).filter(Boolean)
     await db.batch(statements.map(statement => db.prepare(statement)))
+  }
+  for (const token of ['token-tako', 'token-julie']) {
+    assert.equal((await call('/api/eatgomap/web-session', { method: 'POST', token })).status, 200)
   }
 })
 
@@ -427,10 +430,25 @@ test('網路收集跨請求驗證：合作方休眠可讀，過期、撤銷與�
     assert.equal((await call(links, { token })).status, 200)
     assert.equal((await call(links, { token, method: 'POST', body: { url: 'invalid' } })).status, 422)
     assert.equal(partnerCalls.length, 0)
-    assert.equal((await call(links, { token: 'unverified' })).status, 503)
-    await db.prepare('UPDATE eatgomap_web_sessions SET expires_at = 0').run()
-    assert.equal((await call(links, { token })).status, 503)
+    const created = await call(links, { method: 'POST', token, body: { url: 'https://www.youtube.com/watch?v=wxyz1234567', created_by: 2 } })
+    assert.equal(created.status, 201)
+    const { items, created_id: id } = await created.json()
+    assert.equal(items.find(item => item.id === id).created_by, 1)
+    assert.equal((await call(links + '?id=' + id, { method: 'PUT', token, body: { title: '共用', tags: ['測試'], intent_level: 2 } })).status, 200)
+    assert.equal((await call(links + '/intent?id=' + id, { method: 'PUT', token, body: { intent_level: 1 } })).status, 200)
+    assert.equal((await call(links + '/preview?id=' + id, { method: 'POST', token })).status, 200)
+    assert.equal((await call(links + '?id=' + id, { method: 'DELETE', token })).status, 200)
+    assert.equal((await call(links, { token: 'unverified' })).status, 428)
+    const sessionKey = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('Bearer ' + token))
+    const key = Buffer.from(sessionKey).toString('hex')
+    const row = await db.prepare('SELECT expires_at FROM eatgomap_web_sessions WHERE token_hash = ?').bind(key).first()
+    assert.ok(row.expires_at > Date.now() + 24 * 60 * 60 * 1000)
+    await db.prepare('UPDATE eatgomap_web_sessions SET expires_at = 0 WHERE token_hash = ?').bind(key).run()
+    assert.equal((await call(links, { token })).status, 428)
+    assert.equal((await call(links, { token, method: 'DELETE' })).status, 428)
+    assert.equal(partnerCalls.length, 0)
     partnerDown = false
+    assert.equal((await call(session, { method: 'POST', token })).status, 200)
     assert.equal((await call(links, { token })).status, 200)
     assert.equal((await call(session, { method: 'DELETE', token })).status, 200)
     assert.equal((await call(links, { token })).status, 401)
