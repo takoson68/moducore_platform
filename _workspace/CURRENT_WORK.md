@@ -1,10 +1,15 @@
 ---
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 authority: work-state
 ---
 
 # 當前工作
+
+## eatGoMap 會員自訂頭像第一版（A5 已結案）
+
+- 2026-12-23 使用者確認 Staging v0.1.83 上傳頭像及評分圖示實機正常。[執行書第 8 節](../platform/frontend/projects/eatGoMap/docs/AVATAR_UPLOAD_EXECUTION_PLAN.md)已分列實機回報、本機整合測試及發布驗證。
+- `dep_eatgomap_v0.1.83`（f69c9ee），D1 Migration 0014，[部署流程](https://github.com/takoson68/moducore_platform/actions/runs/51290419158)成功。前端 52 項、Worker 126 項通過。已移出未完成清單。網路收集身分驗證維持觀察。
 
 ## eatGoMap 照片上傳第一版（P6 已結案）
 

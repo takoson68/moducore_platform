@@ -23,6 +23,10 @@
 15. [`SOURCE_REGISTRY.md`](./SOURCE_REGISTRY.md)：外部需求文件、原始草稿圖與本地備份位置。
 16. [`assets/大阪食旅共享地圖與日誌.png`](./assets/大阪食旅共享地圖與日誌.png)：手機介面草稿原圖備份。
 
+## 會員頭像
+
+- [自訂頭像執行書](./AVATAR_UPLOAD_EXECUTION_PLAN.md)涵蓋上傳、裁切、跨頁顯示、頭像評分與恢復預設。2026-12-23 使用者確認 Staging v0.1.83 上傳及評分圖示實機正常，A5 已結案。
+
 ## 照片上傳
 
 - [照片契約](./PHOTO_UPLOAD_FLOW.md)整理 Julie 提供的 R2 CORS、雙版本產圖、七支 API、權限與清理規則。

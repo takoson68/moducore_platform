@@ -82,6 +82,7 @@
 - `docs/PROJECT_BRIEF.md`
 - `docs/MAP_HOME_PROTOTYPE.md`
 - `docs/TRAVEL_JOURNAL_EXECUTION_PLAN.md`
+- [會員自訂頭像執行書與 A5 驗收結果](./docs/AVATAR_UPLOAD_EXECUTION_PLAN.md)（Staging v0.1.83 已結案）
 - [照片契約](./docs/PHOTO_UPLOAD_FLOW.md)
 - [照片上傳執行書](./docs/PHOTO_UPLOAD_EXECUTION_PLAN.md)
 - `docs/APP_ICON_DESIGN_PROMPT.md`
