@@ -2,8 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import world from '@/world.js'
 import { getPartnerToken } from '../api/partnerApi.js'
-import MemberAvatar from './MemberAvatar.vue'
-import { eatGoMapMembers } from '../store.js'
+import MemberAvatar from '../../../components/MemberAvatar.vue'
+import { memberFor } from '../../../components/members.js'
 import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
@@ -18,13 +18,6 @@ function checkSession() {
   draft.value = null
   url.value = ''
   window.clearTimeout(timer)
-}
-const extras = world.store('eatGoMapPlaceExtrasStore')
-// 直接進入收藏頁時，使用者清單可能尚未載入。沿用已核對的兩位合作方會員編號。
-const knownCreators = { 1: 'tako', 2: 'julie' }
-function creator(id) {
-  const code = extras.state.users[id]?.avatar_code ?? knownCreators[id]
-  return eatGoMapMembers.find(member => member.avatarCode === code)
 }
 const url = ref('')
 const tagPickerOpen = ref(false)
@@ -51,7 +44,7 @@ const tagCounts = computed(() => {
 const orderedItems = computed(() => {
   const priority = item => Number(Boolean(selectedTag.value && (item.tags || []).includes(selectedTag.value)))
     + Number(Boolean(selectedLevel.value && item.intent_level === Number(selectedLevel.value)))
-  return store.state.items.map(item => ({ ...item, creator: creator(item.created_by) })).sort((a, b) => {
+  return store.state.items.map(item => ({ ...item, creator: memberFor({ id: item.created_by }) })).sort((a, b) => {
     const priorityDifference = priority(b) - priority(a)
     if (priorityDifference) return priorityDifference
     const difference = (a.created_at || '').localeCompare(b.created_at || '') || Number(a.id) - Number(b.id)
@@ -220,8 +213,8 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
   p.web-empty(v-else-if="writable && !store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
   .web-list
     article.web-card(v-for="item in orderedItems" :key="item.id" :class="{ editing: editing === item.id }")
-      .web-creator(v-if="item.creator" role="img" :aria-label="item.creator.label + ' 分享'" :title="item.creator.label + ' 分享'")
-        MemberAvatar(:member-id="item.creator.id")
+      .web-creator(role="img" :aria-label="(item.creator?.label || '會員') + ' 分享'")
+        MemberAvatar(:user="{ id: item.created_by }")
       .web-card-media
         img.web-thumb(v-if="item.preview_image_url && !hiddenImages.has(item.id)" :src="item.preview_image_url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="hiddenImages.add(item.id)")
         .web-thumb.placeholder(v-else aria-hidden="true")

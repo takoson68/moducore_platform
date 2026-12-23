@@ -1,10 +1,10 @@
 <script setup>
+import { useAvatars } from '../../../components/useAvatars.js'
+import RatingAvatar from '../../../components/RatingAvatar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import world from '@/world.js'
 import BottomNav from '../../../layout/BottomNav.vue'
-import manRatingIcon from '../assets/man-icon.svg'
-import womanRatingIcon from '../assets/woman-icon.svg'
 import foodMarker from '../assets/markers/food.svg'
 import foodDoneMarker from '../assets/markers/food-done.svg'
 import spotMarker from '../assets/markers/spot.svg'
@@ -80,9 +80,6 @@ function markerFor(place) {
   return done ? foodDoneMarker : foodMarker
 }
 
-function ratingIconForAvatarCode(avatarCode) {
-  return avatarCode === 'julie' ? womanRatingIcon : manRatingIcon
-}
 
 function leadersFor(place) {
   return leaders.value.get(String(place.id)) || []
@@ -94,7 +91,7 @@ function ratingIcons(row) {
   const units = ratingIconUnits(row.rating)
   const whole = Math.floor(units)
   return Array.from({ length: Math.ceil(units) }, (_, index) => ({
-    icon: ratingIconForAvatarCode(placeLeaders[index % placeLeaders.length].avatar_code),
+    user: placeLeaders[index % placeLeaders.length],
     half: index >= whole
   }))
 }
@@ -182,6 +179,8 @@ onMounted(() => {
   locate()
   void loadRanking()
 })
+
+useAvatars()
 </script>
 
 <template lang="pug">
@@ -294,15 +293,12 @@ main.ranking-page
                       v-if="leadersFor(row.item).length"
                       :aria-label="`給分最高：${leadersFor(row.item).map(user => user.display_name).join('、')}`"
                     )
-                      span.rating-character(
+                      RatingAvatar(
                         v-for="(ratingIcon, iconIndex) in ratingIcons(row)"
                         :key="iconIndex"
-                        :class="{ half: ratingIcon.half }"
-                        aria-hidden="true"
+                        :user="ratingIcon.user"
+                        :half="ratingIcon.half"
                       )
-                        img.rating-character-empty(:src="ratingIcon.icon" alt="")
-                        span.rating-character-fill
-                          img(:src="ratingIcon.icon" alt="")
                     span.ranking-star(v-else aria-hidden="true") ★
                     | {{ row.rating.toFixed(1) }}
                   span.ranking-score.empty(v-else) 尚無評分
@@ -570,31 +566,8 @@ aside.ranking-prototype-note
   display: inline-flex
   gap: 2px
 
-.ranking-leaders .rating-character
-  position: relative
-  width: 26px
-  height: 26px
-  flex: 0 0 26px
-
-.ranking-leaders .rating-character img
-  width: 26px
-  height: 26px
-  object-fit: contain
-
-.ranking-leaders .rating-character-empty
-  filter: grayscale(1)
-  opacity: .3
-
-.ranking-leaders .rating-character-fill
-  position: absolute
-  inset: 0
-  overflow: hidden
-
-.ranking-leaders .rating-character.half .rating-character-fill
-  width: 50%
-
-.ranking-leaders .rating-character-fill img
-  max-width: none
+.ranking-leaders
+  --rating-size: 26px
 
 .ranking-chevron
   color: #9aa39e

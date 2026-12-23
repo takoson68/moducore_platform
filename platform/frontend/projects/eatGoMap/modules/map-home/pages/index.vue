@@ -1,15 +1,16 @@
 <script setup>
+import { useAvatars } from '../../../components/useAvatars.js'
+import RatingAvatar from '../../../components/RatingAvatar.vue'
+import MemberAvatar from '../../../components/MemberAvatar.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
-import MemberAvatar from '../components/MemberAvatar.vue'
+import AvatarEditor from '../components/AvatarEditor.vue'
 import CoverThumbnail from '../components/CoverThumbnail.vue'
 import CheckInPhotos from '../components/CheckInPhotos.vue'
 import PhotoPicker from '../components/PhotoPicker.vue'
 import WebCollection from '../components/WebCollection.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
-import manRatingIcon from '../assets/man-icon.svg'
-import womanRatingIcon from '../assets/woman-icon.svg'
 import foodMarker from '../assets/markers/food.svg'
 import foodDoneMarker from '../assets/markers/food-done.svg'
 import spotMarker from '../assets/markers/spot.svg'
@@ -32,6 +33,7 @@ const favoriteStore = world.store('eatGoMapFavoriteStore')
 const webLinkStore = world.store('eatGoMapWebLinkStore')
 const memberStore = world.store('eatGoMapMemberStore')
 const placeExtrasStore = world.store('eatGoMapPlaceExtrasStore')
+const avatars = useAvatars()
 const memberDialog = ref(null)
 // 選擇後先顯示頭像；寫入仍須等待合作方確認。
 const selectingMember = ref(null)
@@ -59,10 +61,10 @@ function reloadForMemberPicker() {
   window.location.replace(target.href)
 }
 
-async function selectMember(memberId) {
+async function selectMember(memberId, renew = false) {
   if (selectingMember.value) return
   memberDialog.value.close()
-  if (activeMember.value?.id === memberId && getPartnerToken() && webLinkStore.state.status !== 'reselect') {
+  if (!renew && activeMember.value?.id === memberId && getPartnerToken() && webLinkStore.state.status !== 'reselect') {
     if (!favoriteSessionReady.value) void restoreFavoriteSession()
     return
   }
@@ -79,6 +81,7 @@ async function selectMember(memberId) {
     else await memberStore.selectMember(memberId)
     if (!favoritePageMounted) return
     selectingMember.value = null
+    void avatars.refresh()
     finishFavoriteLogin('login')
     if (!googleMap && !mapInitializationPromise) void initializeMap()
     else if (googleMap) void locateCurrentPosition()
@@ -261,8 +264,7 @@ function wishlistRowsFor(tab) {
       const avatars = tab === 'explore' ? [] : relevant.slice(0, 2).map(mark => ({
         userId: mark.user_id,
         name: markUserName(mark.user_id),
-        icon: ratingIconForAvatarCode(placeExtrasStore.state.users[String(mark.user_id)]?.avatar_code ||
-          (mark.user_id === currentPartnerUserId.value ? memberStore.state.partnerUser?.avatar_code : ''))
+        user: { id: mark.user_id }
       }))
       return place ? { place, eaten: ratedVisitAfter(placeId, markedAt, tab === 'explore'), markedAt, topLevel, avatars, note: tab === 'explore' ? '想去' : recommendText(relevant) } : null
     })
@@ -446,9 +448,6 @@ const FAVORITE_MOVE_THRESHOLD_METERS = 400
 const FAVORITE_MOVE_COOLDOWN_MS = 2 * 60 * 1000
 const FAVORITE_RETRY_DELAYS_MS = [5, 10, 20].map(minutes => minutes * 60 * 1000)
 
-function ratingIconForAvatarCode(avatarCode) {
-  return avatarCode === 'julie' ? womanRatingIcon : manRatingIcon
-}
 function favoritePlaceId(item) {
   const id = item?.google_place_id || item?.googlePlaceId || item?.placeId
   return typeof id === 'string' && id.trim() ? id.trim() : null
@@ -1844,6 +1843,7 @@ main.map-home
         )
           MemberAvatar(:member-id="member.id")
           span {{ member.label }}
+      AvatarEditor(v-if="activeMember && !selectingMember && (sessionWaiting || favoriteSessionReady)" :key="activeMember.id" :member="activeMember" :avatars="avatars" @reselect="selectMember(activeMember.id, true)")
       .member-display-settings(aria-label="顯示設定")
         span.member-display-title 顯示設定 · 文字大小
         .member-text-options
@@ -2036,7 +2036,7 @@ main.map-home
             li(v-for="row in visibleWishlistRows" :key="row.place.id")
               button.wishlist-row(type="button" :class="{ eaten: row.eaten }" @click="selectWishlistPlace(row.place)")
                 span.wishlist-avatars(v-if="row.avatars.length" :class="{ pair: row.avatars.length > 1 }" :aria-label="`推薦人：${row.avatars.map(avatar => avatar.name).join('、')}`")
-                  img(v-for="avatar in row.avatars" :key="avatar.userId" :src="avatar.icon" alt="")
+                  MemberAvatar(v-for="avatar in row.avatars" :key="avatar.userId" :user="avatar.user")
                 img.wishlist-marker(v-else :src="markerAssetForPlace(row.place)" alt="" aria-hidden="true")
                 span.wishlist-text
                   strong {{ row.place.displayName }}
@@ -2185,7 +2185,7 @@ main.map-home
                     :class="{ selected: Number(checkInDraft.rating) >= rating }"
                     @click="checkInDraft.rating = rating"
                   )
-                    img(:src="ratingIconForAvatarCode(activePartnerUser?.avatar_code)" alt="")
+                    MemberAvatar(:user="activePartnerUser")
               label.mock-field-label(for="mock-checkin-note") 留下這次的心得
               textarea#mock-checkin-note(v-model="checkInDraft.comment" rows="3" maxlength="2000" placeholder="例如：餐點、氣氛或下次想試的菜色…")
             PhotoPicker(v-if="!editingCheckInId || remainingPhotoSlots" ref="checkInPicker" label="打卡照片" kind="checkIn" :limit="editingCheckInId ? remainingPhotoSlots : 3" :verified="favoriteSessionReady" :locked="activitySaving || !!savedCheckIn")
@@ -2196,21 +2196,18 @@ main.map-home
           template(v-else)
             .checkin-record(v-for="checkin in selectedCheckIns" :key="checkin.id")
               .checkin-avatar(aria-hidden="true")
-                img(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
+                MemberAvatar(:user="checkin.user")
               .checkin-copy
                 .checkin-meta
                   strong {{ checkin.user?.display_name || '使用者' }}
                   time {{ checkin.visited_date }} {{ checkin.visited_time || '' }}
                 .checkin-rating(v-if="checkin.personal_rating !== null" :aria-label="`${checkin.personal_rating} 顆星`")
-                  span.rating-character(
+                  RatingAvatar(
                     v-for="ratingIcon in Math.ceil(Number(checkin.personal_rating))"
                     :key="ratingIcon"
-                    :class="{ half: ratingIcon > Math.floor(Number(checkin.personal_rating)) }"
-                    aria-hidden="true"
+                    :user="checkin.user"
+                    :half="ratingIcon > Math.floor(Number(checkin.personal_rating))"
                   )
-                    img.rating-character-empty(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
-                    span.rating-character-fill
-                      img(:src="ratingIconForAvatarCode(checkin.user?.avatar_code)" alt="")
                 p {{ checkin.comment || '這次到訪沒有留下文字心得。' }}
                 CheckInPhotos(
                   v-if="checkin.photo_count > 0 && favoriteSessionReady"
@@ -2229,7 +2226,7 @@ main.map-home
             .comment-list(aria-live="polite")
               .comment-row(v-for="comment in selectedComments" :key="comment.id" :class="{ mine: comment.user?.id === activePartnerUser?.id }")
                 .comment-avatar(v-if="comment.user?.id !== activePartnerUser?.id" aria-hidden="true")
-                  img(:src="ratingIconForAvatarCode(comment.user?.avatar_code)" alt="")
+                  MemberAvatar(:user="comment.user")
                 .comment-content
                   strong(v-if="comment.user?.id !== activePartnerUser?.id") {{ comment.user?.display_name || '使用者' }}
                   p {{ comment.content }}
@@ -2238,7 +2235,7 @@ main.map-home
                     button(type="button" @click="beginEditComment(comment)") 編輯
                     button(type="button" @click="removeComment(comment)") 刪除
                 .comment-avatar(v-if="comment.user?.id === activePartnerUser?.id" aria-hidden="true")
-                  img(:src="ratingIconForAvatarCode(comment.user?.avatar_code)" alt="")
+                  MemberAvatar(:user="comment.user")
               p.activity-empty(v-if="!selectedComments.length") 還沒有留言。
             form.comment-composer(@submit.prevent="submitComment")
               input(v-model="commentDraft" type="text" maxlength="2000" :placeholder="editingCommentId ? '修改留言…' : '留言討論這個地點…'" aria-label="輸入地點留言")
@@ -3105,32 +3102,6 @@ main.map-home
   gap: 2px
   margin-top: 4px
   line-height: 1
-
-.rating-character
-  position: relative
-  width: 22px
-  height: 22px
-  flex: 0 0 22px
-
-.rating-character img
-  width: 22px
-  height: 22px
-  object-fit: contain
-
-.rating-character-empty
-  filter: grayscale(1)
-  opacity: .3
-
-.rating-character-fill
-  position: absolute
-  inset: 0
-  overflow: hidden
-
-.rating-character.half .rating-character-fill
-  width: 50%
-
-.rating-character-fill img
-  max-width: none
 
 .checkin-copy > p
   margin: 4px 0 7px

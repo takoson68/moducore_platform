@@ -1,3 +1,4 @@
+import { listAvatars, avatarImage, saveAvatar } from './eatgomap-avatars.js'
 import { login, logout, session } from './auth.js'
 import { listEmployees, createEmployee, updateEmployee, deleteEmployee } from './employees.js'
 import { listEatGoMapFavorites, createEatGoMapFavorite, deleteEatGoMapFavorite } from './eatgomap-favorites.js'
@@ -28,6 +29,9 @@ const routes = new Map([
   ['/api/eatgomap/place-votes', { PUT: putEatGoMapPlaceVotes }],
   ['/api/eatgomap/themes', { POST: createEatGoMapTheme }],
   ['/api/eatgomap/place-themes', { PUT: putEatGoMapPlaceTheme, DELETE: deleteEatGoMapPlaceTheme }],
+  ['/api/eatgomap/avatars', { GET: listAvatars }],
+  ['/api/eatgomap/avatars/image', { GET: avatarImage }],
+  ['/api/eatgomap/avatars/me', { PUT: saveAvatar, DELETE: saveAvatar }],
   ['/api/eatgomap/member-login', { POST: loginEatGoMapMember }],
   ['/api/eatgomap/web-session', { DELETE: revokeWebSession }],
   ['/api/eatgomap/web-links', { GET: listWebLinks, POST: createWebLink, PUT: updateWebLink, DELETE: deleteWebLink }],

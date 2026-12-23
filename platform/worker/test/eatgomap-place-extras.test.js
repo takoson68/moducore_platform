@@ -48,7 +48,7 @@ async function partner(request) {
   return Response.json({ message: 'Not found' }, { status: 404 })
 }
 
-const modules = ['index.js', 'auth.js', 'credentials.js', 'employees.js', 'response.js', 'eatgomap-favorites.js', 'eatgomap-partner.js', 'eatgomap-place-extras.js', 'eatgomap-web-links.js', 'yi-ly-corpus.js', 'indexeddb-backups.js'].map(name => ({
+const modules = ['index.js', 'auth.js', 'credentials.js', 'employees.js', 'response.js', 'eatgomap-favorites.js', 'eatgomap-partner.js', 'eatgomap-place-extras.js', 'eatgomap-web-links.js', 'eatgomap-avatars.js', 'yi-ly-corpus.js', 'indexeddb-backups.js'].map(name => ({
   type: 'ESModule', path: fileURLToPath(new URL(`../src/${name}`, import.meta.url)),
 }))
 
@@ -552,4 +552,39 @@ test('社群登入、瀏覽器更新和驗證頁均不作為預覽，限流不�
     return new Response(null, { status: 429 })
   })
   assert.equal(hits, 1)
+})
+
+test('會員頭像僅本人可寫，雙方可讀，版本衝突或刪除不能讀回舊圖', async () => {
+  const basePath = '/api/eatgomap/avatars'
+  const image = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCZAKIZ/9k=', 'base64')
+  const upload = (id, v, body = image, type = 'image/jpeg') => mf.dispatchFetch(base + basePath + '/me?id=' + id + '&v=' + v, {
+    method: 'PUT', headers: { authorization: 'Bearer token-tako', 'content-type': type }, body
+  })
+  const julie = { token: 'token-julie' }
+  const read = () => call(basePath + '/image?id=1&v=1', julie)
+  partnerCalls = []
+  partnerDown = true
+  try {
+    assert.equal((await call(basePath)).status, 401)
+    assert.equal((await call(basePath, julie, otherMf)).status, 404)
+    assert.equal((await upload(2, 0)).status, 400)
+    assert.equal((await upload(1, 0, image, 'image/png')).status, 415)
+    assert.equal((await upload(1, 0, new Uint8Array(500001))).status, 413)
+    assert.equal((await upload(1, 0, image.subarray(0, 100))).status, 422)
+    const exif = Buffer.concat([image.subarray(0, 2), Buffer.from([255, 225, 0, 4, 1, 1]), image.subarray(2)])
+    assert.equal((await upload(1, 0, exif)).status, 422)
+    assert.equal((await upload(1, 0)).status, 200)
+    assert.equal((await upload(1, 0)).status, 409)
+    const result = await read()
+    assert.equal(result.headers.get('content-type'), 'image/jpeg')
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), image)
+    assert.equal((await upload(1, 1)).status, 200)
+    assert.equal((await read()).status, 404)
+    const remove = token => call(basePath + '/me?id=1&v=2', { method: 'DELETE', token })
+    assert.equal((await remove('token-julie')).status, 400)
+    assert.equal((await remove('token-tako')).status, 200)
+    assert.equal((await upload(1, 2)).status, 409)
+    assert.deepEqual(await (await call(basePath, julie)).json(), { viewer: 2, items: [{ user_id: 1, version: 3, present: 0 }] })
+    assert.equal(partnerCalls.length, 0)
+  } finally { partnerDown = false }
 })

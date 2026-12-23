@@ -1,3 +1,4 @@
+import { eatGoMapMembers } from '../../components/members.js'
 import world from '@/world.js'
 import { watch } from 'vue'
 import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, updateFavorite } from './api/favoritesApi.js'
@@ -209,10 +210,7 @@ function refreshFailureMessage(error) {
     .slice(0, 240)
 }
 
-export const eatGoMapMembers = [
-  { id: 'male', label: 'Tako', avatarCode: 'tako' },
-  { id: 'female', label: 'Julie', avatarCode: 'julie' }
-]
+export { eatGoMapMembers }
 
 // 地圖個人偏好：只影響本機畫面、不需兩人共用，存於瀏覽器 localStorage；重新開頁沿用上次選擇
 export const MAP_DISTANCE_OPTIONS_KM = [1, 3, 5, 10, 20, 100]

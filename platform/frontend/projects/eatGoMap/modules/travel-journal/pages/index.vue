@@ -1,4 +1,6 @@
 <script setup>
+import { useAvatars } from '../../../components/useAvatars.js'
+import MemberAvatar from '../../../components/MemberAvatar.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import world from '@/world.js'
@@ -10,8 +12,6 @@ import { createTrip, getTrip, getTripCandidates, updateTrip } from '../tripsApi.
 import FootprintMap from '../components/FootprintMap.vue'
 import JourneyMap from '../components/JourneyMap.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
-import manIcon from '../assets/man-icon.svg'
-import womanIcon from '../assets/woman-icon.svg'
 
 const repositoryCheckIns = journalRepository.listCheckIns()
 const journalStore = world.store('eatGoMapTravelJournalStore')
@@ -81,7 +81,6 @@ const anchors = ref(emptyRouteAnchors())
 const anchorScope = ref('all')
 
 // ── 顯示格式（打卡時間一律依其當地日期與時間呈現） ──
-const avatarFor = user => (user?.avatar_code === 'julie' ? womanIcon : manIcon)
 const monthDay = date => (date ? date.slice(5).replace('-', '/') : '')
 const fullDate = date => (date ? date.replaceAll('-', '/') : '')
 const hasLocation = item => Number.isFinite(item?.place?.latitude) && Number.isFinite(item?.place?.longitude)
@@ -487,6 +486,8 @@ const headerTitle = computed(() => ({
   list: 'EatGoMap', create: '建立旅遊日誌', adjust: '編輯打卡清單',
   detail: currentJournal.value?.title || '旅遊日誌', checkin: '打卡詳情', data: '日誌資料格式'
 }[view.value]))
+
+useAvatars()
 </script>
 
 <template lang="pug">
@@ -603,7 +604,7 @@ main.journal-page
                 span.time {{ timeLabel(item) }}
                 | {{ item.place.name }}
               span.author
-                img(:src="avatarFor(item.user)" alt="")
+                MemberAvatar(:user="item.user")
                 | {{ item.user.display_name }}
                 em(v-if="!hasLocation(item)") 無位置
             button.display-toggle(type="button" :class="displayOf(display, item.id)" @click="cycleDisplay(item.id)" :aria-label="`${item.place.name}：${DISPLAY_LABELS[displayOf(display, item.id)]}，點擊切換`" :title="DISPLAY_LABELS[displayOf(display, item.id)]")
@@ -673,7 +674,7 @@ main.journal-page
                     span.time {{ timeLabel(item) }}
                     | {{ item.place.name }}
                   span.author
-                    img(:src="avatarFor(item.user)" alt="")
+                    MemberAvatar(:user="item.user")
                     | {{ item.user.display_name }}
                     em(v-if="!hasLocation(item)") 無位置
                   span.comment {{ item.comment }}
@@ -710,7 +711,7 @@ main.journal-page
           path(d="M4 10h16M9 3v4M15 3v4")
         | {{ fullDate(focusedCheckIn.visited_date) }}　{{ timeLabel(focusedCheckIn) }}
       p.detail-line
-        img.avatar(:src="avatarFor(focusedCheckIn.user)" alt="")
+        MemberAvatar.avatar(:user="focusedCheckIn.user")
         | {{ focusedCheckIn.user.display_name }} 打卡
       .stars(v-if="focusedCheckIn.personal_rating" :aria-label="`${focusedCheckIn.personal_rating} 顆星`")
         span(v-for="n in 5" :key="n" :class="{ on: n <= focusedCheckIn.personal_rating }") ★
