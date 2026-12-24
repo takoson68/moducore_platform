@@ -23,6 +23,14 @@ const url = ref('')
 const tagPickerOpen = ref(false)
 const tagInput = ref('')
 const selectedCreator = ref('')
+const creatorCounts = computed(() => {
+  const counts = new Map()
+  for (const item of store.state.items) {
+    const id = Number(item.created_by)
+    counts.set(id, (counts.get(id) || 0) + 1)
+  }
+  return counts
+})
 const visibleItems = computed(() => selectedCreator.value === ''
   ? store.state.items
   : store.state.items.filter(item => Number(item.created_by) === selectedCreator.value))
@@ -209,8 +217,8 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
     p.web-error(v-if="error" role="alert") {{ error }}
     .web-filters(aria-label="網路收集篩選與排列條件")
       select(v-model="selectedCreator" aria-label="分享者")
-        option(value="") 全部分享者
-        option(v-for="member in eatGoMapMembers" :key="member.id" :value="member.userId") {{ member.label }}
+        option(value="") 全部 ({{ store.state.items.length }})
+        option(v-for="member in eatGoMapMembers" :key="member.id" :value="member.userId") {{ member.label }} ({{ creatorCounts.get(member.userId) || 0 }})
       select(v-model="dateOrder" aria-label="日期排序")
         option(value="newest") 日期：最新
         option(value="oldest") 日期：最舊
