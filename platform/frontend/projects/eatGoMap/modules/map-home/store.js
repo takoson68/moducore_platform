@@ -220,10 +220,12 @@ export function createEatGoMapMapPreferenceStore() {
   const preferenceStore = world.createStore({
     name: 'eatGoMapMapPreferenceStore',
     storageKey: 'eatGoMap:map-preferences',
-    defaultValue: { radiusKm: 1, mapMode: 'all', textSize: 'standard' },
+    defaultValue: { radiusKm: 1, showAllFavorites: false, mapMode: 'all', textSize: 'standard' },
     actions: {
       setRadiusKm(store, radiusKm) {
-        if (MAP_DISTANCE_OPTIONS_KM.includes(radiusKm)) store.set({ ...store.get(), radiusKm })
+        // 全部只切換地圖顯示範圍，保留附近收藏使用的公里數。
+        if (radiusKm === 'all') store.set({ ...store.get(), showAllFavorites: true })
+        else if (MAP_DISTANCE_OPTIONS_KM.includes(radiusKm)) store.set({ ...store.get(), radiusKm, showAllFavorites: false })
       },
       setMapMode(store, mapMode) {
         if (MAP_MODE_SEQUENCE.includes(mapMode)) store.set({ ...store.get(), mapMode })

@@ -366,11 +366,12 @@ function goBackToReturnPath() {
   if (returnPath.value) router.push(returnPath.value)
 }
 // 地圖附近收藏半徑（公里）；以下拉選單選擇，選項較多時不必反覆點選循環
+const showAllFavorites = computed(() => mapPreferenceStore.state.showAllFavorites === true)
 const selectedDistanceKm = computed({
   get: () => DISTANCE_OPTIONS_KM.includes(mapPreferenceStore.state.radiusKm) ? mapPreferenceStore.state.radiusKm : 1,
   set: km => mapPreferenceStore.setRadiusKm(km)
 })
-const distance = computed(() => `附近 ${selectedDistanceKm.value} 公里`)
+const distance = computed(() => showAllFavorites.value ? '全部' : `附近 ${selectedDistanceKm.value} 公里`)
 const currentCoordinates = ref(null)
 const favoriteLocationState = ref('loading')
 const favoriteLocationSource = ref('none')
@@ -384,7 +385,21 @@ const mapMessage = ref('正在連接 Google 地圖…')
 const isLocating = ref(false)
 const locationMessage = ref('')
 const searchQuery = ref('')
-const searchSuggestions = ref([])
+const googleSuggestions = ref([])
+const favoriteKeyword = ref('')
+const searchSuggestions = computed(() => {
+  const keyword = favoriteKeyword.value
+  if (!keyword) return googleSuggestions.value
+  const matches = allFavorites.value.filter(place =>
+    [place.displayName, place.displayAddress, place.google_details?.name, place.google_details?.address]
+      .some(text => text?.toLowerCase().includes(keyword))
+  )
+  const ids = new Set(matches.map(favoritePlaceId))
+  return [
+    ...matches.map(place => ({ place, text: [place.displayName, place.displayAddress].filter(Boolean).join(' · ') })),
+    ...googleSuggestions.value.filter(item => !ids.has(item.prediction.placeId))
+  ]
+})
 const isSearching = ref(false)
 const searchMessage = ref('')
 const searchedPlace = ref(null)
@@ -415,7 +430,7 @@ const editFavoriteAddress = ref('')
 const editFavoritePhone = ref('')
 const editFavoriteNote = ref('')
 const editFavoriteCategory = ref('food')
-const favoriteListTab = ref('nearby')
+const favoriteListTab = ref(showAllFavorites.value ? 'all' : 'nearby')
 const favoritePage = ref(1)
 const favoriteCacheReady = ref(false)
 let sessionGeneration = 0
@@ -485,7 +500,7 @@ function createBrandMarkerContent(category, done = false) {
   return image
 }
 
-const savedPlaceIds = computed(() => new Set(savedPlaces.value.map(favoritePlaceId).filter(Boolean)))
+const savedPlaceIds = computed(() => new Set(allFavorites.value.map(favoritePlaceId).filter(Boolean)))
 function displayFavorites(items) {
   return items
   .filter(item => favoritePlaceId(item))
@@ -508,7 +523,12 @@ function displayFavorites(items) {
 // 後端清單尚未回應時，地圖先使用本機最後一次成功同步的收藏快照。
 // 快照只供顯示；後端一旦完成同步，立即切回正式清單。
 // 背景同步由 Store 保持 syncState 為 ready 並沿用現有清單，這裡不需另外保留舊資料。
-const savedPlaces = computed(() => displayFavorites(
+const allFavorites = computed(() => displayFavorites(
+  favoriteStore.state.allSyncState === 'ready'
+    ? favoriteStore.state.allItems
+    : favoriteCacheReady.value ? favoriteStore.state.cachedItems : []
+))
+const savedPlaces = computed(() => showAllFavorites.value ? allFavorites.value : displayFavorites(
   favoriteStore.state.syncState === 'ready'
     ? favoriteStore.state.items
     : favoriteCacheReady.value
@@ -660,7 +680,7 @@ const selectedPlaceIsSaved = computed(() => {
 })
 const selectedPlaceMarker = computed(() => {
   if (searchedPlace.value) {
-    const saved = savedPlaces.value.find(place => favoritePlaceId(place) === searchedPlace.value.id)
+    const saved = allFavorites.value.find(place => favoritePlaceId(place) === searchedPlace.value.id)
     return saved ? markerAssetForPlace(saved) : brandMarkerAsset(searchedFavoriteCategory.value, false)
   }
   return markerAssetForPlace(selectedPlace.value)
@@ -841,7 +861,7 @@ async function selectFavoritePlace(place, { openCheckInForm = false, initialTab 
   editingCommentId.value = null
   commentDraft.value = ''
   if (openCheckInForm) beginCheckIn()
-  googleMap?.panTo(place.coordinates)
+  if (place.coordinates) googleMap?.panTo(place.coordinates)
   await loadPlaceActivity(place.id)
 }
 
@@ -1064,8 +1084,9 @@ function closePlaceCard() {
   selectedMapPoi.value = null
   searchedPlace.value = null
   selectedFavoriteId.value = null
+  favoriteKeyword.value = ''
   searchQuery.value = ''
-  searchSuggestions.value = []
+  googleSuggestions.value = []
   searchMessage.value = ''
   isSearching.value = false
   autocompleteSessionToken = null
@@ -1083,7 +1104,7 @@ async function toggleSearchedPlaceSaved() {
   }
 
   if (savedPlaceIds.value.has(searchedPlace.value.id)) {
-    const saved = favoriteStore.state.items.find(item => item.google_place_id === searchedPlace.value.id)
+    const saved = allFavorites.value.find(item => favoritePlaceId(item) === searchedPlace.value.id)
     if (saved) await removeSavedPlace(saved.id)
     return
   }
@@ -1145,7 +1166,7 @@ async function handlePlacePrimaryAction() {
     toggleSearchedPlaceSaved()
     return
   }
-  const saved = favoriteStore.state.items.find(item => item.google_place_id === searchedPlace.value?.id)
+  const saved = allFavorites.value.find(item => favoritePlaceId(item) === searchedPlace.value?.id)
   if (!saved) {
     showLocationMessage('找不到這個收藏地點的資料，請重新整理後再試。')
     return
@@ -1346,8 +1367,16 @@ function handleFavoriteMutation() {
 }
 
 async function changeDistance(event) {
+  if (event.target.value === 'all') {
+    mapPreferenceStore.setRadiusKm('all')
+    if (favoriteListTab.value === 'nearby') favoriteListTab.value = 'all'
+    if (favoriteSessionReady.value && !await favoriteStore.hydrateAll()) {
+      showLocationMessage('全部收藏暫時無法更新，稍後可再試一次。')
+    }
+    return
+  }
   const km = Number(event.target.value)
-  if (!DISTANCE_OPTIONS_KM.includes(km) || km === selectedDistanceKm.value) return
+  if (!DISTANCE_OPTIONS_KM.includes(km) || (!showAllFavorites.value && km === selectedDistanceKm.value)) return
   selectedDistanceKm.value = km
   if (currentCoordinates.value) {
     try {
@@ -1371,9 +1400,10 @@ function updateSearchSuggestions() {
   searchMessage.value = ''
 
   const input = searchQuery.value.trim()
+  favoriteKeyword.value = input.toLowerCase()
+  googleSuggestions.value = []
   if (input.length === 0) autocompleteSessionToken = null
   if (input.length < 2 || !AutocompleteSuggestion || !googleMap) {
-    searchSuggestions.value = []
     isSearching.value = false
     autocompleteRequestId += 1
     if (input.length >= 2 && !AutocompleteSuggestion) {
@@ -1397,7 +1427,7 @@ function updateSearchSuggestions() {
 
       const { suggestions = [] } = await AutocompleteSuggestion.fetchAutocompleteSuggestions(request)
       if (requestId !== autocompleteRequestId) return
-      searchSuggestions.value = suggestions
+      googleSuggestions.value = suggestions
         .filter(item => item.placePrediction)
         .slice(0, 6)
         .map(item => ({
@@ -1407,7 +1437,7 @@ function updateSearchSuggestions() {
       if (searchSuggestions.value.length === 0) searchMessage.value = '找不到符合的店家或地址。'
     } catch {
       if (requestId === autocompleteRequestId) {
-        searchSuggestions.value = []
+        googleSuggestions.value = []
         searchMessage.value = '搜尋無法使用，請確認 Google Cloud 已啟用 Places API (New)。'
       }
     } finally {
@@ -1418,7 +1448,11 @@ function updateSearchSuggestions() {
 
 // 收合搜尋建議清單並清除暫存提示。
 function closeSearchSuggestions() {
-  searchSuggestions.value = []
+  favoriteKeyword.value = ''
+  autocompleteRequestId += 1
+  window.clearTimeout(autocompleteTimer)
+  isSearching.value = false
+  googleSuggestions.value = []
   searchMessage.value = ''
 }
 
@@ -1430,9 +1464,10 @@ async function showGooglePlace(place, fallbackName = '', addSearchMarker = true)
   searchMarker = null
   selectedFavoriteId.value = null
   selectedMapPoi.value = null
-  searchSuggestions.value = []
+  googleSuggestions.value = []
   searchMessage.value = ''
   isSearching.value = false
+  favoriteKeyword.value = ''
   searchQuery.value = fallbackName
   searchedFavoriteCategory.value = defaultFavoriteCategory()
   searchedPlace.value = {
@@ -1462,7 +1497,7 @@ async function showGooglePlace(place, fallbackName = '', addSearchMarker = true)
       coordinates: place.location.toJSON(),
       phone: place.nationalPhoneNumber || ''
     }
-    searchSuggestions.value = []
+    googleSuggestions.value = []
     autocompleteSessionToken = null
     googleMap.panTo(place.location)
     googleMap.setZoom(Math.max(16, googleMap.getZoom() || 15))
@@ -1486,6 +1521,12 @@ async function showGooglePlace(place, fallbackName = '', addSearchMarker = true)
 
 // 選取搜尋建議後沿用 Places Autocomplete 的 Place 物件與計費 Session。
 function selectSearchSuggestion(item) {
+  if (item.place) {
+    closePlaceCard()
+    searchQuery.value = item.place.displayName
+    void selectFavoritePlace(item.place)
+    return
+  }
   void showGooglePlace(item.prediction.toPlace(), item.text)
 }
 
@@ -1501,8 +1542,9 @@ function handleGoogleMapClick(event) {
   searchedPlace.value = null
   selectedMapPoi.value = { id: event.placeId }
   searchedFavoriteCategory.value = defaultFavoriteCategory()
+  favoriteKeyword.value = ''
   searchQuery.value = ''
-  searchSuggestions.value = []
+  googleSuggestions.value = []
   searchMessage.value = ''
   isSearching.value = false
   autocompleteSessionToken = null
@@ -1620,9 +1662,9 @@ async function locateCurrentPosition() {
     }
 
     if (favoriteSessionReady.value && activeTab.value === 'map') {
-      const synced = await refreshFavoritesForLocation(coordinates)
+      const synced = await (showAllFavorites.value ? favoriteStore.hydrateAll() : refreshFavoritesForLocation(coordinates))
       showLocationMessage(synced
-        ? `已定位並更新附近 ${selectedRadiusKm()} 公里的收藏地點。`
+        ? showAllFavorites.value ? '已定位並更新全部收藏。' : `已定位並更新附近 ${selectedRadiusKm()} 公里的收藏地點。`
         : '已定位，但收藏資料暫時無法更新，先顯示目前清單。')
     } else if (!favoriteSessionReady.value) {
       showLocationMessage('已取得目前位置；登入確認完成後會更新附近收藏。')
@@ -1872,8 +1914,9 @@ main.map-home
             label.filter-chip.distance-chip
               span(aria-hidden="true") {{ distance }}
               span.chevron(aria-hidden="true")
-              select.distance-select(:value="selectedDistanceKm" aria-label="附近收藏顯示半徑" @change="changeDistance")
+              select.distance-select(:value="showAllFavorites ? 'all' : selectedDistanceKm" aria-label="地圖收藏顯示範圍" @change="changeDistance")
                 option(v-for="km in DISTANCE_OPTIONS_KM" :key="km" :value="km") 附近 {{ km }} 公里
+                option(value="all") 全部
         .search-row
           .search-area
             label.search-box
@@ -1904,10 +1947,10 @@ main.map-home
                 role="option"
                 @click="selectSearchSuggestion(item)"
               )
-                span.suggestion-icon(aria-hidden="true") ⌖
+                span.suggestion-icon(aria-hidden="true") {{ item.place ? '★' : '⌖' }}
                 span {{ item.text }}
               p.search-feedback(v-if="isSearching" role="status") 搜尋中…
-              p.search-feedback(v-else-if="searchMessage" role="status") {{ searchMessage }}
+              p.search-feedback(v-else-if="searchMessage && !searchSuggestions.length" role="status") {{ searchMessage }}
           button.search-avatar(
             :disabled="Boolean(selectingMember)"
             v-if="activeMember"

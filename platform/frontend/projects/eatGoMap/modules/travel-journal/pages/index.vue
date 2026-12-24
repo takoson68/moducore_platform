@@ -7,7 +7,7 @@ import world from '@/world.js'
 import { journalRepository } from '../journalRepository.js'
 import { checkInTimestamp, groupCheckInsByLocalDate, selectedRoutePoints } from '../journalTime.js'
 import { cleanDisplay, cleanRouteAnchors, displayOf, emptyRouteAnchors, inList, onMap, orderRoute } from '../journalRoute.js'
-import { createSupplementCheckIn, demoPlaces, fullFavoritePlaces, midpointTime, searchPlaces } from '../supplement.js'
+import { createSupplementCheckIn, demoPlaces, fullFavoritePlaces, journalCoordinates, midpointTime, searchPlaces } from '../supplement.js'
 import { createTrip, getTrip, getTripCandidates, updateTrip } from '../tripsApi.js'
 import FootprintMap from '../components/FootprintMap.vue'
 import JourneyMap from '../components/JourneyMap.vue'
@@ -16,24 +16,22 @@ import BottomNav from '../../../layout/BottomNav.vue'
 const repositoryCheckIns = journalRepository.listCheckIns()
 const journalStore = world.store('eatGoMapTravelJournalStore')
 const router = useRouter()
-function favoritePlaceMap() {
-  if (!world.hasStore('eatGoMapFavoriteStore')) return new Map()
-  return new Map(fullFavoritePlaces(world.store('eatGoMapFavoriteStore').state).map(item => [String(item.id), item]))
-}
+const FAVORITE_STORE = 'eatGoMapFavoriteStore'
+const journalFavorites = computed(() => world.hasStore(FAVORITE_STORE)
+  ? fullFavoritePlaces(world.store(FAVORITE_STORE).state)
+  : [])
+const favoritePlaceMap = computed(() => new Map(journalFavorites.value.map(item => [String(item.place_id), item])))
 function normalizeCheckIn(item = {}) {
-  const favorite = favoritePlaceMap().get(String(item.place?.id))
-  const details = favorite?.google_details || {}
-  const coordinates = details.coordinates || {}
+  const favorite = favoritePlaceMap.value.get(String(item.place?.id ?? item.place_id))
   return {
     ...item,
     photos: Array.isArray(item.photos) ? item.photos : [],
     comment: item.comment || '',
     place: {
       ...item.place,
-      name: item.place?.name || item.place?.custom_name || details.name || '未命名地點',
-      address: item.place?.address || item.place?.custom_address || details.address || '',
-      latitude: Number.isFinite(Number(item.place?.latitude)) ? Number(item.place.latitude) : Number(coordinates.lat),
-      longitude: Number.isFinite(Number(item.place?.longitude)) ? Number(item.place.longitude) : Number(coordinates.lng)
+      name: item.place?.name || item.place?.custom_name || favorite?.name || '未命名地點',
+      address: item.place?.address || item.place?.custom_address || favorite?.address || '',
+      ...journalCoordinates(item.place, favorite)
     }
   }
 }
@@ -356,16 +354,12 @@ async function copyData() {
 
 // ── 補打卡：在同一天兩筆打卡之間補上一筆 ──
 // 地點先從完整收藏搜尋（經 Container 取得收藏 Store，進入日誌時同步全部收藏），找不到時到地圖新增收藏後回來。
-const FAVORITE_STORE = 'eatGoMapFavoriteStore'
 const MEMBER_STORE = 'eatGoMapMemberStore'
 const supplement = ref(null)
 const knownUsers = computed(() => [...new Map(allCheckIns.value.map(item => [item.user.id, item.user])).values()])
-const favoritesLoaded = computed(() => world.hasStore(FAVORITE_STORE) && fullFavoritePlaces(world.store(FAVORITE_STORE).state).length > 0)
+const favoritesLoaded = computed(() => journalFavorites.value.length > 0)
 function searchablePlaces() {
-  const favorites = world.hasStore(FAVORITE_STORE)
-    ? fullFavoritePlaces(world.store(FAVORITE_STORE).state)
-    : []
-  return [...favorites, ...demoPlaces(repositoryCheckIns)]
+  return [...journalFavorites.value, ...demoPlaces(repositoryCheckIns)]
 }
 function defaultAuthor(prev) {
   const avatar = world.hasStore(MEMBER_STORE) ? world.store(MEMBER_STORE).state.partnerUser?.avatar_code : null
