@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import world from '@/world.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import MemberAvatar from '../../../components/MemberAvatar.vue'
-import { memberFor } from '../../../components/members.js'
+import { eatGoMapMembers, memberFor } from '../../../components/members.js'
 import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
@@ -15,13 +15,17 @@ const writable = computed(() => !changed.value && store.state.status === 'ready'
 function checkSession() {
   if (initialToken === getPartnerToken()) return
   changed.value = true
-  draft.value = null
+  closeEditor()
   url.value = ''
   window.clearTimeout(timer)
 }
 const url = ref('')
 const tagPickerOpen = ref(false)
 const tagInput = ref('')
+const selectedCreator = ref('')
+const visibleItems = computed(() => selectedCreator.value === ''
+  ? store.state.items
+  : store.state.items.filter(item => Number(item.created_by) === selectedCreator.value))
 const dateOrder = ref('newest')
 const selectedTag = ref('')
 const selectedLevel = ref('')
@@ -30,7 +34,6 @@ const savingIntentId = ref(null)
 const editing = ref(null)
 const draft = ref(null)
 const error = ref('')
-const previewMessage = ref('')
 const busy = ref(false)
 const hiddenImages = ref(new Set())
 const levels = [{ value: 4, label: '觀望' }, { value: 1, label: '想吃' }, { value: 2, label: '超想吃' }, { value: 3, label: '一定要吃' }]
@@ -44,7 +47,7 @@ const tagCounts = computed(() => {
 const orderedItems = computed(() => {
   const priority = item => Number(Boolean(selectedTag.value && (item.tags || []).includes(selectedTag.value)))
     + Number(Boolean(selectedLevel.value && item.intent_level === Number(selectedLevel.value)))
-  return store.state.items.map(item => ({ ...item, creator: memberFor({ id: item.created_by }) })).sort((a, b) => {
+  return visibleItems.value.map(item => ({ ...item, creator: memberFor({ id: item.created_by }) })).sort((a, b) => {
     const priorityDifference = priority(b) - priority(a)
     if (priorityDifference) return priorityDifference
     const difference = (a.created_at || '').localeCompare(b.created_at || '') || Number(a.id) - Number(b.id)
@@ -68,7 +71,7 @@ function resume() {
 watch(() => store.state.status, status => {
   window.clearTimeout(timer)
   if (status === 'ready') failures = 0
-  if (status === 'denied') { draft.value = null; url.value = '' }
+  if (status === 'denied') { closeEditor(); url.value = '' }
   if (status === 'error' && !document.hidden) {
     timer = window.setTimeout(resume, [3000, 10000, 30000, 60000][Math.min(failures++, 3)])
   }
@@ -116,14 +119,19 @@ async function saveUrl() {
   finally { busy.value = false }
 }
 
-function edit(item) {
-  intentMenuId.value = null
-  editing.value = item.id
-  draft.value = { id: item.id, url: item.url, title: item.manual_title ?? item.title, previewTitle: item.preview_title, initialImage: item.preview_image_url, note: item.note, preview_image_url: item.preview_image_url, intent_level: item.intent_level, tags: [...item.tags] }
+function closeEditor() {
+  draft.value = null
+  editing.value = null
   tagInput.value = ''
   tagPickerOpen.value = false
+}
+
+function edit(item) {
+  intentMenuId.value = null
+  closeEditor()
+  editing.value = item.id
+  draft.value = { pending: false, previewMessage: '', id: item.id, url: item.url, title: item.manual_title ?? item.title, previewTitle: item.preview_title, initialImage: item.preview_image_url ?? '', note: item.note, preview_image_url: item.preview_image_url ?? '', intent_level: item.intent_level, tags: [...item.tags] }
   error.value = ''
-  previewMessage.value = ''
 }
 
 async function selectIntent(item, value) {
@@ -137,24 +145,27 @@ async function selectIntent(item, value) {
 }
 
 async function refreshPreview() {
-  if (!draft.value || busy.value) return
-  busy.value = true
+  const current = draft.value
+  if (!current || current.pending || busy.value) return
+  current.pending = true
+  current.previewMessage = ''
   error.value = ''
-  previewMessage.value = ''
   try {
-    const current = draft.value
     const previous = store.state.items.find(item => item.id === current.id)
     const found = await store.refreshPreview(draft.value.id)
     if (draft.value !== current) return
     const updated = store.state.items.find(item => item.id === current.id)
     if (updated) {
       if (found) hiddenImages.value.delete(current.id)
-      if (draft.value.preview_image_url === previous?.preview_image_url) draft.value.preview_image_url = updated.preview_image_url
+      if (draft.value.preview_image_url === previous?.preview_image_url) draft.value.preview_image_url = updated.preview_image_url ?? ''
       draft.value.previewTitle = updated.preview_title
     }
-    previewMessage.value = found ? '已取得預覽圖。' : '來源網站未提供可擷取的預覽圖，可貼上圖片網址。'
-  } catch (cause) { error.value = cause.message }
-  finally { busy.value = false }
+    current.previewMessage = found ? '已取得預覽圖。' : '來源網站未提供可擷取的預覽圖，可貼上圖片網址。'
+  } catch (cause) {
+    if (draft.value === current) error.value = cause.message
+  } finally {
+    current.pending = false
+  }
 }
 
 function addTag(value = tagInput.value) {
@@ -164,16 +175,20 @@ function addTag(value = tagInput.value) {
 }
 
 async function saveEdit() {
-  if (!draft.value || busy.value) return
+  const current = draft.value
+  if (!current || current.pending || busy.value) return
   if (tagInput.value.trim()) addTag()
-  busy.value = true
+  current.pending = true
+  current.previewMessage = ''
   error.value = ''
   try {
     await store.update(draft.value.id, { title: draft.value.title, note: draft.value.note, preview_image_url: draft.value.preview_image_url === draft.value.initialImage ? undefined : draft.value.preview_image_url, intent_level: draft.value.intent_level, tags: draft.value.tags })
-    editing.value = null
-    draft.value = null
-  } catch (cause) { error.value = cause.message }
-  finally { busy.value = false }
+    if (draft.value === current) closeEditor()
+  } catch (cause) {
+    if (draft.value === current) error.value = cause.message
+  } finally {
+    current.pending = false
+  }
 }
 
 async function remove(item) {
@@ -192,7 +207,10 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
       input(v-model="url" type="url" @input="normalizePaste" required maxlength="2048" placeholder="貼上網址或文章連結…" aria-label="網路收集網址")
       button(type="submit" :disabled="busy || !writable") {{ busy ? '新增中…' : '＋ 新增' }}
     p.web-error(v-if="error" role="alert") {{ error }}
-    .web-filters(aria-label="網路收集排列條件")
+    .web-filters(aria-label="網路收集篩選與排列條件")
+      select(v-model="selectedCreator" aria-label="分享者")
+        option(value="") 全部分享者
+        option(v-for="member in eatGoMapMembers" :key="member.id" :value="member.userId") {{ member.label }}
       select(v-model="dateOrder" aria-label="日期排序")
         option(value="newest") 日期：最新
         option(value="oldest") 日期：最舊
@@ -211,6 +229,7 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
     span {{ store.state.error }}
     button.web-retry(type="button" @click="store.load()") 重試
   p.web-empty(v-else-if="writable && !store.state.items.length") 還沒有網路收集，貼上第一個連結吧。
+  p.web-empty(v-else-if="writable && !visibleItems.length") 這位分享者還沒有收集連結。
   .web-list
     article.web-card(v-for="item in orderedItems" :key="item.id" :class="{ editing: editing === item.id }")
       .web-creator(role="img" :aria-label="(item.creator?.label || '會員') + ' 分享'")
@@ -234,12 +253,12 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
         .web-card-tags
           span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
           button(type="button" :disabled="!writable" @click="edit(item)") ＋ 標籤
-  .web-sheet-backdrop(v-if="writable && draft" @click="draft = null; editing = null")
-  section.web-sheet(v-if="writable && draft" aria-label="編輯項目與標籤")
+  .web-sheet-backdrop(v-if="writable && draft" @click="closeEditor()")
+  section.web-sheet(:key="draft.id" v-if="writable && draft" aria-label="編輯項目與標籤")
     span.web-sheet-grabber(aria-hidden="true")
     header
       strong 編輯項目與標籤
-      button(type="button" aria-label="關閉" @click="draft = null; editing = null") ×
+      button(type="button" aria-label="關閉" @click="closeEditor()") ×
     p(v-if="draft.previewTitle") 網站標題：{{ draft.previewTitle }}
     label 備用標題
       input(v-model="draft.title" maxlength="255" placeholder="網站沒有標題時顯示")
@@ -247,8 +266,8 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
       input(v-model="draft.note" maxlength="1000")
     label 預覽圖片網址
       input(v-model="draft.preview_image_url" type="url" maxlength="2048" placeholder="網站無法擷取時可貼上 HTTPS 圖片網址")
-    button(type="button" :disabled="busy" @click="refreshPreview") 重新擷取預覽
-    p(v-if="previewMessage" role="status") {{ previewMessage }}
+    button(type="button" :disabled="busy || draft.pending" @click="refreshPreview") 重新擷取預覽
+    p(v-if="draft.previewMessage" role="status") {{ draft.previewMessage }}
     .web-edit-tags
       button(v-for="tag in draft.tags" :key="tag" type="button" @click="draft.tags = draft.tags.filter(item => item !== tag)") \#{{ tag }} ×
     .web-tag-entry
@@ -260,8 +279,8 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
     .web-suggestions
       button(v-for="tag in suggested" :key="tag" type="button" @click="addTag(tag)") \#{{ tag }}
     .web-sheet-actions
-      button(type="button" @click="remove(draft); draft = null; editing = null") 移除項目
-      button(type="button" :disabled="busy" @click="saveEdit") 完成儲存
+      button(type="button" @click="remove(draft); closeEditor()") 移除項目
+      button(type="button" :disabled="busy || draft.pending" @click="saveEdit") 完成儲存
   .web-tag-picker-backdrop(v-if="draft && tagPickerOpen" @click="tagPickerOpen = false")
   section.web-tag-picker(v-if="draft && tagPickerOpen" role="dialog" aria-modal="true" aria-label="選取既有標籤")
     header
@@ -383,20 +402,22 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
   opacity: .6
 
 .web-filters
+  container-type: inline-size
   display: grid
-  grid-template-columns: repeat(3, minmax(0, 1fr))
-  gap: 7px
+  grid-template-columns: repeat(4, minmax(0, 1fr))
+  gap: 4px
   margin-top: 8px
 
 .web-filters select
   min-width: 0
   height: 34px
-  padding: 0 6px
+  padding: 0 14px 0 4px
+  appearance: none
   border: 1px solid #d6e2db
   border-radius: 10px
-  background: #fffefa
+  background: #fffefa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%234f706a'/%3E%3C/svg%3E") no-repeat right 3px center
   color: #4f706a
-  font-size: var(--egm-text-11)
+  font-size: min(var(--egm-text-11), 3.7cqi)
   font-weight: 700
 
 .web-retry
@@ -945,6 +966,9 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
     border-radius: 12px
 
 @media (max-width: 370px)
+  .web-filters select
+    padding-inline: 2px 12px
+    background-position: right 1px center
   .web-collection
     padding-inline: 6px
   .web-toolbar
