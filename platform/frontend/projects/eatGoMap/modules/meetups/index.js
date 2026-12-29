@@ -1,9 +1,10 @@
+import { createMeetupSeenStore } from './seenStore.js'
 import { createMeetupStore } from './store.js'
 
 export default {
   name: 'meetups',
   setup: {
-    stores: { eatGoMapMeetupStore: createMeetupStore },
+    stores: { eatGoMapMeetupSeenStore: createMeetupSeenStore, eatGoMapMeetupStore: createMeetupStore },
     ui: {
       slots: {
         'eat-go-map-overlay': {

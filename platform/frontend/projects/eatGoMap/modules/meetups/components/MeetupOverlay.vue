@@ -6,6 +6,7 @@ import UiSlot from '@/components/UiSlot.vue'
 import { memberFor } from '../../../components/members.js'
 import { countdown, formatRange } from '../meetupTime.js'
 import { groupByPlace, placeFrom, placeLabel, positionOf } from '../meetupPlace.js'
+import { seenKey } from '../seenStore.js'
 import { markerContent, markerLabel } from '../meetupMarker.js'
 import AttachPlace from './AttachPlace.vue'
 import MeetupCard from './MeetupCard.vue'
@@ -18,6 +19,7 @@ const OVERLAY = 'meetups'
 const REFRESH_MS = 60000
 const CARD_HEIGHT = 74
 const store = world.store('eatGoMapMeetupStore')
+const seen = world.store('eatGoMapMeetupSeenStore')
 const host = world.hasStore('eatGoMapMapHostStore') ? world.store('eatGoMapMapHostStore') : null
 const members = world.hasStore('eatGoMapMemberStore') ? world.store('eatGoMapMemberStore') : null
 const notices = world.hasStore('eatGoMapNotificationStore') ? world.store('eatGoMapNotificationStore') : null
@@ -45,7 +47,11 @@ const signedIn = computed(() => Boolean(members?.state.memberId) && !host?.state
 const isOpen = computed(() => host?.state.overlay === OVERLAY)
 const upcoming = computed(() => store.state.items.filter(item => item.archive_at > now.value))
 const nearest = computed(() => upcoming.value[0] || null)
-const showCard = computed(() => signedIn.value && store.state.status === 'ready' && Boolean(nearest.value))
+// 點開看過的聚會不再佔用地圖下方，按鈕上的場數則保留到聚會結束。
+const showCard = computed(() => {
+  if (!signedIn.value || store.state.status !== 'ready' || !nearest.value) return false
+  return !seen.state.keys.includes(seenKey(store.state.viewer, nearest.value))
+})
 // 清單、收藏卡與地圖標記共用同一份聚會資料。
 const groups = computed(() => signedIn.value && store.state.status === 'ready' ? groupByPlace(upcoming.value) : [])
 const spotItems = computed(() => groups.value.find(group => group.id === spotId.value)?.items || [])
@@ -92,6 +98,7 @@ async function showDetail(item, from = 'list') {
   origin.value = from
   missing.value = false
   store.showDetail(item)
+  seen.mark(store.state.viewer, item)
   screen.value = 'detail'
   peek.value = item.status === 'active' ? null : item
   void focusOn(item)
