@@ -6,7 +6,7 @@ import { getPartnerToken, getPartnerMe, listPartnerUsers, loginPartnerUser, requ
 import { readCover, fetchCover, saveCover, deleteCover } from './api/photoUploadApi.js'
 import { listCheckIns } from './api/activityApi.js'
 import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes, requestWorker } from './api/placeExtrasApi.js'
-import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './api/placeExtrasApi.js'
+import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview, linkWebLinkPlace, unlinkWebLinkPlace } from './api/placeExtrasApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
 const PLACE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -337,6 +337,12 @@ export function createEatGoMapWebLinkStore() {
       },
       async remove(store, id) {
         return write(store, () => deleteWebLink(id))
+      },
+      async linkPlace(store, id, placeId) {
+        return write(store, () => linkWebLinkPlace(id, placeId))
+      },
+      async unlinkPlace(store, id, placeId) {
+        return write(store, () => unlinkWebLinkPlace(id, placeId))
       },
       async refreshPreview(store, id, missing = false) {
         const token = currentOwner()

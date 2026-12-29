@@ -2,7 +2,7 @@
 import { useAvatars } from '../../../components/useAvatars.js'
 import RatingAvatar from '../../../components/RatingAvatar.vue'
 import MemberAvatar from '../../../components/MemberAvatar.vue'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import world from '@/world.js'
 import AvatarEditor from '../components/AvatarEditor.vue'
@@ -18,6 +18,7 @@ import foodDoneMarker from '../assets/markers/food-done.svg'
 import spotMarker from '../assets/markers/spot.svg'
 import spotDoneMarker from '../assets/markers/spot-done.svg'
 import { eatGoMapMembers, MAP_DISTANCE_OPTIONS_KM as DISTANCE_OPTIONS_KM, MAP_MODE_SEQUENCE } from '../store.js'
+import { fetchPlaceSuggestions } from '../placeSearch.js'
 import { distanceMeters, placeCoordinates, withinRadius } from '../favoriteDistance.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import {
@@ -603,6 +604,24 @@ const favoriteListPageCount = computed(() => Math.max(1, Math.ceil(favoriteListI
 const visibleFavoriteList = computed(() => favoriteListItems.value.slice((favoritePage.value - 1) * favoritePageSize.value, favoritePage.value * favoritePageSize.value))
 watch([favoriteListTab, favoriteListItems, favoritePageSize], () => { favoritePage.value = 1 })
 const favoritesPageElement = ref(null)
+// 網路收集前往地圖再返回時，沿用篩選並回到原本位置。
+const newWebView = () => ({ selectedCreator: '', dateOrder: 'newest', selectedTag: '', selectedLevel: '' })
+const webView = reactive(newWebView())
+let webScrollTop = 0
+watch(() => activeMember.value?.id, () => {
+  Object.assign(webView, newWebView())
+  webScrollTop = 0
+})
+watch(activeTab, async (tab, previous) => {
+  if (favoriteListTab.value !== 'web') return
+  if (previous === 'favorites') webScrollTop = favoritesPageElement.value?.scrollTop || 0
+  if (tab !== 'favorites') return
+  await nextTick()
+  favoritesPageElement.value?.scrollTo({ top: webScrollTop })
+})
+function showLinkedPlace(placeId) {
+  void router.push({ path: '/', query: { place: placeId } })
+}
 // 換頁後讓收藏列表捲回最上方，避免停在上一頁的底部位置。
 watch(favoritePage, () => {
   favoritesPageElement.value?.scrollTo({ top: 0 })
@@ -616,6 +635,7 @@ let currentLocationMarker
 let locationMessageTimer
 let viewportMeta
 let originalViewportContent
+const placesReady = ref(false)
 let AutocompleteSuggestion
 let AutocompleteSessionToken
 let Place
@@ -774,6 +794,13 @@ function sharedPlace(place) {
     coordinates: place.coordinates, category: place.category
   }
 }
+// 收藏的來源文章。開啟卡片時才讀取，一分鐘內不重複查詢。
+const sourceArticles = computed(() => selectedFavorite.value
+  ? webLinkStore.state.items.filter(item => item.places?.some(row => row.place_id === selectedFavorite.value.id))
+  : [])
+watch(() => selectedFavorite.value?.id, id => {
+  if (id && favoriteSessionReady.value && Date.now() - webLinkStore.state.savedAt > 60000) void webLinkStore.load()
+})
 watch(selectedFavorite, place => mapHost.setActivePlace(place ? sharedPlace(place) : null), { immediate: true })
 let pickVersion = 0
 // 選點時改為回傳 Google 地點，不開啟地點卡。
@@ -849,9 +876,21 @@ const savedPlaceCount = computed(() => favoriteStore.state.allSyncState === 'rea
     ? favoriteStore.state.cachedItems.length
     : savedPlaces.value.length)
 
-async function fetchPlaceDetails(placeId) {
+// 網路收集找店使用獨立的計費 Session，不影響地圖搜尋。
+let finderSession = null
+const placeFinder = {
+  async search(input) {
+    finderSession ||= new AutocompleteSessionToken()
+    return fetchPlaceSuggestions(AutocompleteSuggestion, { input, sessionToken: finderSession })
+  },
+  async details(prediction) {
+    try { return await fetchPlaceDetails(prediction.placeId, prediction.toPlace()) } finally { finderSession = null }
+  },
+  reset() { finderSession = null }
+}
+async function fetchPlaceDetails(placeId, requestedPlace) {
   if (!Place) throw new Error('Places library 尚未載入')
-  const requestedPlace = new Place({ id: placeId })
+  requestedPlace ||= new Place({ id: placeId })
   let timeoutId
   let response
   try {
@@ -1565,23 +1604,11 @@ function updateSearchSuggestions() {
   isSearching.value = true
   autocompleteTimer = window.setTimeout(async () => {
     try {
-      const request = {
-        input,
-        sessionToken: autocompleteSessionToken,
-        language: 'zh-TW'
-      }
-      const bounds = googleMap.getBounds()
-      if (bounds) request.locationBias = bounds
-
-      const { suggestions = [] } = await AutocompleteSuggestion.fetchAutocompleteSuggestions(request)
+      const suggestions = await fetchPlaceSuggestions(AutocompleteSuggestion, {
+        input, sessionToken: autocompleteSessionToken, bounds: googleMap.getBounds()
+      })
       if (requestId !== autocompleteRequestId) return
       googleSuggestions.value = suggestions
-        .filter(item => item.placePrediction)
-        .slice(0, 6)
-        .map(item => ({
-          prediction: item.placePrediction,
-          text: item.placePrediction.text.toString()
-        }))
       if (searchSuggestions.value.length === 0) searchMessage.value = '找不到符合的店家或地址。'
     } catch {
       if (requestId === autocompleteRequestId) {
@@ -1872,8 +1899,11 @@ function drawGoogleMarkers(AdvancedMarkerElement) {
 let favoriteMarkerSignature = ''
 
 function drawFavoriteMarkers() {
+  // 開啟的收藏不在目前半徑或分類時，仍顯示它的標記。
+  const outside = selectedFavorite.value && !savedPlaces.value.some(place => place.id === selectedFavorite.value.id && matchesMapMode(place.category))
   const drawablePlaces = savedPlaces.value
-    .filter(place => matchesMapMode(place.category))
+    .filter(place => matchesMapMode(place.category) && !(outside && place.id === selectedFavorite.value.id))
+    .concat(outside ? [selectedFavorite.value] : [])
     .filter(place => place.coordinates && Number.isFinite(place.coordinates.lat) && Number.isFinite(place.coordinates.lng))
   const signature = googleMap && SearchMarkerElement
     ? drawablePlaces.map(place => [
@@ -1905,6 +1935,7 @@ function drawFavoriteMarkers() {
 }
 
 watch(savedPlaces, drawFavoriteMarkers, { deep: true })
+watch(() => selectedFavorite.value?.id, drawFavoriteMarkers)
 // 切換地圖分類時，原型地點與收藏 Marker 都依新篩選重畫。
 watch(activeMode, () => {
   if (googleMap && SearchMarkerElement) drawGoogleMarkers(SearchMarkerElement)
@@ -2006,6 +2037,7 @@ async function initializeMap() {
       AutocompleteSuggestion = placesLibrary.AutocompleteSuggestion
       AutocompleteSessionToken = placesLibrary.AutocompleteSessionToken
       Place = placesLibrary.Place
+      placesReady.value = true
       googleMap.setOptions({ clickableIcons: true })
       mapPoiClickListener = googleMap.addListener('click', handleGoogleMapClick)
       void fillFavoriteDetails()
@@ -2350,6 +2382,8 @@ main.map-home
             template(v-if="kind === 'want'") {{ hasMyMark(selectedFavorite.id, 'want') ? '🧭 在新店探索' : '＋ 加入新店探索' }}
             template(v-else) {{ myRecommendLevel(selectedFavorite.id) ? `👍 ${recommendLevelLabel(myRecommendLevel(selectedFavorite.id))}` : '推薦' }}
           UiSlot(name="eat-go-map-place-actions")
+          a.favorite-source-link(v-if="sourceArticles.length === 1" :href="sourceArticles[0].url" target="_blank" rel="noopener noreferrer") 📰 來源文章
+          button.favorite-source-link(v-else-if="sourceArticles.length" type="button" :disabled="activitySaving" @click="favoriteDetailTab = 'info'") 📰 來源文章 {{ sourceArticles.length }}
           span.favorite-mark-summary(v-if="markSummary(selectedFavorite.id)") {{ markSummary(selectedFavorite.id) }}
           span.favorite-mark-error(v-if="markMessage" role="alert") {{ markMessage }}
         .recommend-picker-backdrop(v-if="isRecommendPickerOpen" @click.self="isRecommendPickerOpen = false")
@@ -2387,6 +2421,12 @@ main.map-home
             div
               strong 收藏備註
               p {{ selectedFavorite.personalNote || '還沒有留言，之後可以在收藏清單新增自己的備註。' }}
+          .favorite-info-row(v-if="sourceArticles.length")
+            span.detail-icon ↗
+            div
+              strong 來源文章
+              p(v-for="article in sourceArticles" :key="article.id")
+                a.favorite-source-title(:href="article.url" target="_blank" rel="noopener noreferrer") {{ article.title || article.preview_description || article.url }}
           .favorite-info-row
             span.detail-icon #
             div.favorite-theme-block
@@ -2546,7 +2586,7 @@ main.map-home
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'nearby'" :class="{ selected: favoriteListTab === 'nearby' }" @click="favoriteListTab = 'nearby'") 附近收藏
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'all'" :class="{ selected: favoriteListTab === 'all' }" @click="favoriteListTab = 'all'") 所有收藏
         button(type="button" role="tab" :aria-selected="favoriteListTab === 'web'" :class="{ selected: favoriteListTab === 'web' }" @click="favoriteListTab = 'web'") 網路收集
-      WebCollection(v-if="favoriteListTab === 'web' && !selectingMember && (sessionWaiting || favoriteSessionReady)" :key="activeMember?.id" @reselect="openMemberPicker")
+      WebCollection(v-if="favoriteListTab === 'web' && !selectingMember && (sessionWaiting || favoriteSessionReady)" :key="activeMember?.id" :view="webView" :places="allFavorites" :places-ready="favoriteSessionReady && favoriteStore.state.allSyncState === 'ready'" :finder="placeFinder" :finder-ready="placesReady" :category="defaultFavoriteCategory()" @show-place="showLinkedPlace" @reselect="openMemberPicker")
       p.favorites-notice(v-if="favoriteListTab === 'web' && (selectingMember || (!sessionWaiting && !favoriteSessionReady))") {{ selectingMember ? '正在連線…' : '請先選擇使用者以查看網路收集。' }}
       p.favorites-notice(v-if="favoriteListTab !== 'web' && (sessionWaiting || retrying)" role="status") {{ syncNotice }}
       p.favorites-notice(v-else-if="favoriteListTab === 'nearby' && !currentCoordinates") {{ favoriteLocationState === 'loading' ? '正在取得位置，取得後即可從本機收藏篩選附近地點…' : '無法取得位置，請允許定位或改看「所有收藏」。' }}
@@ -4540,6 +4580,23 @@ main.map-home
   font-size: var(--egm-text-12)
   font-weight: 800
   cursor: pointer
+
+.favorite-source-link
+  padding: 6px 12px
+  border: 1px solid #b9c9c3
+  border-radius: 999px
+  background: white
+  color: var(--egm-green-800)
+  font-size: var(--egm-text-12)
+  font-weight: 800
+  text-decoration: none
+  cursor: pointer
+
+.favorite-source-title
+  display: block
+  padding: 4px 0
+  color: var(--egm-green-800)
+  overflow-wrap: anywhere
 
 .favorite-mark-button.want.active
   border-color: transparent

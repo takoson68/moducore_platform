@@ -12,7 +12,7 @@ import { getYiLyReading } from './yi-ly-corpus.js'
 import { requireSession, projectForRequest } from './auth.js'
 import { handleIndexedDbBackups, isLocalBackupRequest } from './indexeddb-backups.js'
 import { authenticateEatGoMapPartner, loginEatGoMapMember, revokeWebSession } from './eatgomap-partner.js'
-import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './eatgomap-web-links.js'
+import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview, linkWebLinkPlace, unlinkWebLinkPlace } from './eatgomap-web-links.js'
 import { listMeetups, listMeetupHistory, getMeetup, createMeetup, updateMeetup, respondMeetup, cancelMeetup } from './eatgomap-meetups.js'
 import { deliverPushes, listNotifications, pushStatus, readNotifications, runEatGoMapSchedule, subscribePush, testPush, unsubscribePush } from './eatgomap-notifications.js'
 import { calendarFeed, calendarStatus, createCalendarFeed, deleteCalendarFeed, exportMeetup, updateCalendarFeed } from './eatgomap-calendar.js'
@@ -46,6 +46,7 @@ const routes = new Map([
   ['/api/eatgomap/web-session', { DELETE: revokeWebSession }],
   ['/api/eatgomap/web-links', { GET: listWebLinks, POST: createWebLink, PUT: updateWebLink, DELETE: deleteWebLink }],
   ['/api/eatgomap/web-links/intent', { PUT: updateWebLinkIntent }],
+  ['/api/eatgomap/web-links/places', { PUT: linkWebLinkPlace, DELETE: unlinkWebLinkPlace }],
   ['/api/eatgomap/web-links/preview', { POST: refreshWebLinkPreview }],
   ['/api/eatgomap/meetups', { GET: listMeetups, POST: thenPush(createMeetup), PUT: thenPush(updateMeetup) }],
   ['/api/eatgomap/meetups/item', { GET: getMeetup }],

@@ -116,6 +116,27 @@ test('網路收集由兩人共用、可共同編輯與移除，標籤跟隨項�
   assert.deepEqual((await deleted.json()).items, [])
 })
 
+test('文章可對應多家收藏，兩人都能解除，移除文章時一併清除', async () => {
+  const path = '/api/eatgomap/web-links'
+  const id = (await (await call(path, { method: 'POST', token: 'token-tako', body: { url: 'https://example.com/places' } })).json()).created_id
+  const link = (body, token = 'token-tako', target = id) => call(`${path}/places?id=${target}`, { method: 'PUT', token, body })
+  const places = async response => (await response.json()).items.find(item => item.id === id).places
+  assert.equal((await link({ place_id: 12 }, null)).status, 401)
+  assert.equal((await link({ place_id: 12 }, 'token-tako', 99999)).status, 404)
+  for (const place_id of [0, -1, 1.5, '12', null]) assert.equal((await link({ place_id })).status, 422)
+  assert.deepEqual(await places(await call(path, { token: 'token-tako' })), [])
+  assert.deepEqual(await places(await link({ place_id: 12 })), [{ place_id: 12, created_by: 1 }])
+  assert.deepEqual(await places(await link({ place_id: 12 }, 'token-julie')), [{ place_id: 12, created_by: 1 }], '重複送出不改變加入者')
+  assert.equal((await places(await link({ place_id: 20 }))).length, 2)
+  const removal = `${path}/places?id=${id}&place_id=12`
+  assert.equal((await call(removal, { method: 'DELETE' })).status, 401)
+  assert.equal((await call(`${path}/places?id=${id}`, { method: 'DELETE', token: 'token-julie' })).status, 422)
+  assert.deepEqual(await places(await call(removal, { method: 'DELETE', token: 'token-julie' })), [{ place_id: 20, created_by: 1 }])
+  assert.equal((await call(removal, { method: 'DELETE', token: 'token-julie' })).status, 200)
+  assert.equal((await call(`${path}?id=${id}`, { method: 'DELETE', token: 'token-tako' })).status, 200)
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM eatgomap_web_link_places').first()).n, 0)
+})
+
 test('網路收集拒絕危險網址、重複網址、非法標籤與跨 Project 請求', async () => {
   const path = '/api/eatgomap/web-links'
   const input = { url: 'https://example.com/one', intent_level: 1, tags: [] }

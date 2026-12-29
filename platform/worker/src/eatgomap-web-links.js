@@ -46,6 +46,8 @@ async function readItems(env) {
     if (!byId.has(row.link_id)) byId.set(row.link_id, [])
     byId.get(row.link_id).push(row.tag)
   }
+  const pairs = await env.DB.prepare('SELECT link_id, place_id, created_by FROM eatgomap_web_link_places ORDER BY created_at, place_id').all()
+  const placesById = Map.groupBy(pairs.results, row => row.link_id)
   return links.results.map(item => ({
     ...item,
     url: item.url.replace(/^(https?:\/\/\S+)\s+\1$/i, '$1'),
@@ -55,7 +57,8 @@ async function readItems(env) {
     title: blockedTitle(item.preview_title) ? item.title : item.preview_title || item.title,
     preview_title: blockedTitle(item.preview_title) ? '' : item.preview_title,
     preview_description: blockedTitle(item.preview_title) ? '' : item.preview_description,
-    tags: byId.get(item.id) || []
+    tags: byId.get(item.id) || [],
+    places: (placesById.get(item.id) || []).map(({ place_id, created_by }) => ({ place_id, created_by }))
   }))
 }
 
@@ -354,11 +357,36 @@ export async function refreshWebLinkPreview(request, env) {
   return json({ items: await readItems(env), preview_found: Boolean(meta.image) })
 }
 
+function placeIdFrom(value) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new HttpError(422, 'INVALID_PLACE_ID', '請指定有效收藏')
+  return value
+}
+
+// 只記錄文章與收藏的關聯。收藏是否存在由前端依合作方清單比對，不在此呼叫合作方。
+export async function linkWebLinkPlace(request, env) {
+  const user = await requireWebUser(request, env)
+  const id = idFrom(request)
+  const placeId = placeIdFrom((await readJson(request)).place_id)
+  if (!(await env.DB.prepare('SELECT id FROM eatgomap_web_links WHERE id=?').bind(id).first())) throw new HttpError(404, 'NOT_FOUND', '這篇文章已被移除')
+  await env.DB.prepare('INSERT INTO eatgomap_web_link_places (link_id, place_id, created_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+    .bind(id, placeId, user.id).run()
+  return json({ items: await readItems(env) })
+}
+
+export async function unlinkWebLinkPlace(request, env) {
+  await requireWebUser(request, env)
+  const id = idFrom(request)
+  const placeId = placeIdFrom(Number(new URL(request.url).searchParams.get('place_id')))
+  await env.DB.prepare('DELETE FROM eatgomap_web_link_places WHERE link_id=? AND place_id=?').bind(id, placeId).run()
+  return json({ items: await readItems(env) })
+}
+
 export async function deleteWebLink(request, env) {
   await requireWebUser(request, env)
   const id = idFrom(request)
   await env.DB.batch([
     env.DB.prepare('DELETE FROM eatgomap_web_link_tags WHERE link_id=?').bind(id),
+    env.DB.prepare('DELETE FROM eatgomap_web_link_places WHERE link_id=?').bind(id),
     env.DB.prepare('DELETE FROM eatgomap_web_links WHERE id=?').bind(id)
   ])
   return json({ items: await readItems(env) })

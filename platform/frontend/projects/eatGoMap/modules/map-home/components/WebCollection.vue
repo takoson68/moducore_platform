@@ -1,13 +1,23 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRefs, watch } from 'vue'
 import world from '@/world.js'
 import { getPartnerToken } from '../api/partnerApi.js'
 import MemberAvatar from '../../../components/MemberAvatar.vue'
 import { eatGoMapMembers, memberFor } from '../../../components/members.js'
+import PlaceFinder from './PlaceFinder.vue'
 import foodIcon from '../assets/markers/food.svg'
 
 const store = world.store('eatGoMapWebLinkStore')
-defineEmits(['reselect'])
+const props = defineProps({
+  // 篩選條件由地圖頁保管，前往地圖再回來時沿用。
+  view: { type: Object, required: true },
+  places: { type: Array, required: true },
+  placesReady: Boolean,
+  finder: { type: Object, required: true },
+  finderReady: Boolean,
+  category: { type: String, default: 'food' }
+})
+const emit = defineEmits(['reselect', 'show-place'])
 const initialToken = getPartnerToken()
 const changed = ref(false)
 const writable = computed(() => !changed.value && store.state.status === 'ready')
@@ -16,13 +26,14 @@ function checkSession() {
   if (initialToken === getPartnerToken()) return
   changed.value = true
   closeEditor()
+  findingId.value = null
   url.value = ''
   window.clearTimeout(timer)
 }
 const url = ref('')
 const tagPickerOpen = ref(false)
 const tagInput = ref('')
-const selectedCreator = ref('')
+const { selectedCreator, dateOrder, selectedTag, selectedLevel } = toRefs(props.view)
 const creatorCounts = computed(() => {
   const counts = new Map()
   for (const item of store.state.items) {
@@ -34,9 +45,6 @@ const creatorCounts = computed(() => {
 const visibleItems = computed(() => selectedCreator.value === ''
   ? store.state.items
   : store.state.items.filter(item => Number(item.created_by) === selectedCreator.value))
-const dateOrder = ref('newest')
-const selectedTag = ref('')
-const selectedLevel = ref('')
 const intentMenuId = ref(null)
 const savingIntentId = ref(null)
 const editing = ref(null)
@@ -125,6 +133,22 @@ async function saveUrl() {
     url.value = ''
   } catch (cause) { error.value = cause.message }
   finally { busy.value = false }
+}
+
+const placesById = computed(() => new Map(props.places.map(place => [place.id, place])))
+// 找不到的收藏視為已刪除，不顯示；清單尚未讀完時另外提示。
+function linkedPlaces(item) {
+  return (item.places || []).map(row => placesById.value.get(row.place_id)).filter(Boolean)
+    .map(place => ({ id: place.id, name: place.displayName }))
+}
+const waitingPlaces = item => !props.placesReady && (item.places || []).some(row => !placesById.value.has(row.place_id))
+const expandedId = ref(null)
+const findingId = ref(null)
+const finding = computed(() => store.state.items.find(item => item.id === findingId.value))
+function findPlace(item) {
+  intentMenuId.value = null
+  closeEditor()
+  findingId.value = item.id
 }
 
 function closeEditor() {
@@ -261,6 +285,15 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
         .web-card-tags
           span(v-for="tag in item.tags" :key="tag") \#{{ tag }}
           button(type="button" :disabled="!writable" @click="edit(item)") ＋ 標籤
+        button.web-find(type="button" :disabled="!writable" @click="findPlace(item)") 📍 {{ linkedPlaces(item).length ? '再加一家' : '加入地圖' }}
+      .web-card-places(v-if="linkedPlaces(item).length || waitingPlaces(item)")
+        span(v-if="waitingPlaces(item)") 已加入，正在讀取店名…
+        button(v-else-if="linkedPlaces(item).length === 1" type="button" :aria-label="'在地圖上看 ' + linkedPlaces(item)[0].name" @click="emit('show-place', linkedPlaces(item)[0].id)") 已加入：{{ linkedPlaces(item)[0].name }} ›
+        template(v-else)
+          button(type="button" :aria-expanded="expandedId === item.id" @click="expandedId = expandedId === item.id ? null : item.id") 已加入 {{ linkedPlaces(item).length }} 家 {{ expandedId === item.id ? '▴' : '▾' }}
+          template(v-if="expandedId === item.id")
+            button(v-for="place in linkedPlaces(item)" :key="place.id" type="button" :aria-label="'在地圖上看 ' + place.name" @click="emit('show-place', place.id)") {{ place.name }} ›
+  PlaceFinder(v-if="writable && finding" :key="finding.id" :item="finding" :linked="linkedPlaces(finding)" :places="places" :places-ready="placesReady" :finder="finder" :finder-ready="finderReady" :category="category" @close="findingId = null" @show="emit('show-place', $event)")
   .web-sheet-backdrop(v-if="writable && draft" @click="closeEditor()")
   section.web-sheet(:key="draft.id" v-if="writable && draft" aria-label="編輯項目與標籤")
     span.web-sheet-grabber(aria-hidden="true")
@@ -707,6 +740,39 @@ p.web-error(v-if="changed" role="alert") 登入身分已變更，請重新整理
 .web-card-tags button:hover
   border-style: solid
   background: var(--wc-soft)
+
+.web-find
+  flex: 0 0 auto
+  min-height: 34px
+  padding: 0 12px
+  border: 0
+  border-radius: 999px
+  background: #28504e
+  color: #fff
+  font-size: var(--egm-text-12)
+  font-weight: 800
+  white-space: nowrap
+
+.web-card-places
+  grid-column: 1 / -1
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+  color: var(--wc-muted)
+  font-size: var(--egm-text-12)
+
+.web-card-places button
+  max-width: 100%
+  min-height: 34px
+  padding: 5px 12px
+  border: 1px solid #b9d9c8
+  border-radius: 999px
+  background: #e4f3ea
+  color: #24614d
+  font-size: var(--egm-text-12)
+  font-weight: 700
+  text-align: left
+  overflow-wrap: anywhere
 
 // 編輯抽屜
 .web-sheet-backdrop

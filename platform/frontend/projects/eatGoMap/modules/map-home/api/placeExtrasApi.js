@@ -109,6 +109,14 @@ export async function deleteWebLink(id) {
   return requestWorker('/api/eatgomap/web-links?id=' + encodeURIComponent(id), { method: 'DELETE' })
 }
 
+export async function linkWebLinkPlace(id, placeId) {
+  return requestWorker('/api/eatgomap/web-links/places?id=' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ place_id: placeId }) })
+}
+
+export async function unlinkWebLinkPlace(id, placeId) {
+  return requestWorker(`/api/eatgomap/web-links/places?${new URLSearchParams({ id, place_id: placeId })}`, { method: 'DELETE' })
+}
+
 export async function refreshWebLinkPreview(id, missing = false) {
   return requestWorker('/api/eatgomap/web-links/preview?id=' + encodeURIComponent(id) + (missing ? '&missing=1' : ''), { method: 'POST' })
 }
