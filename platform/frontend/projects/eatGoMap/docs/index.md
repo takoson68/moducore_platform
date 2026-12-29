@@ -10,7 +10,7 @@
 4. [`PARTNER_API_TEST_MAP.md`](./PARTNER_API_TEST_MAP.md)：合作方 API 網址、逐端點測試流程、實測結果與待確認事項；串接測試期間持續更新。
 5. [`TRAVEL_JOURNAL_EXECUTION_PLAN.md`](./TRAVEL_JOURNAL_EXECUTION_PLAN.md)：共享旅遊日誌（`travel-journal` 模組）的假資料實作、試用迭代與後端 JSON 契約討論執行書，含各里程碑結案紀錄；流程示意圖為 [`assets/EatGoMap 共享旅遊日誌流程.png`](./assets/EatGoMap%20%E5%85%B1%E4%BA%AB%E6%97%85%E9%81%8A%E6%97%A5%E8%AA%8C%E6%B5%81%E7%A8%8B.png)。
 6. [`COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md`](./COLLECTION_SNAPSHOT_AND_ACTIVE_WAKEUP.md)：瀏覽器本機收藏快照先顯示、登入後同步及只在分頁前景使用期間補喚醒的需求紀錄；尚非執行書或已確認 API 契約。
-   - [聚會需求與執行里程碑](./MEETUP_REQUIREMENTS.md)涵蓋已確認規則、進度與完成度。地點保存例外見 [D011](../decisions/D011_meetup_place_snapshot.md)。Staging v0.1.89 已部署，待實機驗收。
+   - [聚會需求與執行里程碑](./MEETUP_REQUIREMENTS.md)涵蓋已確認規則、進度與完成度。地點保存例外見 [D011](../decisions/D011_meetup_place_snapshot.md)。Staging v0.1.90 已部署，待實機驗收。
 7. [`REVISIT_COOLDOWN_PROPOSAL.md`](./REVISIT_COOLDOWN_PROPOSAL.md)：打卡「二訪冷卻區間」與自建 eatGoMap 擴充 API（Worker＋D1）的設計提案；2026-12-08 使用者決定暫緩，非契約或現況。
 8. [`RANKING_VOTING_PROPOSAL.md`](./RANKING_VOTING_PROPOSAL.md)：排行榜、票選規則、地圖快捷入口及視覺稿；目前只記錄概念，使用者明確要求不要實作。
    - [`SHARED_DATA_EXECUTION_PLAN.md`](./SHARED_DATA_EXECUTION_PLAN.md)：待吃名單、票選等兩人共用資料放到我們的 Worker＋D1 的執行書與里程碑；2026-12-09 建立，規劃中、M0 待使用者確認後才開工。

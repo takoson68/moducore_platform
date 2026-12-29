@@ -422,7 +422,7 @@ const selectedDistanceKm = computed({
   get: () => DISTANCE_OPTIONS_KM.includes(mapPreferenceStore.state.radiusKm) ? mapPreferenceStore.state.radiusKm : 1,
   set: km => mapPreferenceStore.setRadiusKm(km)
 })
-const distance = computed(() => showAllFavorites.value ? '全部' : `附近 ${selectedDistanceKm.value} 公里`)
+const distance = computed(() => showAllFavorites.value ? '全部' : `${selectedDistanceKm.value} 公里`)
 const currentCoordinates = ref(null)
 const favoriteLocationState = ref('loading')
 const favoriteLocationSource = ref('none')
@@ -2110,7 +2110,9 @@ main.map-home
               img.filter-chip-icon(:src="mapModeIcon" alt="" aria-hidden="true" :class="{ 'filter-chip-icon-brand': activeMode === 'all' }")
               span {{ MAP_MODE_LABELS[activeMode] }}
             label.filter-chip.distance-chip
-              span(aria-hidden="true") {{ distance }}
+              span(aria-hidden="true")
+                span.distance-prefix(v-if="!showAllFavorites") {{ '附近 ' }}
+                | {{ distance }}
               span.chevron(aria-hidden="true")
               select.distance-select(:value="showAllFavorites ? 'all' : selectedDistanceKm" aria-label="地圖收藏顯示範圍" @change="changeDistance")
                 option(v-for="km in DISTANCE_OPTIONS_KM" :key="km" :value="km") 附近 {{ km }} 公里
@@ -2724,9 +2726,36 @@ main.map-home
   gap: 9px
 
 .brand-row
-  // 320px 寬度放不下時換行，避免頁首超出螢幕而點不到會員頭像。
-  flex-wrap: wrap
   justify-content: space-between
+
+// 頁首固定一排。放不下時依序收起「附近」、分類小圖與品牌文字，寬度依字級而定。
+=compact-header($small, $standard, $large)
+  @media (max-width: $standard)
+    html:not([data-egm-text-size="small"]) &
+      @content
+  @media (max-width: $small)
+    html[data-egm-text-size="small"] &
+      @content
+  @media (max-width: $large)
+    html[data-egm-text-size="large"] &
+      @content
+
+.distance-prefix
+  white-space: pre
+  +compact-header(376px, 410px, 442px)
+    display: none
+
+.mode-chip .filter-chip-icon
+  +compact-header(344px, 374px, 402px)
+    display: none
+
+.brand-home-button .brand-home-copy
+  +compact-header(318px, 350px, 376px)
+    display: none
+
+.brand-home-button:has(.brand-home-copy)
+  +compact-header(318px, 350px, 376px)
+    padding-right: 4px
 
 .brand-home-button
   flex: 0 0 auto
@@ -3994,9 +4023,9 @@ main.map-home
   display: flex
   flex-wrap: wrap
   max-width: calc(100% - 28px)
-  gap: 5px 12px
+  gap: 5px clamp(6px, 2vw, 12px)
   padding: 8px 11px
-  border-radius: 999px
+  border-radius: 20px
   background: rgba(255,253,249,.92)
   box-shadow: 0 10px 25px rgba(40, 55, 55, .16)
   backdrop-filter: blur(8px)
