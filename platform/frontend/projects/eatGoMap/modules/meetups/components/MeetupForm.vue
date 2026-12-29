@@ -193,7 +193,9 @@ form.meetup-body.meetup-form(novalidate @submit.prevent="submit")
         select.meetup-input(v-model="draft.endOffset")
           option(v-for="(option, index) in times.end.options" :key="option.offset" :value="option.offset") {{ index ? '第二次' : '第一次' }}（{{ offsetLabel(option.offset) }}）
       button.meetup-link(type="button" @click="removeEnd") 移除結束時間
-    button.meetup-link(v-else type="button" @click="addEnd") ＋ 加入結束時間
+    template(v-else)
+      button.meetup-link(type="button" @click="addEnd") ＋ 加入結束時間
+      p.meetup-hint 沒有填的話，開始 1 小時後會自動移到歷史聚會。
   fieldset(:disabled="saving")
     legend 聚會地點（選填）
     .meetup-row.meetup-place-buttons

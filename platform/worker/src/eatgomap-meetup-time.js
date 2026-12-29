@@ -2,7 +2,6 @@ import { HttpError } from './response.js'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
-const MIN_ARCHIVE_MS = 3 * HOUR
 const formatters = new Map()
 
 function formatter(timezone) {
@@ -69,12 +68,7 @@ export function toInstant(local, timezone, offset) {
   return chosen
 }
 
-// 有結束時間就依結束時間，否則取當地次日零時與開始後 3 小時較晚者。
-export function archiveTime(startAt, endAt, timezone) {
-  if (endAt) return endAt
-  const midnight = Date.parse(toLocal(startAt, timezone).slice(0, 10) + 'T00:00:00Z') + DAY
-  const found = candidates(midnight, timezone)
-  // 少數地區在零時調快，沒有零時的日子以調整當下為界。
-  const next = found.length ? found[0] : midnight - offsetAt(midnight - DAY, timezone)
-  return Math.max(next, startAt + MIN_ARCHIVE_MS)
+// 有結束時間就依結束時間，否則為開始後 1 小時。
+export function archiveTime(startAt, endAt) {
+  return endAt || startAt + HOUR
 }

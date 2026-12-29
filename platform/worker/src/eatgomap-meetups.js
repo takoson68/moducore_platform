@@ -65,7 +65,7 @@ function parseInput(input) {
   const endAt = input.end_local == null || input.end_local === '' ? null : toInstant(input.end_local, timezone, input.end_offset)
   if (endAt !== null && endAt <= startAt) throw new HttpError(422, 'INVALID_END', '結束時間須晚於開始時間。')
   return {
-    startAt, endAt, timezone, archiveAt: archiveTime(startAt, endAt, timezone),
+    startAt, endAt, timezone, archiveAt: archiveTime(startAt, endAt),
     purpose: text(input.purpose, 60, '聚會目的'), note: text(input.note, 1000, '備註'), place: parsePlace(input.place)
   }
 }

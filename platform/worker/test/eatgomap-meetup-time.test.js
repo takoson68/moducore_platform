@@ -29,19 +29,8 @@ test('拒絕不存在的日期、時區與固定偏移', () => {
   assert.equal(parseTimezone('Asia/Taipei'), 'Asia/Taipei')
 })
 
-test('歸檔時間依結束時間，未填取當地次日零時與開始後 3 小時較晚者', () => {
-  const start = toInstant('2027-01-02T18:30', 'Asia/Tokyo')
-  assert.equal(archiveTime(start, start + 1000, 'Asia/Tokyo'), start + 1000)
-  assert.equal(archiveTime(start, null, 'Asia/Tokyo'), at('2027-01-02T15:00:00Z'))
-  const late = toInstant('2027-01-02T23:30', 'Asia/Tokyo')
-  assert.equal(archiveTime(late, null, 'Asia/Tokyo'), late + 3 * 3600000)
-  const yearEnd = toInstant('2027-12-31T12:00', 'Asia/Taipei')
-  assert.equal(archiveTime(yearEnd, null, 'Asia/Taipei'), at('2027-12-31T16:00:00Z'))
-})
-
-test('次日零時因夏令時間不存在時，以調整當下為界', () => {
-  // 聖地牙哥 2027-09-05 零時直接跳到一時。
-  assert.throws(() => toInstant('2027-09-05T00:00', 'America/Santiago'), code('TIME_SKIPPED'))
-  const start = toInstant('2027-09-04T12:00', 'America/Santiago')
-  assert.equal(archiveTime(start, null, 'America/Santiago'), at('2027-09-05T04:00:00Z'))
+test('歸檔時間依結束時間，未填為開始後 1 小時，跨夜與跨年相同', () => {
+  const start = toInstant('2027-12-31T23:30', 'Asia/Tokyo')
+  assert.equal(archiveTime(start, start + 1000), start + 1000)
+  assert.equal(archiveTime(start, null), at('2027-12-31T15:30:00Z'))
 })
