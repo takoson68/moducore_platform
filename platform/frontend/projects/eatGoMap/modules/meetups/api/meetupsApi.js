@@ -11,7 +11,6 @@ async function request(path, method = 'GET', body) {
   })
 }
 
-export const sendPasscode = body => request('/passcode', 'POST', body)
 export const listMeetups = () => request('/meetups')
 export const listHistory = cursor => request('/meetups/history' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''))
 export const getMeetup = id => request('/meetups/item?id=' + id)

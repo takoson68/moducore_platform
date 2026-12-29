@@ -4596,6 +4596,8 @@ main.map-home
 
 .location-message
   position: absolute
+  // 只顯示狀態，小螢幕蓋到按鈕時仍可點按。
+  pointer-events: none
   z-index: 12
   top: 128px
   left: 50%

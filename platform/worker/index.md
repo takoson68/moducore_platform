@@ -23,9 +23,9 @@
 
 `src/eatgomap-partner.js` 以使用者自己的合作方 Bearer token 呼叫合作方 `GET /me`（`authenticateEatGoMapPartner`，回傳 `{ username, id }`）與 `GET /places/{id}`（`fetchPartnerPlace`）。身分結果以 token 的 SHA-256 雜湊為 key，在同一 Worker 實例快取 5 分鐘，不保存 token 原文；寫入共用資料前以 `requireEatGoMapUser` 確認取得合作方 user id。Miniflare 測試（`test/auth.test.js`、`test/eatgomap-favorites.test.js`）以明確清單載入 `src/` 模組，新增檔案時須同步加入。
 
-## eatGoMap 聚會與通行碼
+## eatGoMap 聚會
 
-`src/eatgomap-meetups.js` 處理聚會讀寫與同批站內通知，`eatgomap-meetup-time.js` 處理時區與歸檔時間，`eatgomap-member-access.js` 以 `requireVerifiedMember` 確認成員及共用通行碼。通行碼存於 Secret `EATGOMAP_PASSCODE`，本機放 `platform/frontend/projects/eatGoMap/.env`（不進 Git，範例見同資料夾 `.env.example`），`npm run dev:eatgomap` 會讀取，`npm run secret:eatgomap:staging` 會上傳到 Staging。`eatgomap-notifications.js` 與 `eatgomap-web-push.js` 處理站內通知、推播、重試與行前提醒，由聚會異動及 Staging 每分鐘排程觸發。`eatgomap-calendar.js` 產生 .ics 與個人訂閱。推播金鑰以 `scripts/generate-eatgomap-vapid.mjs` 產生後直接寫入 Secret。契約見[聚會需求文件](../frontend/projects/eatGoMap/docs/MEETUP_REQUIREMENTS.md)，測試為 `test/eatgomap-meetups.test.js` 與 `test/eatgomap-meetup-time.test.js`。
+`src/eatgomap-meetups.js` 處理聚會讀寫與同批站內通知，`eatgomap-meetup-time.js` 處理時區與歸檔時間，`eatgomap-member-access.js` 以 `requireMember` 確認登入者為兩位成員之一。`eatgomap-notifications.js` 與 `eatgomap-web-push.js` 處理站內通知、推播、重試與行前提醒，由聚會異動及 Staging 每分鐘排程觸發。`eatgomap-calendar.js` 產生 .ics 與個人訂閱。推播金鑰以 `scripts/generate-eatgomap-vapid.mjs` 產生後直接寫入 Secret。契約見[聚會需求文件](../frontend/projects/eatGoMap/docs/MEETUP_REQUIREMENTS.md)，測試為 `test/eatgomap-meetups.test.js` 與 `test/eatgomap-meetup-time.test.js`。
 
 ## 平台 IndexedDB 整包備份
 

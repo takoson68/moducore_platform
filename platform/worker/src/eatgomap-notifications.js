@@ -1,4 +1,4 @@
-import { requireVerifiedMember } from './eatgomap-member-access.js'
+import { requireMember } from './eatgomap-member-access.js'
 import { notificationText } from './eatgomap-meetup-text.js'
 import { webSessionHash } from './eatgomap-partner.js'
 import { fromBase64Url, isPushEndpoint, pushConfigured, sendPush } from './eatgomap-web-push.js'
@@ -17,7 +17,7 @@ const unreadCount = (env, userId) => env.DB.prepare(`SELECT COUNT(*) AS total FR
   WHERE recipient_id = ? AND category = 'meetup' AND read_at IS NULL`).bind(userId).first('total')
 
 export async function listNotifications(request, env) {
-  const { id: viewer } = await requireVerifiedMember(request, env)
+  const { id: viewer } = await requireMember(request, env)
   const query = new URL(request.url).searchParams
   const cursor = query.get('cursor') ?? String(Number.MAX_SAFE_INTEGER)
   if (!/^\d{1,16}$/.test(cursor)) throw new HttpError(422, 'INVALID_CURSOR', '請重新載入通知。')
@@ -40,7 +40,7 @@ export async function listNotifications(request, env) {
 
 // 只標記詳情讀取當下已存在的通知，之後才產生的保留未讀。
 export async function readNotifications(request, env) {
-  const { id: viewer } = await requireVerifiedMember(request, env)
+  const { id: viewer } = await requireMember(request, env)
   const { subject_id, before } = await readJson(request)
   if (!Number.isSafeInteger(subject_id) || subject_id <= 0 || !Number.isSafeInteger(before) || before <= 0) {
     throw new HttpError(422, 'INVALID_NOTIFICATION', '通知資料不正確。')
@@ -53,7 +53,7 @@ export async function readNotifications(request, env) {
 }
 
 export async function pushStatus(request, env) {
-  await requireVerifiedMember(request, env)
+  await requireMember(request, env)
   const enabled = await env.DB.prepare('SELECT 1 AS ok FROM eatgomap_push_subscriptions WHERE session_hash = ?')
     .bind(await webSessionHash(request)).first()
   return json({ available: pushConfigured(env), public_key: pushConfigured(env) ? env.EATGOMAP_VAPID_PUBLIC_KEY : null, enabled: Boolean(enabled) })
@@ -61,7 +61,7 @@ export async function pushStatus(request, env) {
 
 // 訂閱綁定目前登入。同一裝置換人後重新登記，舊會員即不再收到。
 export async function subscribePush(request, env) {
-  const { id: userId } = await requireVerifiedMember(request, env)
+  const { id: userId } = await requireMember(request, env)
   if (!pushConfigured(env)) throw new HttpError(503, 'PUSH_NOT_CONFIGURED', '推播服務尚未設定。')
   const { endpoint, p256dh, auth } = await readJson(request)
   const validKey = (value, size) => {
@@ -83,13 +83,13 @@ export async function subscribePush(request, env) {
 }
 
 export async function unsubscribePush(request, env) {
-  await requireVerifiedMember(request, env)
+  await requireMember(request, env)
   await env.DB.prepare('DELETE FROM eatgomap_push_subscriptions WHERE session_hash = ?').bind(await webSessionHash(request)).run()
   return json({ enabled: false })
 }
 
 export async function testPush(request, env) {
-  const { id: userId } = await requireVerifiedMember(request, env)
+  const { id: userId } = await requireMember(request, env)
   const device = pushConfigured(env) && await env.DB.prepare('SELECT * FROM eatgomap_push_subscriptions WHERE session_hash = ?')
     .bind(await webSessionHash(request)).first()
   if (!device) throw new HttpError(409, 'PUSH_NOT_ENABLED', '請先開啟這台裝置的推播通知。')
@@ -123,7 +123,7 @@ async function deliver(env, row, now) {
 
   const { results: devices } = await env.DB.prepare(`SELECT device.* FROM eatgomap_push_subscriptions device
     JOIN eatgomap_web_sessions session ON session.token_hash = device.session_hash
-    WHERE device.user_id = ? AND session.user_id = device.user_id AND session.verified_at IS NOT NULL`).bind(row.recipient_id).all()
+    WHERE device.user_id = ? AND session.user_id = device.user_id`).bind(row.recipient_id).all()
   const waiting = devices.filter(device => !done.includes(device.id))
   if (!waiting.length) return finish(done.length ? 'sent' : 'skipped', done)
   const message = {

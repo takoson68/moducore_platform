@@ -35,7 +35,7 @@
 #### M1 資料表、API 與登入保護
 
 - [x] Migration 0015：聚會、通知、推播裝置、行事曆訂閱四張表。0016：通行碼驗證紀錄
-- [x] 共用通行碼：Worker 驗證、錯誤次數限制、已登入裝置補驗一次
+- [x] 登入保護：Worker 確認登入者為兩位成員之一（原共用通行碼已依使用者決定移除）
 - [x] 聚會清單、詳情、歷史分頁 API
 - [x] 新增、編輯、回覆、取消 API，含版本檢查與防重送
 - [x] 聚會異動與站內通知同批寫入，含去重
@@ -105,6 +105,7 @@
 | 2026-12-29 | M4 | Migration 0017 與推播後端測試通過，加密符合 RFC 8291 範例。瀏覽器確認 Service Worker 顯示、徽章、點擊開啟與換人。尚未透過 Apple 實際送達 |
 | 2026-12-29 | M5 | 單場匯出、個人訂閱、重設停用與連回詳情通過，與 M4 合計瀏覽器 13 項。尚未匯入真實行事曆 App |
 | 2026-12-29 | M6 部署 | 使用者同意後發布 v0.1.89（f7ca8be）。Actions 全數通過，遠端 Migration 0015 至 0017、四個 Secret、每分鐘排程與 Service Worker 已核對，未登入請求回 401。尚未實機驗收 |
+| 2026-12-29 | 移除通行碼 | 依使用者決定移除。Worker 154 項、前端 67 項、瀏覽器 44 項、建置與 dry-run 通過。另修正小螢幕定位提示擋住聚會按鈕。尚未部署 |
 
 M1 至 M5 在本機 Worker 與本機 D1 開發及驗證，避免寫入 Staging 的真實資料或誤發推播。前端須以 `VITE_EATGOMAP_LOCAL_WORKER=true` 啟動。Commit、Push 與部署均須使用者另行要求。
 
@@ -120,18 +121,15 @@ M1 至 M5 在本機 Worker 與本機 D1 開發及驗證，避免寫入 Staging �
 | 異動通知 | 新增、改期、換地點、修改目的或備註都通知對方。一次儲存只發一則，標題依序以改期、地點、其他內容優先 |
 | 行前提醒 | 開始前 30 分鐘發給雙方，略過「無法參加」者。建立或改期時已不足 30 分鐘就不補發 |
 | 行事曆提醒 | 訂閱內容不含提醒，避免與推播重複。單場 `.ics` 保留 30 分鐘提醒 |
-| 登入保護 | 新增兩人共用的通行碼，每台裝置輸入一次，由 Worker 驗證，存成 Cloudflare Secret |
+| 登入保護 | 選頭像登入即可使用，不需通行碼。2026-12-29 使用者確認只有兩人使用，接受知道網址者可能看到或修改聚會 |
 | 地點資料 | D1 保存地名、地址與座標快照，例外範圍與風險見 [D011](../decisions/D011_meetup_place_snapshot.md) |
-
-通行碼只保護我們的 Worker，包含聚會、通知與行事曆設定。合作方 API 的登入方式不受影響。
 
 ### API 契約（M1 至 M5）
 
-路徑前綴為 `/api/eatgomap`，皆須會員登入。聚會路徑另須通過通行碼，否則回 403 `PASSCODE_REQUIRED`。
+路徑前綴為 `/api/eatgomap`，除行事曆訂閱網址外皆須會員登入，非兩位成員回 403 `MEMBER_ONLY`。
 
 | 方法與路徑 | 用途 |
 |---|---|
-| `GET／POST /passcode` | 查詢是否已驗證，或送出 `passcode`。成功後取得 `device_token`，同裝置換人時改送它即可 |
 | `GET /meetups` | 即將到來，依時間排序 |
 | `GET /meetups/history?cursor=` | 歷史，每頁 20 筆 |
 | `GET /meetups/item?id=` | 單場詳情 |
@@ -147,7 +145,7 @@ M1 至 M5 在本機 Worker 與本機 D1 開發及驗證，避免寫入 Staging �
 - `GET /meetups/ics?id=` 回傳單場檔名與內容。`GET /notifications` 每頁 20 筆，可帶 `unread=1`。`POST /notifications/read` 帶 `subject_id` 與 `before`，只標記該時刻前的通知。
 - `/push`：`GET` 狀態與公鑰，`POST` 綁定裝置，`DELETE` 停用，`POST /push/test` 測試。須設定 `EATGOMAP_VAPID_PUBLIC_KEY`、`EATGOMAP_VAPID_PRIVATE_KEY`、`EATGOMAP_VAPID_SUBJECT`，未設定時只保留站內通知。
 - `/calendar`：`GET` 狀態，`POST` 建立或重設並回傳一次網址，`PUT` 設定備註，`DELETE` 停用。`/calendar/feed.ics?key=` 供行事曆讀取，不需登入。
-- 通行碼同一來源 15 分鐘內限錯 5 次，全部來源每小時限 30 次。未設定 Secret `EATGOMAP_PASSCODE` 時一律拒絕。
+- Migration 0016 的通行碼欄位與兩張表已停用，為避免更動線上資料庫而保留。
 
 ### UI 取捨
 

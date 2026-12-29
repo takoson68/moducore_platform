@@ -13,7 +13,6 @@ import PlacePicker from './PlacePicker.vue'
 import MeetupDetail from './MeetupDetail.vue'
 import MeetupForm from './MeetupForm.vue'
 import MeetupList from './MeetupList.vue'
-import PasscodeGate from './PasscodeGate.vue'
 
 const OVERLAY = 'meetups'
 const REFRESH_MS = 60000
@@ -61,8 +60,8 @@ const memberName = id => memberFor({ id })?.label || '成員'
 function refresh() {
   if (document.hidden || !signedIn.value || route.path !== '/') return
   clock.value = Date.now()
-  // 等待輸入通行碼或重新選會員時，不反覆送出請求。
-  if (['passcode', 'reselect'].includes(store.state.status) && !isOpen.value) return
+  // 等待重新選會員時，不反覆送出請求。
+  if (store.state.status === 'reselect' && !isOpen.value) return
   void store.load()
 }
 
@@ -78,7 +77,7 @@ function open(next = 'list', item = null) {
     screen.value = 'list'
     tab.value = 'upcoming'
   }
-  if (store.state.status !== 'passcode') void store.load()
+  void store.load()
 }
 function close() {
   if (screen.value === 'form' && form.value && !form.value.confirmLeave()) return
@@ -137,7 +136,7 @@ async function openById(id, from = 'map') {
     announce(error.code === 'MEETUP_NOT_FOUND' ? '無法開啟這場聚會' : '暫時無法開啟這場聚會，請稍後再試')
   }
 }
-// 網址帶有聚會編號時，等登入與通行碼都完成才開啟並移除參數。
+// 網址帶有聚會編號時，等登入完成才開啟並移除參數。
 const linkedId = ref(0)
 function openLinked() {
   if (!linkedId.value || !signedIn.value) return
@@ -147,7 +146,7 @@ function openLinked() {
     const { meetup: _meetup, ...query } = route.query
     void router.replace({ path: route.path, query, hash: route.hash })
     void openById(id)
-  } else if (['passcode', 'reselect', 'error'].includes(store.state.status) && !isOpen.value) host.openOverlay(OVERLAY)
+  } else if (['reselect', 'error'].includes(store.state.status) && !isOpen.value) host.openOverlay(OVERLAY)
 }
 function startForm(item = null, place = null) {
   plannedPlace.value = place
@@ -288,8 +287,7 @@ onUnmounted(() => {
   .meetup-backdrop(v-if="isOpen && !picking" @click="close")
   section.meetup-sheet(v-if="isOpen || screen === 'form'" v-show="isOpen && !picking" :class="{ 'with-map': screen === 'detail' && positionOf(store.state.detail?.place) }" ref="sheet" role="dialog" aria-label="聚會" tabindex="-1" @keydown.esc.stop="close")
     p.meetup-notice(v-if="notice" role="status") {{ notice }}
-    PasscodeGate(v-if="store.state.status === 'passcode'" :store="store" @close="close")
-    .meetup-state(v-else-if="store.state.status === 'reselect'")
+    .meetup-state(v-if="store.state.status === 'reselect'")
       button.meetup-close(type="button" aria-label="關閉聚會" @click="close") ×
       h2 需要重新選擇會員
       p {{ store.state.error }}

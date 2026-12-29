@@ -7,7 +7,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 const base = 'https://example.test'
 const path = '/api/eatgomap/meetups'
 const members = { tako: 1, julie: 2 }
-let mf, openMf, otherMf, db, sequence = 0
+let mf, otherMf, db, sequence = 0
 
 // 每次登入回傳不同 token，貼近合作方行為。
 async function partner(request) {
@@ -32,16 +32,14 @@ before(async () => {
     modules, compatibilityDate: '2026-10-19', compatibilityFlags: ['nodejs_compat'],
     bindings: { EATGOMAP_PARTNER_API_BASE_URL: 'https://partner.test/api/v1', ...bindings }, d1Databases: ['DB'], outboundService: partner
   }))
-  mf = create({ PROJECT_ID: 'eatGoMap', EATGOMAP_PASSCODE: 'test-only-passcode' })
-  openMf = create({ PROJECT_ID: 'eatGoMap' })
+  mf = create({ PROJECT_ID: 'eatGoMap' })
   otherMf = create({ PROJECT_ID: 'dineCore' })
   db = await mf.getD1Database('DB')
   await migrate(db)
-  await migrate(await openMf.getD1Database('DB'))
 })
-after(async () => { await Promise.all([mf, openMf, otherMf].map(worker => worker?.dispose())) })
+after(async () => { await Promise.all([mf, otherMf].map(worker => worker?.dispose())) })
 beforeEach(async () => {
-  await db.batch(['eatgomap_notifications', 'eatgomap_meetups', 'eatgomap_passcode_attempts'].map(table => db.prepare('DELETE FROM ' + table)))
+  await db.batch(['eatgomap_notifications', 'eatgomap_meetups'].map(table => db.prepare('DELETE FROM ' + table)))
 })
 
 function call(target, { method = 'GET', body, token } = {}, worker = mf) {
@@ -52,11 +50,6 @@ function call(target, { method = 'GET', body, token } = {}, worker = mf) {
 }
 async function signIn(avatar_code, worker = mf, device_name = 'test') {
   return (await (await call('/api/eatgomap/member-login', { method: 'POST', body: { avatar_code, device_name } }, worker)).json()).data.token
-}
-async function verified(name) {
-  const token = await signIn(name)
-  assert.equal((await call('/api/eatgomap/passcode', { method: 'POST', token, body: { passcode: 'test-only-passcode' } })).status, 200)
-  return token
 }
 async function expectError(response, status, code) {
   assert.equal(response.status, status)
@@ -76,49 +69,22 @@ const read = async (token, id) => (await (await call(`${path}/item?id=${id}`, { 
 const notices = async () => (await db.prepare('SELECT * FROM eatgomap_notifications ORDER BY id').all()).results
   .map(row => ({ type: row.type, to: row.recipient_id, from: row.actor_id, payload: JSON.parse(row.payload_json) }))
 
-test('未登入、未通過通行碼、非成員與其他專案都不能存取', async () => {
-  await expectError(await call(path), 401, 'PARTNER_AUTH_REQUIRED')
+test('選會員登入即可使用，未登入、登出、非成員與其他專案都不能存取', async () => {
   const token = await signIn('tako')
+  assert.equal((await call(path, { token })).status, 200)
+  const outsider = await signIn('tako', mf, 'outsider')
   for (const [target, method, body] of [[path, 'GET'], [path, 'POST', plan()], [path + '?id=1', 'PUT', plan()], [path + '/item?id=1', 'GET'],
     [path + '/history', 'GET'], [path + '/response?id=1', 'PUT', {}], [path + '/cancel?id=1', 'POST', {}]]) {
-    await expectError(await call(target, { method, token, body }), 403, 'PASSCODE_REQUIRED')
+    await expectError(await call(target, { method, body }), 401, 'PARTNER_AUTH_REQUIRED')
+    await expectError(await call(target, { method, token: outsider, body }), 403, 'MEMBER_ONLY')
   }
-  await expectError(await call(path, { token: await signIn('tako', mf, 'outsider') }), 403, 'MEMBER_ONLY')
   await expectError(await call(path, { token }, otherMf), 404, 'NOT_FOUND')
-})
-
-test('通行碼每台裝置輸入一次，換人沿用裝置憑證，登出後失效', async () => {
-  const tako = await signIn('tako')
-  const status = async token => (await (await call('/api/eatgomap/passcode', { token })).json()).verified
-  assert.equal(await status(tako), false)
-  const { device_token } = await (await call('/api/eatgomap/passcode', { method: 'POST', token: tako, body: { passcode: 'test-only-passcode' } })).json()
-  assert.equal(await status(tako), true)
-  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM eatgomap_trusted_devices WHERE token_hash = ?').bind(device_token).first('n'), 0, '不保存原文')
-  const julie = await signIn('julie')
-  await expectError(await call(path, { token: julie }), 403, 'PASSCODE_REQUIRED')
-  await expectError(await call('/api/eatgomap/passcode', { method: 'POST', token: julie, body: { device_token: 'a'.repeat(64) } }), 403, 'DEVICE_UNKNOWN')
-  assert.equal((await call('/api/eatgomap/passcode', { method: 'POST', token: julie, body: { device_token } })).status, 200)
-  assert.equal((await call(path, { token: julie })).status, 200)
-  await call('/api/eatgomap/web-session', { method: 'DELETE', token: julie })
-  await expectError(await call(path, { token: julie }), 401, 'PARTNER_AUTH_INVALID')
-})
-
-test('通行碼錯誤次數受限，同時送出也不能繞過，未設定時一律拒絕', async () => {
-  const token = await signIn('tako')
-  const attempt = passcode => call('/api/eatgomap/passcode', { method: 'POST', token, body: { passcode } })
-  const statuses = (await Promise.all(Array.from({ length: 9 }, () => attempt('wrong')))).map(response => response.status)
-  assert.equal(statuses.filter(status => status === 403).length, 5)
-  assert.equal(statuses.filter(status => status === 429).length, 4)
-  await expectError(await attempt('test-only-passcode'), 429, 'PASSCODE_LOCKED')
-  await db.prepare('UPDATE eatgomap_passcode_attempts SET created_at = created_at - 960000').run()
-  assert.equal((await attempt('test-only-passcode')).status, 200)
-  const open = await signIn('tako', openMf)
-  await expectError(await call('/api/eatgomap/passcode', { method: 'POST', token: open, body: { passcode: 'undefined' } }, openMf), 503, 'PASSCODE_NOT_CONFIGURED')
-  await expectError(await call(path, { token: open }, openMf), 403, 'PASSCODE_REQUIRED')
+  await call('/api/eatgomap/web-session', { method: 'DELETE', token })
+  await expectError(await call(path, { token }), 401, 'PARTNER_AUTH_INVALID')
 })
 
 test('只填時間即可建立，建立者可以參加，重送不重複建立或通知', async () => {
-  const [tako, julie] = [await verified('tako'), await verified('julie')]
+  const [tako, julie] = [await signIn('tako'), await signIn('julie')]
   const body = plan()
   const responses = await Promise.all([1, 2, 3].map(() => call(path, { method: 'POST', token: tako, body })))
   assert.deepEqual(responses.map(response => response.status).sort(), [200, 200, 201])
@@ -133,7 +99,7 @@ test('只填時間即可建立，建立者可以參加，重送不重複建立�
 })
 
 test('拒絕不合法的時間、地點與過長內容', async () => {
-  const tako = await verified('tako')
+  const tako = await signIn('tako')
   const cases = [
     [{ start_local: undefined }, 'INVALID_TIME'], [{ timezone: 'Asia/Nowhere' }, 'INVALID_TIMEZONE'], [{ start_local: '2025-01-01T10:00' }, 'TIME_PASSED'],
     [{ end_local: '2027-06-02T18:30' }, 'INVALID_END'], [{ note: 'x'.repeat(1001) }, 'INVALID_TEXT'], [{ place: {} }, 'INVALID_PLACE'],
@@ -146,7 +112,7 @@ test('拒絕不合法的時間、地點與過長內容', async () => {
 })
 
 test('兩人都能編輯，一次儲存一則通知，原樣儲存不通知，清除地點移除快照', async () => {
-  const [tako, julie] = [await verified('tako'), await verified('julie')]
+  const [tako, julie] = [await signIn('tako'), await signIn('julie')]
   let item = await create(tako)
   await respond(julie, item, 'going')
   const place = { name: '大阪燒肉', address: '心齋橋', google_place_id: 'abc', favorite_id: 7, latitude: 34.67, longitude: 135.5 }
@@ -168,7 +134,7 @@ test('兩人都能編輯，一次儲存一則通知，原樣儲存不通知，�
 })
 
 test('只有開始時間改變才重設意願', async () => {
-  const [tako, julie] = [await verified('tako'), await verified('julie')]
+  const [tako, julie] = [await signIn('tako'), await signIn('julie')]
   let item = await create(tako)
   await respond(julie, item, 'going')
   item = (await (await put(tako, item, { end_local: '2027-06-02T21:00' })).json()).item
@@ -184,7 +150,7 @@ test('只有開始時間改變才重設意願', async () => {
 })
 
 test('同時編輯只有一方成功，遺失回應後重送視為成功', async () => {
-  const [tako, julie] = [await verified('tako'), await verified('julie')]
+  const [tako, julie] = [await signIn('tako'), await signIn('julie')]
   const item = await create(tako)
   const results = await Promise.all([put(tako, item, { purpose: 'A' }), put(julie, item, { purpose: 'B' })])
   assert.deepEqual(results.map(result => result.status).sort(), [200, 409])
@@ -201,7 +167,7 @@ test('同時編輯只有一方成功，遺失回應後重送視為成功', async
 })
 
 test('兩人同時回覆不互相覆蓋，編輯與回覆並行都保留', async () => {
-  const [tako, julie] = [await verified('tako'), await verified('julie')]
+  const [tako, julie] = [await signIn('tako'), await signIn('julie')]
   const item = await create(tako)
   assert.deepEqual((await Promise.all([respond(tako, item, 'declined'), respond(julie, item, 'going')])).map(result => result.status), [200, 200])
   assert.deepEqual((await read(tako, item.id)).responses, { 1: 'declined', 2: 'going' })
@@ -217,7 +183,7 @@ test('兩人同時回覆不互相覆蓋，編輯與回覆並行都保留', async
 })
 
 test('改期後不接受針對舊時間的回覆', async () => {
-  const [tako, julie] = [await verified('tako'), await verified('julie')]
+  const [tako, julie] = [await signIn('tako'), await signIn('julie')]
   const item = await create(tako)
   await put(tako, item, { start_local: '2027-06-05T12:00' })
   await expectError(await respond(julie, item, 'going'), 409, 'MEETUP_RESCHEDULED')
@@ -225,7 +191,7 @@ test('改期後不接受針對舊時間的回覆', async () => {
 })
 
 test('畫面會員與登入會員不同時拒絕寫入', async () => {
-  const tako = await verified('tako')
+  const tako = await signIn('tako')
   const item = await create(tako, { actor_id: 1 })
   assert.equal((await (await call(path, { token: tako })).json()).viewer, 1)
   await expectError(await call(path, { method: 'POST', token: tako, body: plan({ actor_id: 2 }) }), 409, 'MEMBER_CHANGED')
@@ -235,7 +201,7 @@ test('畫面會員與登入會員不同時拒絕寫入', async () => {
 })
 
 test('取消只通知一次，立即進入歷史，之後禁止寫入', async () => {
-  const [tako, julie] = [await verified('tako'), await verified('julie')]
+  const [tako, julie] = [await signIn('tako'), await signIn('julie')]
   const item = await create(tako, { purpose: '下午茶' })
   const results = await Promise.all([cancel(tako, item), cancel(julie, item), cancel(tako, item)])
   assert.deepEqual(results.map(result => result.status), [200, 200, 200])
@@ -251,7 +217,7 @@ test('取消只通知一次，立即進入歷史，之後禁止寫入', async ()
 })
 
 test('結束後唯讀，歷史每頁 20 筆且同時刻不重複遺漏', async () => {
-  const tako = await verified('tako')
+  const tako = await signIn('tako')
   const item = await create(tako)
   const past = Date.now() - 86400000
   await db.prepare('UPDATE eatgomap_meetups SET start_at = ?, archive_at = ? WHERE id = ?').bind(past, past + 1, item.id).run()

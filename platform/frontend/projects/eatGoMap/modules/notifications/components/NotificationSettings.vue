@@ -19,7 +19,7 @@ const NOTES = {
 <template lang="pug">
 section.member-extra(aria-label="通知設定")
   span.member-extra-title 通知設定
-  p.member-extra-note(v-if="!store.state.viewer") 請先開啟地圖上的「聚會」並輸入共用通行碼。
+  p.member-extra-note(v-if="!store.state.viewer") 聚會資料讀取完成後即可設定。
   template(v-else)
     p.member-extra-note {{ NOTES[push.phase] }}
     .member-extra-actions

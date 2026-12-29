@@ -1,23 +1,12 @@
 import world from '@/world.js'
 import * as api from './api/meetupsApi.js'
 
-const DEVICE_KEY = 'eatGoMap:trusted-device'
 const empty = () => ({
   status: 'idle', error: '', refreshing: false, viewer: null, items: [], loadedAt: 0, clockOffset: 0, detail: null, plan: null,
   history: { items: [], cursor: null, status: 'idle', error: '' }
 })
 
-function readDevice() {
-  try { return window.localStorage.getItem(DEVICE_KEY) || '' } catch { return '' }
-}
-function writeDevice(value) {
-  try {
-    if (value) window.localStorage.setItem(DEVICE_KEY, value)
-    else window.localStorage.removeItem(DEVICE_KEY)
-  } catch { /* 無法保存時，下次登入重新輸入通行碼 */ }
-}
-
-// Store 只保存 Worker 回應的投影。裝置憑證僅用來免除重新輸入通行碼，權限由 Worker 判定。
+// Store 只保存 Worker 回應的投影，權限由 Worker 判定。
 export function createMeetupStore() {
   let generation = 0
   let revision = 0
@@ -36,11 +25,8 @@ export function createMeetupStore() {
   }
 
   function denied(store, error) {
-    const status = error.code === 'PASSCODE_REQUIRED' ? 'passcode'
-      : error.code === 'MEMBER_LOGIN_REQUIRED' || error.status === 401 ? 'reselect' : ''
-    if (!status) return false
-    store.set({ ...empty(), plan: store.get().plan, status, error: status === 'passcode' ? '' : error.message })
-    return true
+    if (error.code !== 'MEMBER_LOGIN_REQUIRED' && error.status !== 401) return
+    store.set({ ...empty(), plan: store.get().plan, status: 'reselect', error: error.message })
   }
 
   function accept(store, item) {
@@ -64,23 +50,6 @@ export function createMeetupStore() {
     return accept(store, item)
   }
 
-  async function fetchList(store) {
-    try {
-      return await api.listMeetups()
-    } catch (error) {
-      const device_token = error.code === 'PASSCODE_REQUIRED' ? readDevice() : ''
-      if (!device_token) throw error
-      try {
-        await api.sendPasscode({ device_token })
-      } catch (failure) {
-        if (failure.code !== 'DEVICE_UNKNOWN') throw failure
-        writeDevice('')
-        throw error
-      }
-      return api.listMeetups()
-    }
-  }
-
   return world.createStore({
     name: 'eatGoMapMeetupStore',
     defaultValue: empty(),
@@ -96,7 +65,7 @@ export function createMeetupStore() {
         patch(store, { refreshing: true, status: store.get().status === 'ready' ? 'ready' : 'loading' })
         const job = (async () => {
           try {
-            const result = await guarded(store, () => fetchList(store))
+            const result = await guarded(store, api.listMeetups)
             if (!Array.isArray(result.items) || !result.viewer) throw new Error('聚會資料不完整，請稍後再試。')
             // 讀取期間有寫入時，舊清單不得覆蓋新結果。
             const stale = started !== revision
@@ -108,7 +77,7 @@ export function createMeetupStore() {
             })
             if (!stale && detail?.status === 'active' && !result.items.some(item => item.id === detail.id)) void store.refreshDetail(detail.id)
           } catch (error) {
-            if (error.code === 'STALE_SESSION' || ['passcode', 'reselect'].includes(store.get().status)) return
+            if (error.code === 'STALE_SESSION' || store.get().status === 'reselect') return
             // 失敗保留上次資料，畫面標示尚未更新。
             patch(store, { status: store.get().loadedAt ? 'ready' : 'error', error: error.message || '暫時無法取得聚會。' })
           } finally {
@@ -120,11 +89,6 @@ export function createMeetupStore() {
         })()
         pending = job
         return job
-      },
-      async verify(store, passcode) {
-        const result = await guarded(store, () => api.sendPasscode({ passcode }))
-        writeDevice(result.device_token)
-        return store.load()
       },
       async loadHistory(store, more = false) {
         const { history } = store.get()

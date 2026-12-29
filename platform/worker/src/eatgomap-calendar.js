@@ -1,4 +1,4 @@
-import { requireVerifiedMember } from './eatgomap-member-access.js'
+import { requireMember } from './eatgomap-member-access.js'
 import { DEFAULT_TITLE } from './eatgomap-meetup-text.js'
 import { HttpError, json, readJson } from './response.js'
 
@@ -57,7 +57,7 @@ export function buildCalendar(rows, origin, { feed = false, note = true } = {}) 
 const siteOrigin = (request, env) => env.EATGOMAP_SITE_ORIGIN || new URL(request.url).origin
 
 export async function exportMeetup(request, env) {
-  await requireVerifiedMember(request, env)
+  await requireMember(request, env)
   const id = Number(new URL(request.url).searchParams.get('id'))
   const row = Number.isSafeInteger(id) && id > 0 ? await env.DB.prepare('SELECT * FROM eatgomap_meetups WHERE id = ?').bind(id).first() : null
   if (!row) throw new HttpError(404, 'MEETUP_NOT_FOUND', '找不到這場聚會。')
@@ -73,13 +73,13 @@ const findFeed = (env, userId) => env.DB.prepare('SELECT * FROM eatgomap_calenda
 const present = row => ({ enabled: Boolean(row?.token_hash), include_note: Boolean(row?.include_note) })
 
 export async function calendarStatus(request, env) {
-  const { id } = await requireVerifiedMember(request, env)
+  const { id } = await requireMember(request, env)
   return json(present(await findFeed(env, id)))
 }
 
 // 建立或重設。網址只在此時回傳一次，資料庫僅存摘要，舊網址立即失效。
 export async function createCalendarFeed(request, env) {
-  const { id } = await requireVerifiedMember(request, env)
+  const { id } = await requireMember(request, env)
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
   await env.DB.prepare(`INSERT INTO eatgomap_calendar_feeds (user_id, token_hash, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)
     ON CONFLICT (user_id) DO UPDATE SET token_hash = ?2, updated_at = ?3`).bind(id, await tokenHash(token), Date.now()).run()
@@ -87,7 +87,7 @@ export async function createCalendarFeed(request, env) {
 }
 
 export async function updateCalendarFeed(request, env) {
-  const { id } = await requireVerifiedMember(request, env)
+  const { id } = await requireMember(request, env)
   const { include_note } = await readJson(request)
   if (typeof include_note !== 'boolean') throw new HttpError(422, 'INVALID_CALENDAR_SETTING', '行事曆設定不正確。')
   const now = Date.now()
@@ -97,7 +97,7 @@ export async function updateCalendarFeed(request, env) {
 }
 
 export async function deleteCalendarFeed(request, env) {
-  const { id } = await requireVerifiedMember(request, env)
+  const { id } = await requireMember(request, env)
   await env.DB.prepare('UPDATE eatgomap_calendar_feeds SET token_hash = NULL, updated_at = ? WHERE user_id = ?').bind(Date.now(), id).run()
   return json(present(await findFeed(env, id)))
 }

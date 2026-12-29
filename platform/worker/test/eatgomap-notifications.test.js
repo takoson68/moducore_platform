@@ -33,7 +33,7 @@ before(async () => {
   mf = new Miniflare(convertV4MiniflareOptions({
     modules: ['index.js', ...files].map(name => ({ type: 'ESModule', path: fileURLToPath(new URL(`../src/${name}`, import.meta.url)) })),
     compatibilityDate: '2026-10-19', compatibilityFlags: ['nodejs_compat'], d1Databases: ['DB'], outboundService: outbound,
-    bindings: { PROJECT_ID: 'eatGoMap', EATGOMAP_PASSCODE: 'test-only-passcode', EATGOMAP_PARTNER_API_BASE_URL: 'https://partner.test/api/v1', ...vapid }
+    bindings: { PROJECT_ID: 'eatGoMap', EATGOMAP_PARTNER_API_BASE_URL: 'https://partner.test/api/v1', ...vapid }
   }))
   db = await mf.getD1Database('DB')
   const dir = new URL('../migrations/eatgomap/', import.meta.url)
@@ -44,7 +44,7 @@ before(async () => {
 })
 after(() => mf?.dispose())
 beforeEach(async () => {
-  await db.batch(['notifications', 'meetups', 'push_subscriptions', 'calendar_feeds', 'passcode_attempts'].map(table => db.prepare(`DELETE FROM eatgomap_${table}`)))
+  await db.batch(['notifications', 'meetups', 'push_subscriptions', 'calendar_feeds'].map(table => db.prepare(`DELETE FROM eatgomap_${table}`)))
   sent = []
   respond = () => 201
 })
@@ -57,9 +57,7 @@ async function call(path, { method = 'GET', body, token } = {}) {
 }
 async function member(avatar_code) {
   const { body } = await call('/member-login', { method: 'POST', body: { avatar_code, device_name: 'test' } })
-  const { token } = body.data
-  assert.equal((await call('/passcode', { method: 'POST', token, body: { passcode: 'test-only-passcode' } })).status, 200)
-  return token
+  return body.data.token
 }
 const plan = extra => ({ request_id: crypto.randomUUID(), start_local: '2027-06-02T18:30', timezone: 'Asia/Tokyo', ...extra })
 async function create(token, extra) {
@@ -166,16 +164,15 @@ test('通知文字、未讀篩選與已讀範圍', async () => {
   assert.equal((await list(julie)).items[0].title, 'Tako 已取消聚會')
 })
 
-test('通知每頁 20 筆，未驗證者不能讀取或訂閱', async () => {
+test('通知每頁 20 筆，未登入者不能讀取或訂閱', async () => {
   const tako = await member('tako')
   const julie = await member('julie')
   for (let count = 0; count < 21; count++) await create(tako)
   const first = await list(julie)
   const next = await list(julie, '?cursor=' + first.next_cursor)
   assert.deepEqual([first.items.length, next.items.length, next.next_cursor], [20, 1, null])
-  const { token } = (await call('/member-login', { method: 'POST', body: { avatar_code: 'tako', device_name: 'x' } })).body.data
   for (const [path, method] of [['/notifications', 'GET'], ['/push', 'GET'], ['/push', 'POST'], ['/push/test', 'POST'], ['/calendar', 'GET'], ['/calendar', 'POST'], ['/meetups/ics?id=1', 'GET']]) {
-    assert.equal((await call(path, { method, token, body: method === 'POST' ? {} : undefined })).status, 403, path)
+    assert.equal((await call(path, { method, body: method === 'POST' ? {} : undefined })).status, 401, path)
   }
 })
 

@@ -18,6 +18,6 @@ Tako 與 Julie 的聚會清單、詳情、意願回覆、編輯、取消、選�
 | `eatGoMapMapHostStore` | 面板互斥、標記、選點、全部收藏與重新登入 | 不顯示聚會入口 |
 | `eatGoMapNotificationStore` | 鈴鐺、已讀與開啟通知 | 不顯示鈴鐺 |
 
-本模組缺席時，地圖只是少了聚會入口，其他功能照常。裝置憑證存於 localStorage `eatGoMap:trusted-device`，只用來免除重輸通行碼，權限由 Worker 判定。
+本模組缺席時，地圖只是少了聚會入口，其他功能照常。選頭像登入即可使用，權限由 Worker 判定。
 
 測試：`node --test scripts/test-eatgomap-meetups.mjs`（於 `platform/frontend`）。

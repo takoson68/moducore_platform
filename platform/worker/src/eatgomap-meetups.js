@@ -1,4 +1,4 @@
-import { MEMBER_IDS, requireVerifiedMember } from './eatgomap-member-access.js'
+import { MEMBER_IDS, requireMember } from './eatgomap-member-access.js'
 import { archiveTime, offsetMinutes, parseTimezone, toInstant, toLocal } from './eatgomap-meetup-time.js'
 import { HttpError, json, readJson } from './response.js'
 
@@ -116,7 +116,7 @@ const rowSummary = row => {
 }
 
 export async function listMeetups(request, env) {
-  const { id: viewer } = await requireVerifiedMember(request, env)
+  const { id: viewer } = await requireMember(request, env)
   const now = Date.now()
   const { results } = await env.DB.prepare(`SELECT * FROM eatgomap_meetups
     WHERE status = 'active' AND archive_at > ? ORDER BY start_at, id`).bind(now).all()
@@ -124,7 +124,7 @@ export async function listMeetups(request, env) {
 }
 
 export async function listMeetupHistory(request, env) {
-  await requireVerifiedMember(request, env)
+  await requireMember(request, env)
   const now = Date.now()
   const cursor = new URL(request.url).searchParams.get('cursor')
   const match = cursor === null ? null : /^(\d{1,15})\.(\d{1,15})$/.exec(cursor)
@@ -142,14 +142,14 @@ export async function listMeetupHistory(request, env) {
 }
 
 export async function getMeetup(request, env) {
-  await requireVerifiedMember(request, env)
+  await requireMember(request, env)
   // 先取時間再讀資料，已讀範圍不會涵蓋讀取後才產生的通知。
   const now = Date.now()
   return json({ item: present(await findMeetup(env, targetId(request)), now), server_time: now })
 }
 
 export async function createMeetup(request, env) {
-  const { id: actor } = await requireVerifiedMember(request, env)
+  const { id: actor } = await requireMember(request, env)
   const body = await readJson(request, MAX_BODY_BYTES)
   checkActor(body, actor)
   const key = requestId(body.request_id)
@@ -183,7 +183,7 @@ export async function createMeetup(request, env) {
 }
 
 export async function updateMeetup(request, env) {
-  const { id: actor } = await requireVerifiedMember(request, env)
+  const { id: actor } = await requireMember(request, env)
   const id = targetId(request)
   const body = await readJson(request, MAX_BODY_BYTES)
   checkActor(body, actor)
@@ -233,7 +233,7 @@ export async function updateMeetup(request, env) {
 }
 
 export async function respondMeetup(request, env) {
-  const { id: actor } = await requireVerifiedMember(request, env)
+  const { id: actor } = await requireMember(request, env)
   const id = targetId(request)
   const body = await readJson(request)
   checkActor(body, actor)
@@ -270,7 +270,7 @@ export async function respondMeetup(request, env) {
 }
 
 export async function cancelMeetup(request, env) {
-  const { id: actor } = await requireVerifiedMember(request, env)
+  const { id: actor } = await requireMember(request, env)
   const id = targetId(request)
   const body = await readJson(request)
   checkActor(body, actor)

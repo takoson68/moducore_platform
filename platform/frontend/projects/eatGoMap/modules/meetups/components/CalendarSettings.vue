@@ -46,7 +46,7 @@ async function copy() {
 <template lang="pug">
 section.member-extra(aria-label="行事曆訂閱")
   span.member-extra-title 行事曆訂閱
-  p.member-extra-note(v-if="!ready") 請先開啟地圖上的「聚會」並輸入共用通行碼。
+  p.member-extra-note(v-if="!ready") 聚會資料讀取完成後即可設定。
   template(v-else-if="setting")
     p.member-extra-note 訂閱後，行事曆會自動更新聚會，更新時間由行事曆決定，可能延遲數小時。
     template(v-if="url")

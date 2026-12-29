@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "dev:eatgomap": "wrangler dev --config wrangler.eatgomap-local.jsonc --port 8790 --ip 127.0.0.1 --env-file ../frontend/projects/eatGoMap/.env",
-    "secret:eatgomap:staging": "wrangler secret bulk ../frontend/projects/eatGoMap/.env --config wrangler.eatgomap-staging.json",
+    "dev:eatgomap": "wrangler dev --config wrangler.eatgomap-local.jsonc --port 8790 --ip 127.0.0.1",
     "test": "node --test",
     "admin:project-b": "node scripts/provision-project-b-admin.mjs",
     "check": "wrangler deploy --dry-run --outdir .wrangler-dist",
