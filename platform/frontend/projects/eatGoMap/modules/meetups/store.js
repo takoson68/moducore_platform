@@ -3,7 +3,9 @@ import * as api from './api/meetupsApi.js'
 
 const empty = () => ({
   status: 'idle', error: '', refreshing: false, viewer: null, items: [], loadedAt: 0, clockOffset: 0, detail: null, plan: null,
-  history: { items: [], cursor: null, status: 'idle', error: '' }
+  history: { items: [], cursor: null, status: 'idle', error: '' },
+  // 訂閱網址只在建立當下取得，不寫入瀏覽器儲存空間。
+  calendar: { setting: null, url: '' }
 })
 
 // Store 只保存 Worker 回應的投影，權限由 Worker 判定。
@@ -107,6 +109,18 @@ export function createMeetupStore() {
         }
       },
       async exportFile(store, id) { return guarded(store, () => api.exportMeetup(id)) },
+      // 建立或重設會讓舊網址失效，詳情頁與會員設定共用同一份狀態，避免重複建立。
+      async setCalendar(store, action, value) {
+        const send = { load: api.calendarStatus, create: api.createCalendar, delete: api.deleteCalendar, note: () => api.updateCalendar(value) }[action]
+        const { url = '', ...setting } = await guarded(store, send)
+        const calendar = { setting, url: setting.enabled ? url || store.get().calendar.url : '' }
+        patch(store, { calendar })
+        return calendar
+      },
+      async subscribeCalendar(store) {
+        const current = await store.setCalendar('load')
+        return current.setting.enabled ? current : store.setCalendar('create')
+      },
       expireHistory(store) { patch(store, { history: empty().history }) },
       // 收藏卡按「約在這裡」時記下地點，由聚會面板接手。
       planAt(store, place) { patch(store, { plan: place }) },

@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { countdown, deviceRange, formatRange, instantsFor, searchZones, toLocal, zoneLabel } from '../projects/eatGoMap/modules/meetups/meetupTime.js'
 import { draftFrom, emptyDraft, isDirty, mergeDraft, payloadFrom, readTimes } from '../projects/eatGoMap/modules/meetups/meetupDraft.js'
+import { isAppleMobile, webcalLink } from '../projects/eatGoMap/modules/meetups/calendarLink.js'
 import { groupByPlace, mapsLink, matchPlaces, placeFrom, zoneAt, zoneSuggestion } from '../projects/eatGoMap/modules/meetups/meetupPlace.js'
 import { centerAbove } from '../projects/eatGoMap/modules/map-home/mapLayers.js'
 import * as worker from '../../worker/src/eatgomap-meetup-time.js'
@@ -129,6 +130,14 @@ test('底部面板遮住地圖時，中心往南移', () => {
   assert.ok(Math.abs(same.lat - position.lat) < 1e-9)
   // 緯度 34.7、縮放 16 時每像素約 1.96 公尺，400px 面板應偏移約 392 公尺。
   assert.ok(Math.abs((position.lat - centerAbove(position, 16, 400).lat) * 111320 - 392) < 5)
+})
+
+test('iPhone 與 iPad 改用訂閱，Mac 與 Android 仍下載檔案', () => {
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }), true)
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 5 }), true)
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 0 }), false)
+  assert.equal(isAppleMobile({ userAgent: 'Mozilla/5.0 (Linux; Android 15)', platform: 'Linux', maxTouchPoints: 5 }), false)
+  assert.equal(webcalLink('https://example.test/feed.ics?key=a'), 'webcal://example.test/feed.ics?key=a')
 })
 
 test('meetups 模組不引用其他模組內部、不接觸登入憑證', async () => {

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { countdown, deviceRange, formatRange, zoneLabel } from '../meetupTime.js'
+import { isAppleMobile, webcalLink } from '../calendarLink.js'
 import { mapsLink, placeLabel, positionOf } from '../meetupPlace.js'
 import MemberResponses from './MemberResponses.vue'
 
@@ -21,7 +22,7 @@ const placeText = computed(() => placeLabel(props.item.place))
 const localTime = computed(() => deviceRange(props.item.start_at, props.item.end_at, props.item.timezone, props.now))
 const deviceTime = instant => formatRange(instant, null, Intl.DateTimeFormat().resolvedOptions().timeZone, props.now)
 
-watch(() => props.item.id, () => { error.value = ''; fileMessage.value = ''; confirming.value = false })
+watch(() => props.item.id, () => { error.value = ''; fileMessage.value = ''; subscribeUrl.value = ''; confirming.value = false })
 watch(active, value => { if (!value) confirming.value = false })
 
 async function run(name, action) {
@@ -47,21 +48,28 @@ function respond(value) {
   })
 }
 const fileMessage = ref('')
+const appleMobile = isAppleMobile()
+const subscribeUrl = ref('')
+async function subscribeCalendar() {
+  fileMessage.value = ''
+  await run('file', async () => {
+    const { url } = await props.store.subscribeCalendar()
+    if (props.item.responses[viewer.value] === 'declined') fileMessage.value = '你選了「無法參加」，訂閱的行事曆不會列出這場。'
+    else if (url) fileMessage.value = '在跳出的畫面按「訂閱」就完成了。這場和之後的聚會都會自動更新，可能慢幾小時。'
+    else fileMessage.value = '你已訂閱，這場會自動出現在行事曆，可能慢幾小時。一直沒看到時，請點右上角頭像，在「行事曆訂閱」重設。'
+    if (!url) return
+    // 系統沒有自動開啟時，保留連結供再按一次。
+    subscribeUrl.value = webcalLink(url)
+    const link = document.createElement('a')
+    link.href = subscribeUrl.value
+    link.click()
+  })
+}
 async function exportCalendar() {
   fileMessage.value = ''
   await run('file', async () => {
     const { filename, content } = await props.store.exportFile(props.item.id)
     const file = new File([content], filename, { type: 'text/calendar;charset=utf-8' })
-    // 手機以系統分享開啟，其他環境直接下載。
-    if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] })
-        fileMessage.value = '已產生行事曆檔案。'
-        return
-      } catch (error) {
-        if (error.name === 'AbortError') return
-      }
-    }
     const link = document.createElement('a')
     link.href = URL.createObjectURL(file)
     link.download = filename
@@ -124,9 +132,11 @@ header.meetup-head
   .meetup-actions.meetup-go(v-if="item.place")
     a.meetup-primary(v-if="active || !positionOf(item.place)" :href="mapsLink(item.place)" target="_blank" rel="noopener noreferrer") {{ positionOf(item.place) ? '開啟導航' : '在 Google 地圖搜尋' }}
     button.meetup-secondary(v-if="mapReady && positionOf(item.place)" type="button" @click="emit('locate', item)") 查看地圖
-  .meetup-actions.meetup-file(v-if="active || item.status === 'cancelled'")
-    button.meetup-secondary(type="button" :disabled="Boolean(saving)" @click="exportCalendar") {{ saving === 'file' ? '產生中…' : item.status === 'cancelled' ? '下載取消紀錄' : '加入行事曆' }}
-  p.meetup-hint(v-if="fileMessage" role="status") {{ fileMessage }}
+  .meetup-actions.meetup-file(v-if="active || (item.status === 'cancelled' && !appleMobile)")
+    button.meetup-secondary(type="button" :disabled="Boolean(saving)" @click="appleMobile ? subscribeCalendar() : exportCalendar()") {{ saving === 'file' ? '處理中…' : item.status === 'cancelled' ? '下載取消紀錄' : '加入行事曆' }}
+  p.meetup-hint(v-if="fileMessage" role="status")
+    | {{ fileMessage }}
+    a.meetup-link(v-if="subscribeUrl && active" :href="subscribeUrl") 沒有跳出來？按這裡訂閱
   .meetup-actions(v-if="active")
     button.meetup-secondary(type="button" @click="emit('edit', item)") 編輯聚會
     button.meetup-danger(type="button" @click="confirming = true; error = ''") 取消聚會
@@ -184,6 +194,10 @@ header.meetup-head
   border-radius: 12px
   background: var(--meetup-sand)
   white-space: pre-line
+
+.meetup-hint .meetup-link
+  display: block
+  padding-top: 8px
 
 .meetup-link
   min-height: 36px

@@ -5,6 +5,7 @@ Tako 與 Julie 的聚會清單、詳情、意願回覆、編輯、取消、選�
 ## 責任
 
 - `store.js` 註冊 `eatGoMapMeetupStore`，只保存 Worker 回應的投影。換人時清空，並丟棄前一位會員的回應。
+- `calendarLink.js` 辨別 iPhone 與 iPad。這些裝置的「加入行事曆」改為訂閱，已訂閱時不重設網址，其他裝置仍下載 .ics。
 - `seenStore.js` 記住這台裝置點開過的聚會，看過後收起地圖下方卡片，改期後再顯示一次。
 - `api/meetupsApi.js` 經會員 Store 的 `requestWorker` 呼叫 API，不接觸登入憑證。
 - `meetupTime.js` 與 `meetupDraft.js` 為純函式，處理時區顯示、草稿比較與衝突合併。儲存時刻以 Worker 計算為準。
