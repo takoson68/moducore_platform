@@ -9,6 +9,7 @@ import AvatarEditor from '../components/AvatarEditor.vue'
 import CoverThumbnail from '../components/CoverThumbnail.vue'
 import CheckInPhotos from '../components/CheckInPhotos.vue'
 import PhotoPicker from '../components/PhotoPicker.vue'
+import { useCommentReceipts } from '../components/useCommentReceipts.js'
 import WebCollection from '../components/WebCollection.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
 import foodMarker from '../assets/markers/food.svg'
@@ -25,6 +26,7 @@ import {
   deletePlaceComment,
   listCheckIns,
   listPlaceComments,
+  listUnreadPlaces,
   updateCheckIn,
   updatePlaceComment
 } from '../api/activityApi.js'
@@ -70,6 +72,8 @@ async function selectMember(memberId, renew = false) {
   }
   selectingMember.value = memberId
   sessionGeneration++
+  resetComments()
+  commentToken = ''
   window.clearTimeout(sessionRetryTimer)
   stopFavoriteForegroundSync()
   clearFavoriteRetry()
@@ -205,24 +209,43 @@ function chooseRecommendLevel(place, level) {
   void saveMark(place, 'recommend', level !== null, level ?? undefined)
 }
 
-// 新店探索面板（地圖左下角入口），含兩個真實名單與一個假資料留言列表：
+// 新店探索面板（地圖左下角入口），包含新店探索、推薦及有未讀留言的地點：
 // - 新店探索：我標記想去（kind=want）的店；我在標記之後留下有評分的打卡即收起
 // - 推薦：兩人共用的候選清單（kind=recommend，含自己推薦的），用來挑一間去吃；推薦之後任何人留下有評分的打卡即收起
 // 「吃過」以有評分的打卡為準（只打卡沒評分不算）；資料保留在後端，只控制顯示。
 const isWishlistOpen = ref(false)
 const wishlistTab = ref('explore')
-const mockCommentSamples = [
-  { memberId: 'female', memberName: 'Julie', content: '這家炒羊肉超香！下次我們一起去點雙人套餐！', time: '今天 12:30', unread: true },
-  { memberId: 'female', memberName: 'Julie', content: '聽說酸辣湯跟蒸餃是招牌，這週六午餐吃這家？', time: '昨天', unread: true },
-  { memberId: 'male', memberName: 'Tako', content: '點飲料送吐司的早餐優惠很划算，下週找個假日去！', time: '2 天前', unread: false },
-  { memberId: 'male', memberName: 'Tako', content: '聽說這家牛肉麵湯頭偏甜，你看這張照片想吃嗎？', time: '3 天前', unread: false }
-]
-const mockNewComments = computed(() => {
-  const favorites = new Map([...favoriteStore.state.cachedItems, ...favoriteStore.state.allItems].map(item => [String(item.id), item]))
-  return displayFavorites([...favorites.values()]).slice(0, mockCommentSamples.length).map((place, index) => ({
-    ...mockCommentSamples[index], place, id: place.id, placeName: place.displayName
-  }))
-})
+const unreadPlaces = ref([])
+const unreadCount = ref(null)
+const unreadError = ref('')
+const unreadLoading = ref(false)
+let unreadVersion = 0
+let commentToken = ''
+function currentCommentSession() {
+  return favoritePageMounted && favoriteSessionReady.value && !!commentToken && commentToken === getPartnerToken()
+}
+
+async function refreshUnread() {
+  if (!currentCommentSession()) {
+    unreadError.value = '請重新整理並確認登入身分。'
+    return
+  }
+  const version = ++unreadVersion
+  unreadLoading.value = true
+  unreadError.value = ''
+  try {
+    const { data, meta } = await listUnreadPlaces()
+    if (version !== unreadVersion || !currentCommentSession()) return
+    unreadPlaces.value = data
+    unreadCount.value = meta.unread_place_count
+  } catch (error) {
+    if (version !== unreadVersion || !currentCommentSession()) return
+    unreadError.value = error.message
+    unreadCount.value = null
+  } finally {
+    if (version === unreadVersion) unreadLoading.value = false
+  }
+}
 const showEatenWishlist = ref(false)
 const wishlistCheckIns = ref([])
 function visitedTime(checkIn) {
@@ -293,9 +316,18 @@ function selectWishlistPlace(place) {
   isWishlistOpen.value = false
   void selectFavoritePlace(place)
 }
-function selectMockNewComment(comment) {
+async function selectUnreadPlace(row) {
+  const version = unreadVersion
+  const find = () => allFavorites.value.find(place => place.id === row.place_id)
+  if (!find()) await favoriteStore.hydrateAll()
+  if (version !== unreadVersion || !currentCommentSession() || activeTab.value !== 'map' || !isWishlistOpen.value || wishlistTab.value !== 'comments') return
+  const place = find()
+  if (!place) {
+    unreadError.value = '暫時找不到這個收藏，請重新載入。'
+    return
+  }
   isWishlistOpen.value = false
-  void selectFavoritePlace(comment.place, { initialTab: 'comments' })
+  void selectFavoritePlace(place, { initialTab: 'comments' })
 }
 
 // 主題：使用者自行新增的分類（火鍋、小吃…），存於我們的 Worker；一間店可有多個主題
@@ -660,8 +692,58 @@ const selectedPlace = computed(() => {
 // 選取的收藏優先取附近清單；從排行頁等外部帶入、不在目前半徑內的店，改由完整清單取得
 const selectedFavorite = computed(() => savedPlaces.value.find(place => place.id === selectedFavoriteId.value) ||
   displayFavorites([...favoriteStore.state.cachedItems, ...favoriteStore.state.allItems].filter(item => item.id === selectedFavoriteId.value))[0] || null)
+const unreadRows = computed(() => {
+  const names = new Map(allFavorites.value.map(place => [place.id, place.displayName]))
+  return unreadPlaces.value.map(row => ({
+    ...row, name: row.place_name || names.get(row.place_id) || '收藏地點'
+  }))
+})
+watch(() => isWishlistOpen.value && favoriteSessionReady.value && activeTab.value === 'map'
+  ? wishlistTab.value === 'comments' ? 'comments' : 'summary'
+  : null, (mode, previous) => {
+  if (mode && (!previous || mode === 'comments')) void refreshUnread()
+})
+let activityVersion = 0
+function resetComments() {
+  unreadVersion++
+  activityVersion++
+  unreadCount.value = null
+  unreadPlaces.value = []
+  unreadError.value = ''
+  unreadLoading.value = false
+  commentsByPlace.value = {}
+  activityLoading.value = false
+  commentDraft.value = ''
+  editingCommentId.value = null
+  isWishlistOpen.value = false
+  closePlaceCard()
+}
+function checkCommentSession() {
+  if (commentToken && commentToken !== getPartnerToken()) {
+    resetComments()
+    commentToken = ''
+    showLocationMessage('登入身分已變更，請重新整理頁面。')
+  }
+}
 const selectedComments = computed(() => commentsByPlace.value[selectedFavoriteId.value] || [])
 const selectedCheckIns = computed(() => checkInsByPlace.value[selectedFavoriteId.value] || [])
+const commentList = ref(null)
+// 留言由舊到新排列。先定位最新一筆，再觀察實際可見的未讀留言。
+watch([commentList, selectedComments, activeTab], ([list, rows, tab]) => {
+  if (list && rows.length && tab === 'map') list.scrollTop = list.scrollHeight
+}, { flush: 'post' })
+const { failed: readFailed, retryRead } = useCommentReceipts({
+  list: commentList,
+  comments: selectedComments,
+  viewer: computed(() => favoriteSessionReady.value ? activePartnerUser.value?.id : null),
+  place: selectedFavoriteId,
+  currentSession: currentCommentSession,
+  onRead: () => {
+    if (!currentCommentSession()) return
+    if (isWishlistOpen.value) void refreshUnread()
+    else unreadCount.value = null
+  }
+})
 const hasSelectedPlace = computed(() => Boolean(selectedFavorite.value || selectedMapPoi.value || searchedPlace.value || selectedPlace.value))
 const activePlace = computed(() => {
   if (selectedFavorite.value) {
@@ -890,6 +972,10 @@ function formatCommentTime(value) {
 }
 
 async function loadPlaceActivity(placeId) {
+  if (selectedFavoriteId.value !== placeId) return
+  const version = ++activityVersion
+  const token = getPartnerToken()
+  const current = () => version === activityVersion && token === getPartnerToken() && selectedFavoriteId.value === placeId
   activityLoading.value = true
   activityError.value = ''
   try {
@@ -897,17 +983,18 @@ async function loadPlaceActivity(placeId) {
       listCheckIns({ placeId }),
       listPlaceComments(placeId)
     ])
+    if (!current()) return
     checkInsByPlace.value = { ...checkInsByPlace.value, [placeId]: checkIns }
     commentsByPlace.value = { ...commentsByPlace.value, [placeId]: comments }
   } catch (error) {
-    activityError.value = error?.message || '無法讀取打卡與留言。'
+    if (current()) activityError.value = error?.message || '無法讀取打卡與留言。'
   } finally {
-    activityLoading.value = false
+    if (version === activityVersion) activityLoading.value = false
   }
 }
 
 async function submitComment() {
-  if (!canWriteFavorites()) return
+  if (!canWriteFavorites() || !currentCommentSession()) return
   const content = commentDraft.value.trim()
   const placeId = selectedFavoriteId.value
   if (!placeId || !content || activitySaving.value) return
@@ -932,7 +1019,7 @@ function beginEditComment(comment) {
 }
 
 async function removeComment(comment) {
-  if (!canWriteFavorites()) return
+  if (!canWriteFavorites() || !currentCommentSession()) return
   const placeId = selectedFavoriteId.value
   if (!placeId || !window.confirm('確定刪除這則留言？')) return
   try {
@@ -1309,6 +1396,7 @@ function startFavoriteForegroundSync() {
 }
 
 function finishFavoriteLogin(reason) {
+  commentToken = getPartnerToken()
   favoriteSessionReady.value = true
   sessionWaiting.value = false
   retrying.value = false
@@ -1359,6 +1447,7 @@ function handleFavoriteVisibilityChange() {
     return
   }
   startFavoriteForegroundSync()
+  if (isWishlistOpen.value) void refreshUnread()
   if (retrying.value || !lastFavoriteSyncAt || Date.now() - lastFavoriteSyncAt >= FAVORITE_FOREGROUND_STALE_MS) void synchronizeFavorites('foreground')
 }
 
@@ -1752,6 +1841,7 @@ watch([visiblePlaces, selectedPlaceId], () => {
 })
 
 onMounted(async () => {
+  window.addEventListener('storage', checkCommentSession)
   window.addEventListener('storage', discardChangedCheckInSession)
   const reopenMemberPicker = window.sessionStorage.getItem(reopenMemberPickerKey) === '1'
   window.sessionStorage.removeItem(reopenMemberPickerKey)
@@ -1839,6 +1929,7 @@ async function initializeMap() {
 }
 
 onUnmounted(() => {
+  window.removeEventListener('storage', checkCommentSession)
   window.removeEventListener('storage', discardChangedCheckInSession)
   favoritePageMounted = false
   document.removeEventListener('visibilitychange', handleFavoriteVisibilityChange)
@@ -2056,21 +2147,24 @@ main.map-home
           .wishlist-tabs(role="tablist" aria-label="名單分類")
             button(type="button" role="tab" :class="{ active: wishlistTab === 'explore' }" :aria-selected="wishlistTab === 'explore'" @click="wishlistTab = 'explore'") 新店探索 {{ wishlistTabCounts.explore }}
             button(type="button" role="tab" :class="{ active: wishlistTab === 'recommended' }" :aria-selected="wishlistTab === 'recommended'" @click="wishlistTab = 'recommended'") 推薦 {{ wishlistTabCounts.recommended }}
-            button(type="button" role="tab" :class="{ active: wishlistTab === 'comments' }" :aria-selected="wishlistTab === 'comments'" @click="wishlistTab = 'comments'") 新留言 {{ mockNewComments.length }}
+            button(type="button" role="tab" :class="{ active: wishlistTab === 'comments' }" :aria-selected="wishlistTab === 'comments'" @click="wishlistTab = 'comments'") 新留言 {{ unreadCount ?? '–' }}
           template(v-if="wishlistTab === 'comments'")
-            p.wishlist-mock-label 示範資料 · 目前不讀取真實留言
-            ol.wishlist-list.wishlist-comment-list(v-if="mockNewComments.length")
-              li(v-for="comment in mockNewComments" :key="comment.id")
-                button.wishlist-row.wishlist-comment-row(type="button" @click="selectMockNewComment(comment)")
-                  MemberAvatar(:member-id="comment.memberId")
+            p.wishlist-empty(v-if="!favoriteSessionReady || unreadLoading" role="status") 正在讀取新留言…
+            .wishlist-empty(v-else-if="unreadError" role="alert")
+              p {{ unreadError }}
+              button(type="button" @click="refreshUnread") 重新載入
+            ol.wishlist-list.wishlist-comment-list(v-else-if="unreadRows.length")
+              li(v-for="row in unreadRows" :key="row.place_id")
+                button.wishlist-row.wishlist-comment-row(type="button" @click="selectUnreadPlace(row)")
+                  MemberAvatar(:user="row.latest_comment.author")
                   span.wishlist-text
-                    strong {{ comment.placeName }}
-                    span.wishlist-comment-preview {{ comment.memberName }} 留言：「{{ comment.content }}」
-                    span.wishlist-comment-time {{ comment.time }} · 點擊查看留言
+                    strong {{ row.name }}
+                    span.wishlist-comment-preview {{ row.latest_comment.author.name }} 留言：「{{ row.latest_comment.content }}」
+                    span.wishlist-comment-time {{ formatCommentTime(row.latest_comment.created_at) }} · 點擊查看留言
                   span.wishlist-comment-side
+                    small {{ row.unread_count }} 則未讀
                     span.wishlist-chevron(aria-hidden="true") ›
-                    small(v-if="comment.unread") 新
-            p.wishlist-empty(v-else) 收藏載入後才會顯示示範留言。
+            p.wishlist-empty(v-else) 目前沒有未讀留言。
           label.wishlist-eaten-toggle(v-if="wishlistTab !== 'comments' && eatenWishlistCount")
             input(v-model="showEatenWishlist" type="checkbox")
             span 顯示已吃過的店
@@ -2266,20 +2360,22 @@ main.map-home
 
         .favorite-detail-panel.comments-panel(v-if="!activityLoading && !activityError && favoriteDetailTab === 'comments'")
           .comments-preview-content
-            .comment-list(aria-live="polite")
-              .comment-row(v-for="comment in selectedComments" :key="comment.id" :class="{ mine: comment.user?.id === activePartnerUser?.id }")
+            .comment-list(ref="commentList" aria-live="polite")
+              .comment-row(v-for="comment in selectedComments" :key="comment.id" :data-comment-id="comment.id" :class="{ mine: comment.user?.id === activePartnerUser?.id }")
                 .comment-avatar(v-if="comment.user?.id !== activePartnerUser?.id" aria-hidden="true")
                   MemberAvatar(:user="comment.user")
                 .comment-content
                   strong(v-if="comment.user?.id !== activePartnerUser?.id") {{ comment.user?.display_name || '使用者' }}
                   p {{ comment.content }}
                   time(:datetime="comment.created_at" :title="comment.created_at") {{ formatCommentTime(comment.created_at) }}
+                    span(v-if="comment.user?.id === activePartnerUser?.id && comment.read_at" :title="formatCommentTime(comment.read_at)")  · 已讀
                   .record-actions(v-if="comment.user?.id === activePartnerUser?.id")
                     button(type="button" @click="beginEditComment(comment)") 編輯
                     button(type="button" @click="removeComment(comment)") 刪除
                 .comment-avatar(v-if="comment.user?.id === activePartnerUser?.id" aria-hidden="true")
                   MemberAvatar(:user="comment.user")
               p.activity-empty(v-if="!selectedComments.length") 還沒有留言。
+            button.read-retry(v-if="readFailed" type="button" @click="retryRead") 已讀狀態未更新，點此重試
             form.comment-composer(@submit.prevent="submitComment")
               input(v-model="commentDraft" type="text" maxlength="2000" :placeholder="editingCommentId ? '修改留言…' : '留言討論這個地點…'" aria-label="輸入地點留言")
               button(type="submit" :disabled="!commentDraft.trim() || activitySaving" :aria-label="editingCommentId ? '更新留言' : '送出留言'") {{ editingCommentId ? '✓' : '➤' }}
@@ -3075,7 +3171,7 @@ main.map-home
 
 .comment-row.mine .comment-content p
   border-radius: 14px 14px 4px 14px
-  background: #deede7
+  background: #ffeadc
 
 .comment-content time
   display: block
@@ -4141,16 +4237,17 @@ main.map-home
   font-size: var(--egm-text-12)
   line-height: 1.6
 
-.wishlist-mock-label
-  margin: 8px 2px 2px
-  color: #8a8276
-  font-size: var(--egm-text-11)
+.read-retry
+  color: #98412c
+  background: transparent
+  border: 0
+  font-size: var(--egm-text-12)
 
 .wishlist-comment-list
   margin-top: 4px
 
 .wishlist-comment-row
-  grid-template-columns: 38px minmax(0, 1fr) 18px
+  grid-template-columns: 38px minmax(0, 1fr) auto
   align-items: start
 
 .wishlist-comment-row .member-avatar-image,

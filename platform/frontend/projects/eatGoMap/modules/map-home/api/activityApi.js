@@ -75,3 +75,20 @@ export async function updatePlaceComment(placeId, commentId, content) {
 export function deletePlaceComment(placeId, commentId) {
   return requestPartnerApi(`/places/${encodeURIComponent(placeId)}/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' })
 }
+
+export async function listUnreadPlaces() {
+  const result = await requestPartnerApi('/place-comments/unread', { signal: AbortSignal.timeout(60000) })
+  if (!Array.isArray(result?.data) || result.meta?.unread_place_count !== result.data.length ||
+    result.data.some(row => !row?.place_id || !row.latest_comment?.author || !row.unread_count)) {
+    throw new Error('新留言清單資料不完整')
+  }
+  return result
+}
+
+export function markCommentsRead(placeId, ids) {
+  return requestPartnerApi(`/places/${encodeURIComponent(placeId)}/comments/read`, {
+    method: 'POST',
+    body: JSON.stringify({ comment_ids: ids }),
+    signal: AbortSignal.timeout(60000)
+  })
+}
