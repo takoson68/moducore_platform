@@ -209,12 +209,15 @@ function chooseRecommendLevel(place, level) {
   void saveMark(place, 'recommend', level !== null, level ?? undefined)
 }
 
-// 新店探索面板（地圖左下角入口），包含新店探索、推薦及有未讀留言的地點：
+// 新店探索面板（地圖左下角入口），包含新店探索與推薦：
 // - 新店探索：我標記想去（kind=want）的店；我在標記之後留下有評分的打卡即收起
 // - 推薦：兩人共用的候選清單（kind=recommend，含自己推薦的），用來挑一間去吃；推薦之後任何人留下有評分的打卡即收起
 // 「吃過」以有評分的打卡為準（只打卡沒評分不算）；資料保留在後端，只控制顯示。
 const isWishlistOpen = ref(false)
 const wishlistTab = ref('explore')
+const isUnreadOpen = ref(false)
+let unreadTimer
+let readRefreshTimer
 const unreadPlaces = ref([])
 const unreadCount = ref(null)
 const unreadError = ref('')
@@ -225,7 +228,14 @@ function currentCommentSession() {
   return favoritePageMounted && favoriteSessionReady.value && !!commentToken && commentToken === getPartnerToken()
 }
 
+function toggleUnread() {
+  isWishlistOpen.value = false
+  isUnreadOpen.value = !isUnreadOpen.value
+  if (isUnreadOpen.value && favoriteSessionReady.value && !unreadLoading.value) void refreshUnread()
+}
+
 async function refreshUnread() {
+  window.clearTimeout(readRefreshTimer)
   if (!currentCommentSession()) {
     unreadError.value = '請重新整理並確認登入身分。'
     return
@@ -295,7 +305,7 @@ function wishlistRowsFor(tab) {
     // 推薦依最高指數排序（必須去在前），同指數或新店探索依標記時間由新到舊
     .sort((a, b) => b.topLevel - a.topLevel || (b.markedAt || 0) - (a.markedAt || 0))
 }
-const wishlistRows = computed(() => wishlistTab.value === 'comments' ? [] : wishlistRowsFor(wishlistTab.value))
+const wishlistRows = computed(() => wishlistRowsFor(wishlistTab.value))
 const visibleWishlistRows = computed(() => wishlistRows.value.filter(row => showEatenWishlist.value || !row.eaten))
 const eatenWishlistCount = computed(() => wishlistRows.value.filter(row => row.eaten).length)
 const wishlistTabCounts = computed(() => ({
@@ -303,6 +313,7 @@ const wishlistTabCounts = computed(() => ({
   recommended: wishlistRowsFor('recommended').filter(row => !row.eaten).length
 }))
 async function toggleWishlist() {
+  isUnreadOpen.value = false
   isWishlistOpen.value = !isWishlistOpen.value
   if (!isWishlistOpen.value) return
   void placeExtrasStore.hydrate()
@@ -320,13 +331,13 @@ async function selectUnreadPlace(row) {
   const version = unreadVersion
   const find = () => allFavorites.value.find(place => place.id === row.place_id)
   if (!find()) await favoriteStore.hydrateAll()
-  if (version !== unreadVersion || !currentCommentSession() || activeTab.value !== 'map' || !isWishlistOpen.value || wishlistTab.value !== 'comments') return
+  if (version !== unreadVersion || !currentCommentSession() || activeTab.value !== 'map' || !isUnreadOpen.value) return
   const place = find()
   if (!place) {
     unreadError.value = '暫時找不到這個收藏，請重新載入。'
     return
   }
-  isWishlistOpen.value = false
+  isUnreadOpen.value = false
   void selectFavoritePlace(place, { initialTab: 'comments' })
 }
 
@@ -698,13 +709,9 @@ const unreadRows = computed(() => {
     ...row, name: row.place_name || names.get(row.place_id) || '收藏地點'
   }))
 })
-watch(() => isWishlistOpen.value && favoriteSessionReady.value && activeTab.value === 'map'
-  ? wishlistTab.value === 'comments' ? 'comments' : 'summary'
-  : null, (mode, previous) => {
-  if (mode && (!previous || mode === 'comments')) void refreshUnread()
-})
 let activityVersion = 0
 function resetComments() {
+  isUnreadOpen.value = false
   unreadVersion++
   activityVersion++
   unreadCount.value = null
@@ -740,8 +747,10 @@ const { failed: readFailed, retryRead } = useCommentReceipts({
   currentSession: currentCommentSession,
   onRead: () => {
     if (!currentCommentSession()) return
-    if (isWishlistOpen.value) void refreshUnread()
-    else unreadCount.value = null
+    if (activeTab.value !== 'map' || document.hidden) return
+    // 捲動時合併多次已讀回應，地點數以後端重新查詢為準。
+    window.clearTimeout(readRefreshTimer)
+    readRefreshTimer = window.setTimeout(refreshUnread, 300)
   }
 })
 const hasSelectedPlace = computed(() => Boolean(selectedFavorite.value || selectedMapPoi.value || searchedPlace.value || selectedPlace.value))
@@ -1383,6 +1392,8 @@ function startFavoriteLocationWatch() {
 }
 
 function stopFavoriteForegroundSync() {
+  window.clearTimeout(readRefreshTimer)
+  window.clearInterval(unreadTimer)
   window.clearInterval(favoriteForegroundTimer)
   favoriteForegroundTimer = undefined
   stopFavoriteLocationWatch()
@@ -1391,6 +1402,10 @@ function stopFavoriteForegroundSync() {
 function startFavoriteForegroundSync() {
   stopFavoriteForegroundSync()
   if (document.hidden || !favoriteSessionReady.value || activeTab.value !== 'map') return
+  void refreshUnread()
+  unreadTimer = window.setInterval(() => {
+    if (!unreadLoading.value && currentCommentSession() && !document.hidden) void refreshUnread()
+  }, 60000)
   favoriteForegroundTimer = window.setInterval(() => { void synchronizeFavorites('interval') }, FAVORITE_FOREGROUND_INTERVAL_MS)
   startFavoriteLocationWatch()
 }
@@ -1447,7 +1462,6 @@ function handleFavoriteVisibilityChange() {
     return
   }
   startFavoriteForegroundSync()
-  if (isWishlistOpen.value) void refreshUnread()
   if (retrying.value || !lastFavoriteSyncAt || Date.now() - lastFavoriteSyncAt >= FAVORITE_FOREGROUND_STALE_MS) void synchronizeFavorites('foreground')
 }
 
@@ -2147,29 +2161,11 @@ main.map-home
           .wishlist-tabs(role="tablist" aria-label="名單分類")
             button(type="button" role="tab" :class="{ active: wishlistTab === 'explore' }" :aria-selected="wishlistTab === 'explore'" @click="wishlistTab = 'explore'") 新店探索 {{ wishlistTabCounts.explore }}
             button(type="button" role="tab" :class="{ active: wishlistTab === 'recommended' }" :aria-selected="wishlistTab === 'recommended'" @click="wishlistTab = 'recommended'") 推薦 {{ wishlistTabCounts.recommended }}
-            button(type="button" role="tab" :class="{ active: wishlistTab === 'comments' }" :aria-selected="wishlistTab === 'comments'" @click="wishlistTab = 'comments'") 新留言 {{ unreadCount ?? '–' }}
-          template(v-if="wishlistTab === 'comments'")
-            p.wishlist-empty(v-if="!favoriteSessionReady || unreadLoading" role="status") 正在讀取新留言…
-            .wishlist-empty(v-else-if="unreadError" role="alert")
-              p {{ unreadError }}
-              button(type="button" @click="refreshUnread") 重新載入
-            ol.wishlist-list.wishlist-comment-list(v-else-if="unreadRows.length")
-              li(v-for="row in unreadRows" :key="row.place_id")
-                button.wishlist-row.wishlist-comment-row(type="button" @click="selectUnreadPlace(row)")
-                  MemberAvatar(:user="row.latest_comment.author")
-                  span.wishlist-text
-                    strong {{ row.name }}
-                    span.wishlist-comment-preview {{ row.latest_comment.author.name }} 留言：「{{ row.latest_comment.content }}」
-                    span.wishlist-comment-time {{ formatCommentTime(row.latest_comment.created_at) }} · 點擊查看留言
-                  span.wishlist-comment-side
-                    small {{ row.unread_count }} 則未讀
-                    span.wishlist-chevron(aria-hidden="true") ›
-            p.wishlist-empty(v-else) 目前沒有未讀留言。
-          label.wishlist-eaten-toggle(v-if="wishlistTab !== 'comments' && eatenWishlistCount")
+          label.wishlist-eaten-toggle(v-if="eatenWishlistCount")
             input(v-model="showEatenWishlist" type="checkbox")
             span 顯示已吃過的店
-          p.wishlist-empty(v-if="wishlistTab !== 'comments' && placeExtrasStore.state.syncState === 'error' && !wishlistRows.length") {{ placeExtrasStore.state.error }}
-          ol.wishlist-list(v-else-if="wishlistTab !== 'comments' && visibleWishlistRows.length")
+          p.wishlist-empty(v-if="placeExtrasStore.state.syncState === 'error' && !wishlistRows.length") {{ placeExtrasStore.state.error }}
+          ol.wishlist-list(v-else-if="visibleWishlistRows.length")
             li(v-for="row in visibleWishlistRows" :key="row.place.id")
               button.wishlist-row(type="button" :class="{ eaten: row.eaten }" @click="selectWishlistPlace(row.place)")
                 span.wishlist-avatars(v-if="row.avatars.length" :class="{ pair: row.avatars.length > 1 }" :aria-label="`推薦人：${row.avatars.map(avatar => avatar.name).join('、')}`")
@@ -2181,8 +2177,38 @@ main.map-home
                     span(v-if="row.eaten") 已吃過 ·
                     | {{ row.note }}
                 span.wishlist-chevron(aria-hidden="true") ›
-          p.wishlist-empty(v-else-if="wishlistTab !== 'comments'") {{ placeExtrasStore.state.syncState === 'loading' ? '載入中…' : wishlistTab === 'explore' ? '還沒有想去的新店。打開還沒吃過的收藏店家，按「加入新店探索」。' : '暫無推薦' }}
-        //- 新店探索入口（原皇冠位置）；排行改由底部導覽「排行」進入
+          p.wishlist-empty(v-else) {{ placeExtrasStore.state.syncState === 'loading' ? '載入中…' : wishlistTab === 'explore' ? '還沒有想去的新店。打開還沒吃過的收藏店家，按「加入新店探索」。' : '暫無推薦' }}
+        section.wishlist-panel(v-if="isUnreadOpen" id="unread-panel" aria-label="新留言")
+          button.wishlist-close(type="button" aria-label="關閉新留言清單" @click="isUnreadOpen = false") ×
+          h2.unread-title 新留言
+          p.wishlist-empty(v-if="!favoriteSessionReady || (unreadLoading && unreadCount === null)" role="status") 正在讀取新留言…
+          .wishlist-empty(v-else-if="unreadError" role="alert")
+            p {{ unreadError }}
+            button(type="button" @click="refreshUnread") 重新載入
+          ol.wishlist-list.wishlist-comment-list(v-else-if="unreadRows.length")
+            li(v-for="row in unreadRows" :key="row.place_id")
+              button.wishlist-row.wishlist-comment-row(type="button" @click="selectUnreadPlace(row)")
+                MemberAvatar(:user="row.latest_comment.author")
+                span.wishlist-text
+                  strong {{ row.name }}
+                  span.wishlist-comment-preview {{ row.latest_comment.author.name }} 留言：「{{ row.latest_comment.content }}」
+                  span.wishlist-comment-time {{ formatCommentTime(row.latest_comment.created_at) }} · 點擊查看留言
+                span.wishlist-comment-side
+                  small {{ row.unread_count }} 則未讀
+                  span.wishlist-chevron(aria-hidden="true") ›
+          p.wishlist-empty(v-else) 目前沒有未讀留言。
+        button.ranking-fab.unread-fab(
+          type="button"
+          :aria-label="(isUnreadOpen ? '關閉新留言' : '開啟新留言') + (unreadCount ? '，' + unreadCount + ' 個地點有未讀留言' : '')"
+          :aria-expanded="isUnreadOpen"
+          aria-controls="unread-panel"
+          title="新留言"
+          @click="toggleUnread"
+        )
+          svg(viewBox="0 0 24 24" aria-hidden="true")
+            path(d="M8 19H7l-4 3v-6a5 5 0 0 1-1-3V8a5 5 0 0 1 5-5h10a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5Z")
+            path(d="M7 9h10M7 13h6")
+          span.unread-badge(v-if="unreadCount" aria-hidden="true") {{ unreadCount > 99 ? '99+' : unreadCount }}
         button.ranking-fab(
           type="button"
           :aria-label="isWishlistOpen ? '關閉新店探索' : '開啟新店探索'"
@@ -2933,7 +2959,7 @@ main.map-home
 
 .map-canvas
   position: relative
-  overflow: hidden
+  overflow: clip
   background: #e8e2d5
 
 .favorite-detail-sheet
@@ -3894,10 +3920,10 @@ main.map-home
   object-fit: contain
   filter: drop-shadow(0 5px 8px rgba(29, 48, 48, .22))
 
-// 區域評分榜：左下浮動按鈕與面板，飯糰橘呼應美食角色。
+// 地圖左下快捷按鈕
 .ranking-fab
   position: absolute
-  z-index: 9
+  z-index: 11
   left: 15px
   bottom: calc(var(--egm-nav-clearance) + 12px)
   width: 52px
@@ -3923,15 +3949,40 @@ main.map-home
 .ranking-fab .ranking-fab-crown
   fill: white
 
-// 新店探索面板：位於左下角入口上方
+.unread-fab
+  bottom: calc(var(--egm-nav-clearance) + 76px)
+  background: #239bc9
+  box-shadow: 0 6px 16px rgba(29, 48, 48, .22)
+
+.unread-badge
+  position: absolute
+  top: -5px
+  right: -6px
+  box-sizing: border-box
+  min-width: 24px
+  padding: 0 5px
+  border: 2px solid #fffdf9
+  border-radius: 99px
+  background: #d95332
+  color: white
+  font-size: 12px
+  line-height: 20px
+  font-weight: 800
+
+.unread-title
+  margin: 0 34px 6px 2px
+  color: #316561
+  font-size: var(--egm-text-16)
+
+// 兩個面板共用位置，保留切換快捷按鈕的空間。
 .wishlist-panel
   position: absolute
-  z-index: 10
+  z-index: 11
   left: 12px
   right: 12px
-  bottom: calc(var(--egm-nav-clearance) + 76px)
+  bottom: calc(var(--egm-nav-clearance) + 144px)
   box-sizing: border-box
-  max-height: min(65vh, 520px, calc(100% - var(--egm-nav-clearance) - 150px))
+  max-height: min(65vh, 520px, calc(100% - var(--egm-nav-clearance) - 164px))
   display: flex
   flex-direction: column
   padding: 14px 14px 8px
@@ -4119,7 +4170,7 @@ main.map-home
 
 .wishlist-tabs
   display: grid
-  grid-template-columns: repeat(3, minmax(0, 1fr))
+  grid-template-columns: repeat(2, minmax(0, 1fr))
   gap: 4px
   margin-right: 30px
   padding: 3px
@@ -4682,6 +4733,7 @@ main.map-home
     background: var(--eatgomap-header-background)
 
   .app-frame
+    overflow: clip
     width: 100%
     height: 100dvh
     min-height: 0
