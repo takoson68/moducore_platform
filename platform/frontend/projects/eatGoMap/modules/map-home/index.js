@@ -1,4 +1,5 @@
 import { createAvatarStore } from './avatarStore.js'
+import { createMapHostStore } from './mapHostStore.js'
 import { routes } from './routes.js'
 import { createEatGoMapFavoriteStore, createEatGoMapMapPreferenceStore, createEatGoMapMemberStore, createEatGoMapPlaceExtrasStore, createEatGoMapWebLinkStore } from './store.js'
 
@@ -8,6 +9,7 @@ export default {
     stores: {
       eatGoMapAvatarStore: createAvatarStore,
       eatGoMapFavoriteStore: createEatGoMapFavoriteStore,
+      eatGoMapMapHostStore: createMapHostStore,
       eatGoMapMemberStore: createEatGoMapMemberStore,
       eatGoMapMapPreferenceStore: createEatGoMapMapPreferenceStore,
       eatGoMapPlaceExtrasStore: createEatGoMapPlaceExtrasStore,

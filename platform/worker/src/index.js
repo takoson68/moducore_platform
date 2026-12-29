@@ -13,8 +13,19 @@ import { requireSession, projectForRequest } from './auth.js'
 import { handleIndexedDbBackups, isLocalBackupRequest } from './indexeddb-backups.js'
 import { authenticateEatGoMapPartner, loginEatGoMapMember, revokeWebSession } from './eatgomap-partner.js'
 import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './eatgomap-web-links.js'
+import { passcodeStatus, verifyPasscode } from './eatgomap-member-access.js'
+import { listMeetups, listMeetupHistory, getMeetup, createMeetup, updateMeetup, respondMeetup, cancelMeetup } from './eatgomap-meetups.js'
+import { deliverPushes, listNotifications, pushStatus, readNotifications, runEatGoMapSchedule, subscribePush, testPush, unsubscribePush } from './eatgomap-notifications.js'
+import { calendarFeed, calendarStatus, createCalendarFeed, deleteCalendarFeed, exportMeetup, updateCalendarFeed } from './eatgomap-calendar.js'
 export { authenticateEatGoMapPartner } from './eatgomap-partner.js'
 export { ProjectIndexedDbBackups } from './indexeddb-backups.js'
+
+// 聚會異動成功後立即嘗試推播，不延後回應。未完成的由每分鐘排程接手。
+const thenPush = handler => async (request, env, ctx) => {
+  const response = await handler(request, env)
+  ctx?.waitUntil(deliverPushes(env).catch(() => console.error({ code: 'PUSH_DELIVERY_ERROR' })))
+  return response
+}
 
 const routes = new Map([
   ['/api/idb-backups', { GET: projectBackups, POST: projectBackups }],
@@ -37,6 +48,19 @@ const routes = new Map([
   ['/api/eatgomap/web-links', { GET: listWebLinks, POST: createWebLink, PUT: updateWebLink, DELETE: deleteWebLink }],
   ['/api/eatgomap/web-links/intent', { PUT: updateWebLinkIntent }],
   ['/api/eatgomap/web-links/preview', { POST: refreshWebLinkPreview }],
+  ['/api/eatgomap/passcode', { GET: passcodeStatus, POST: verifyPasscode }],
+  ['/api/eatgomap/meetups', { GET: listMeetups, POST: thenPush(createMeetup), PUT: thenPush(updateMeetup) }],
+  ['/api/eatgomap/meetups/item', { GET: getMeetup }],
+  ['/api/eatgomap/meetups/history', { GET: listMeetupHistory }],
+  ['/api/eatgomap/meetups/response', { PUT: thenPush(respondMeetup) }],
+  ['/api/eatgomap/meetups/cancel', { POST: thenPush(cancelMeetup) }],
+  ['/api/eatgomap/meetups/ics', { GET: exportMeetup }],
+  ['/api/eatgomap/notifications', { GET: listNotifications }],
+  ['/api/eatgomap/notifications/read', { POST: readNotifications }],
+  ['/api/eatgomap/push', { GET: pushStatus, POST: subscribePush, DELETE: unsubscribePush }],
+  ['/api/eatgomap/push/test', { POST: testPush }],
+  ['/api/eatgomap/calendar', { GET: calendarStatus, POST: createCalendarFeed, PUT: updateCalendarFeed, DELETE: deleteCalendarFeed }],
+  ['/api/eatgomap/calendar/feed.ics', { GET: calendarFeed }],
   ['/api/yijing/reading', { GET: getYiLyReading }],
   ['/api/health', { GET: healthResponse }],
   ['/api/login', { POST: login }],
@@ -64,7 +88,11 @@ async function projectBackups(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async scheduled(_event, env) {
+    if (env.PROJECT_ID === 'eatGoMap') await runEatGoMapSchedule(env)
+  },
+
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
 
     if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
@@ -88,7 +116,7 @@ export default {
         response.headers.set('x-trace-id', traceId)
         return response
       }
-      const routedResponse = await handler(request, env)
+      const routedResponse = await handler(request, env, ctx)
       const response = new Response(routedResponse.body, routedResponse)
       response.headers.set('x-trace-id', traceId)
       return applyCors(response, request)

@@ -94,6 +94,8 @@
 - `decisions/D003_shared_contract_repository.md`
 - `decisions/D009_partner_place_api.md`
 - `decisions/D010_map_canvas_component_module.md`
+- `decisions/D011_meetup_place_snapshot.md`
+- [聚會需求與執行里程碑](./docs/MEETUP_REQUIREMENTS.md)
 - `layout/index.md`
 - `layout/index.js`
 - `layout/LayoutRoot.vue`

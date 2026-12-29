@@ -154,6 +154,11 @@ export async function loginEatGoMapMember(request, env) {
   return json({ data: { token, user } }, response.status)
 }
 
+// 登入憑證的摘要，供其他 eatGoMap 功能對應同一筆登入紀錄。
+export function webSessionHash(request) {
+  return identityCacheKey(bearerAuthorization(request))
+}
+
 export async function requireWebUser(request, env) {
   const key = await identityCacheKey(bearerAuthorization(request))
   const row = await env.DB.prepare('SELECT user_id, expires_at FROM eatgomap_web_sessions WHERE token_hash = ?')

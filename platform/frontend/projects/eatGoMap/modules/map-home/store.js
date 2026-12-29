@@ -5,7 +5,7 @@ import { createFavorite, deleteFavorite, importFavoritePlaces, listFavorites, up
 import { getPartnerToken, getPartnerMe, listPartnerUsers, loginPartnerUser, requestPartnerApi, revokePartnerToken } from './api/partnerApi.js'
 import { readCover, fetchCover, saveCover, deleteCover } from './api/photoUploadApi.js'
 import { listCheckIns } from './api/activityApi.js'
-import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes } from './api/placeExtrasApi.js'
+import { createTheme, deletePlaceMark, deletePlaceRanking, deletePlaceTheme, listPlaceExtras, putPlaceMark, putPlaceRanking, putPlaceTheme, putPlaceVotes, requestWorker } from './api/placeExtrasApi.js'
 import { listWebLinks, createWebLink, updateWebLink, updateWebLinkIntent, deleteWebLink, refreshWebLinkPreview } from './api/placeExtrasApi.js'
 
 const LEGACY_PLACE_PREFIX = 'eatGoMap:place'
@@ -493,6 +493,10 @@ export function createEatGoMapMemberStore() {
       // 跨模組需要合作方 API 時只經會員 Store 能力呼叫，不直接依賴 map-home 私有 API 檔案。
       async requestPartner(store, path, options = {}) {
         return requestPartnerApi(path, options)
+      },
+      // 自有 Worker 的 API 同樣只經此能力呼叫，其他模組不接觸登入憑證。
+      async requestWorker(store, path, options = {}) {
+        return requestWorker(path, options)
       }
     }
   })

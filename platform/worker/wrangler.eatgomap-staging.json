@@ -11,6 +11,7 @@
     "SERVICE_NAME": "eatgomap-staging",
     "EATGOMAP_PARTNER_API_BASE_URL": "https://eat-travel-map-api.onrender.com/api/v1"
   },
+  "triggers": { "crons": ["* * * * *"] },
   "assets": {
     "directory": ".assets/eatgomap-staging",
     "binding": "ASSETS",

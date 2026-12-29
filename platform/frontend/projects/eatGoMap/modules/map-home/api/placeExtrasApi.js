@@ -1,9 +1,9 @@
 import { getPartnerToken } from './partnerApi.js'
 
 // 共用功能使用合作方 token，開發環境由 Vite 代理到 eatGoMap Worker。
-async function requestWorker(path, options = {}) {
+export async function requestWorker(path, options = {}) {
   const token = getPartnerToken()
-  if (!token) throw new Error('請先登入才能使用新店探索與排行')
+  if (!token) throw new Error('請先登入 EatGoMap。')
   const response = await fetch(path, {
     ...options,
     headers: {

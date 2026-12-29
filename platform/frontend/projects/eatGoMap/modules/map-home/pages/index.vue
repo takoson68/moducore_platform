@@ -10,6 +10,7 @@ import CoverThumbnail from '../components/CoverThumbnail.vue'
 import CheckInPhotos from '../components/CheckInPhotos.vue'
 import PhotoPicker from '../components/PhotoPicker.vue'
 import { useCommentReceipts } from '../components/useCommentReceipts.js'
+import UiSlot from '@/components/UiSlot.vue'
 import WebCollection from '../components/WebCollection.vue'
 import BottomNav from '../../../layout/BottomNav.vue'
 import foodMarker from '../assets/markers/food.svg'
@@ -35,6 +36,7 @@ const favoriteStore = world.store('eatGoMapFavoriteStore')
 const webLinkStore = world.store('eatGoMapWebLinkStore')
 const memberStore = world.store('eatGoMapMemberStore')
 const placeExtrasStore = world.store('eatGoMapPlaceExtrasStore')
+const mapHost = world.store('eatGoMapMapHostStore')
 const avatars = useAvatars()
 const memberDialog = ref(null)
 // 選擇後先顯示頭像；寫入仍須等待合作方確認。
@@ -71,6 +73,7 @@ async function selectMember(memberId, renew = false) {
     return
   }
   selectingMember.value = memberId
+  mapHost.beginSession()
   sessionGeneration++
   resetComments()
   commentToken = ''
@@ -96,6 +99,7 @@ async function selectMember(memberId, renew = false) {
     if (!favoriteSessionReady.value) openMemberPicker()
   } finally {
     selectingMember.value = null
+    if (favoritePageMounted) mapHost.endSession()
   }
 }
 // 地圖分類篩選：all（美食／景點）→ food → attraction 循環切換，預設全部顯示。
@@ -248,6 +252,10 @@ async function refreshUnread() {
     if (version !== unreadVersion || !currentCommentSession()) return
     unreadPlaces.value = data
     unreadCount.value = meta.unread_place_count
+    // 桌面徽章以未讀則數計算，與地圖按鈕的地點數不同。
+    if (world.hasStore('eatGoMapNotificationStore')) {
+      world.store('eatGoMapNotificationStore').setCount('comments', data.reduce((total, row) => total + Number(row.unread_count), 0))
+    }
   } catch (error) {
     if (version !== unreadVersion || !currentCommentSession()) return
     unreadError.value = error.message
@@ -754,6 +762,43 @@ const { failed: readFailed, retryRead } = useCommentReceipts({
   }
 })
 const hasSelectedPlace = computed(() => Boolean(selectedFavorite.value || selectedMapPoi.value || searchedPlace.value || selectedPlace.value))
+// 其他模組的面板掛在地圖插槽，占用狀態經地圖宿主能力交換。
+watch([hasSelectedPlace, () => isWishlistOpen.value || isUnreadOpen.value || Boolean(returnPath.value)], ([place, panel]) => {
+  mapHost.setOccupied(place, panel)
+  if (place || isWishlistOpen.value || isUnreadOpen.value) mapHost.closeOverlay(mapHost.state.overlay)
+}, { immediate: true })
+// 只含聚會等模組需要的共同欄位，不帶個人備註與快取資訊。
+function sharedPlace(place) {
+  return {
+    favoriteId: place.id, googlePlaceId: place.google_place_id || '', name: place.displayName, address: place.displayAddress || '',
+    coordinates: place.coordinates, category: place.category
+  }
+}
+watch(selectedFavorite, place => mapHost.setActivePlace(place ? sharedPlace(place) : null), { immediate: true })
+let pickVersion = 0
+// 選點時改為回傳 Google 地點，不開啟地點卡。
+async function pickGooglePlace(place, fallback = {}) {
+  const version = ++pickVersion
+  const candidate = { favoriteId: null, googlePlaceId: place.id, name: fallback.name || '', address: '', coordinates: fallback.coordinates || null }
+  mapHost.offerPlace({ ...candidate, loading: true })
+  try {
+    await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] })
+    Object.assign(candidate, {
+      name: place.displayName?.toString() || candidate.name, address: place.formattedAddress || '',
+      coordinates: place.location?.toJSON() || candidate.coordinates
+    })
+  } catch { candidate.failed = true }
+  if (version !== pickVersion || !mapHost.state.picking) return
+  mapHost.offerPlace(candidate)
+  if (candidate.coordinates) mapHost.focus(candidate.coordinates, 200)
+}
+function pickPlace(place, move = false) {
+  pickVersion++
+  mapHost.offerPlace(place)
+  if (move && place.coordinates) mapHost.focus(place.coordinates, 200)
+}
+let ignoreMapClick = false
+let holdPosition = false
 const activePlace = computed(() => {
   if (selectedFavorite.value) {
     return { ...selectedFavorite.value, name: selectedFavorite.value.displayName, tone: 'purple', kind: 'favorite' }
@@ -1624,6 +1669,14 @@ async function showGooglePlace(place, fallbackName = '', addSearchMarker = true)
 
 // 選取搜尋建議後沿用 Places Autocomplete 的 Place 物件與計費 Session。
 function selectSearchSuggestion(item) {
+  if (mapHost.state.picking) {
+    closeSearchSuggestions()
+    searchQuery.value = ''
+    autocompleteSessionToken = null
+    if (item.place) pickPlace(sharedPlace(item.place), true)
+    else void pickGooglePlace(item.prediction.toPlace(), { name: item.text })
+    return
+  }
   if (item.place) {
     closePlaceCard()
     searchQuery.value = item.place.displayName
@@ -1635,6 +1688,12 @@ function selectSearchSuggestion(item) {
 
 // 接收底圖 POI 點擊；保留 Google 原生資訊窗，只用 placeId 提供收藏操作。
 function handleGoogleMapClick(event) {
+  if (mapHost.state.picking) {
+    event.stop?.()
+    // 長按放開時也會觸發點擊，不可蓋掉剛選的位置。
+    if (event.placeId && !ignoreMapClick) void pickGooglePlace(new Place({ id: event.placeId }), { coordinates: event.latLng?.toJSON() })
+    return
+  }
   if (!event.placeId) {
     selectedMapPoi.value = null
     return
@@ -1734,6 +1793,7 @@ async function locateCurrentPosition() {
   }
 
   isLocating.value = true
+  holdPosition = false
 
   try {
     const position = await getCurrentPosition()
@@ -1745,8 +1805,10 @@ async function locateCurrentPosition() {
     favoriteLocationSource.value = 'current'
     favoriteLocationState.value = 'ready'
     saveFavoriteLocation(coordinates)
-    googleMap.panTo(coordinates)
-    googleMap.setZoom(Math.max(16, googleMap.getZoom() || 15))
+    if (!holdPosition) {
+      googleMap.panTo(coordinates)
+      googleMap.setZoom(Math.max(16, googleMap.getZoom() || 15))
+    }
 
     if (currentLocationMarker) {
       currentLocationMarker.position = coordinates
@@ -1798,6 +1860,7 @@ function drawGoogleMarkers(AdvancedMarkerElement) {
       gmpClickable: true
     })
     marker.addEventListener('gmp-click', () => {
+      if (mapHost.state.picking) return
       selectMockPlace(place.id)
       googleMap.panTo(place.coordinates)
     })
@@ -1836,7 +1899,7 @@ function drawFavoriteMarkers() {
         gmpClickable: true,
         content: createBrandMarkerContent(place.category, Number(place.check_ins_count) > 0)
       })
-      marker.addEventListener('gmp-click', () => selectFavoritePlace(place))
+      marker.addEventListener('gmp-click', () => mapHost.state.picking ? pickPlace(sharedPlace(place)) : selectFavoritePlace(place))
       return marker
     })
 }
@@ -1865,6 +1928,25 @@ onMounted(async () => {
     await router.replace({ path: route.path, query, hash: route.hash })
   }
   favoritePageMounted = true
+  mapHost.connect({
+    closePanels() {
+      isWishlistOpen.value = false
+      isUnreadOpen.value = false
+      if (hasSelectedPlace.value) closePlaceCard()
+    },
+    loadPlaces: async () => favoriteStore.state.allSyncState === 'ready' || (favoriteSessionReady.value && await favoriteStore.hydrateAll()),
+    listPlaces: () => allFavorites.value.map(sharedPlace),
+    openPlace(id) {
+      const place = allFavorites.value.find(item => item.id === id)
+      if (place) void selectFavoritePlace(place)
+    },
+    // 使用者已指定要看的位置時，進行中的自動定位不再移動地圖。
+    holdPosition() { holdPosition = true },
+    reselectMember() {
+      if (activeMember.value) void selectMember(activeMember.value.id, true)
+      else openMemberPicker()
+    }
+  })
   document.addEventListener('visibilitychange', handleFavoriteVisibilityChange)
   window.addEventListener('online', handleFavoriteVisibilityChange)
   if (getPartnerToken()) {
@@ -1934,6 +2016,15 @@ async function initializeMap() {
     drawFavoriteMarkers()
     mapState.value = 'ready'
     void locateCurrentPosition()
+    mapElement.value.addEventListener('pointerdown', () => { ignoreMapClick = false }, { capture: true, passive: true })
+    mapHost.attachMap({
+      map: googleMap, maps, element: mapElement.value, Marker: AdvancedMarkerElement,
+      onLongPress(coordinates) {
+        if (!mapHost.state.picking) return
+        ignoreMapClick = true
+        pickPlace({ favoriteId: null, googlePlaceId: '', name: '', address: '', coordinates })
+      }
+    })
     applyRouteSearch()
     applyRoutePlace()
   } catch (error) {
@@ -1946,6 +2037,7 @@ onUnmounted(() => {
   window.removeEventListener('storage', checkCommentSession)
   window.removeEventListener('storage', discardChangedCheckInSession)
   favoritePageMounted = false
+  mapHost.disconnect()
   document.removeEventListener('visibilitychange', handleFavoriteVisibilityChange)
   stopFavoriteForegroundSync()
   clearFavoriteRetry()
@@ -1997,6 +2089,7 @@ main.map-home
           button(type="button" :aria-pressed="textSize === 'small'" :class="{ active: textSize === 'small' }" @click="mapPreferenceStore.setTextSize('small')") 縮小
           button(type="button" :aria-pressed="textSize === 'standard'" :class="{ active: textSize === 'standard' }" @click="mapPreferenceStore.setTextSize('standard')") 標準
           button(type="button" :aria-pressed="textSize === 'large'" :class="{ active: textSize === 'large' }" @click="mapPreferenceStore.setTextSize('large')") 放大
+      UiSlot(v-if="activeMember && !selectingMember && favoriteSessionReady" name="eat-go-map-member-settings")
       button.member-picker-cancel(v-if="activeMember && (favoriteSessionReady || sessionWaiting)" type="button" @click="memberDialog.close()") 取消
 
   section.app-frame(aria-label="食旅地圖首頁視覺原型")
@@ -2084,7 +2177,7 @@ main.map-home
           :url="indexedDbBackupUrl"
           :authorization-token="indexedDbBackupToken"
         )
-    section.map-canvas(v-show="activeTab === 'map'" aria-label="大阪難波地圖")
+    section.map-canvas(v-show="activeTab === 'map'" aria-label="大阪難波地圖" :style="{ '--egm-map-inset': mapHost.state.bottomInset + 'px' }")
       .google-map(ref="mapElement" aria-label="Google 地圖")
       .map-status(v-if="mapState !== 'ready'" :class="`map-status-${mapState}`" role="status")
         strong {{ mapState === 'loading' ? '正在載入地圖' : mapState === 'needs-key' ? 'Google 地圖尚未設定' : 'Google 地圖載入失敗' }}
@@ -2104,7 +2197,7 @@ main.map-home
           span.station-symbol(aria-hidden="true") M
           | 南海難波站
 
-      .legend-card
+      .legend-card(v-if="!mapHost.state.overlay")
         span
           img.legend-pin(:src="foodMarker" alt="" aria-hidden="true")
           | 美食收藏
@@ -2155,7 +2248,7 @@ main.map-home
           circle.location-ring(cx="12" cy="12" r="7.5")
           circle.location-center(cx="12" cy="12" r="2")
 
-      template(v-if="!hasSelectedPlace")
+      template(v-if="!hasSelectedPlace && !mapHost.state.picking")
         section.wishlist-panel(v-if="isWishlistOpen" id="wishlist-panel" aria-label="新店探索")
           button.wishlist-close(type="button" aria-label="關閉新店探索" @click="isWishlistOpen = false") ×
           .wishlist-tabs(role="tablist" aria-label="名單分類")
@@ -2222,6 +2315,8 @@ main.map-home
             circle(cx="12" cy="12" r="8.5")
             path.ranking-fab-crown(d="m15.5 8.5-2 5-5 2 2-5Z")
 
+      UiSlot(name="eat-go-map-overlay")
+
       article.favorite-detail-sheet(v-if="selectedFavorite" aria-label="收藏地點詳情")
         header.favorite-detail-header
           .favorite-detail-thumb(aria-hidden="true")
@@ -2252,6 +2347,7 @@ main.map-home
           )
             template(v-if="kind === 'want'") {{ hasMyMark(selectedFavorite.id, 'want') ? '🧭 在新店探索' : '＋ 加入新店探索' }}
             template(v-else) {{ myRecommendLevel(selectedFavorite.id) ? `👍 ${recommendLevelLabel(myRecommendLevel(selectedFavorite.id))}` : '推薦' }}
+          UiSlot(name="eat-go-map-place-actions")
           span.favorite-mark-summary(v-if="markSummary(selectedFavorite.id)") {{ markSummary(selectedFavorite.id) }}
           span.favorite-mark-error(v-if="markMessage" role="alert") {{ markMessage }}
         .recommend-picker-backdrop(v-if="isRecommendPickerOpen" @click.self="isRecommendPickerOpen = false")
@@ -2628,6 +2724,8 @@ main.map-home
   gap: 9px
 
 .brand-row
+  // 320px 寬度放不下時換行，避免頁首超出螢幕而點不到會員頭像。
+  flex-wrap: wrap
   justify-content: space-between
 
 .brand-home-button
@@ -2796,6 +2894,69 @@ main.map-home
 .member-text-options button.active
   background: #e9f2ee
   font-weight: 800
+
+// 其他模組掛在會員視窗的設定區塊共用樣式。
+.member-extra
+  margin-top: 24px
+  text-align: left
+
+.member-extra-title
+  display: block
+  margin-bottom: 6px
+  font-size: var(--egm-text-14)
+  font-weight: 700
+
+.member-picker-content .member-extra-note
+  margin: 0 0 10px
+  font-size: var(--egm-text-12)
+  line-height: 1.6
+
+.member-picker-content .member-extra-url
+  margin: 0 0 8px
+  padding: 10px
+  border-radius: 10px
+  background: white
+  color: var(--egm-ink)
+  font-size: var(--egm-text-11)
+  overflow-wrap: anywhere
+  user-select: all
+
+.member-extra-actions
+  display: flex
+  flex-wrap: wrap
+  gap: 8px
+  margin-bottom: 10px
+
+.member-extra-actions button, .member-extra-actions a
+  flex: 1 1 130px
+  min-height: 44px
+  display: grid
+  place-items: center
+  padding: 8px 12px
+  border: 1px solid var(--egm-green-700)
+  border-radius: 12px
+  background: white
+  color: var(--egm-green-900)
+  font-size: var(--egm-text-12)
+  font-weight: 700
+  text-align: center
+  text-decoration: none
+  cursor: pointer
+
+.member-extra-actions button:disabled
+  opacity: .55
+
+.member-extra-check
+  min-height: 44px
+  display: flex
+  align-items: center
+  gap: 9px
+  font-size: var(--egm-text-13)
+
+.member-extra-check input
+  width: 20px
+  height: 20px
+  accent-color: var(--egm-green-800)
 
 .member-picker-cancel
   margin-top: 18px
@@ -3893,7 +4054,7 @@ main.map-home
   position: absolute
   z-index: 8
   right: 15px
-  bottom: calc(var(--egm-nav-clearance) + 12px)
+  bottom: calc(var(--egm-nav-clearance) + var(--egm-map-inset, 0px) + 12px)
   width: 44px
   height: 44px
   display: grid
@@ -3925,7 +4086,7 @@ main.map-home
   position: absolute
   z-index: 11
   left: 15px
-  bottom: calc(var(--egm-nav-clearance) + 12px)
+  bottom: calc(var(--egm-nav-clearance) + var(--egm-map-inset, 0px) + 12px)
   width: 52px
   height: 52px
   display: grid
@@ -3950,7 +4111,7 @@ main.map-home
   fill: white
 
 .unread-fab
-  bottom: calc(var(--egm-nav-clearance) + 76px)
+  bottom: calc(var(--egm-nav-clearance) + var(--egm-map-inset, 0px) + 76px)
   background: #239bc9
   box-shadow: 0 6px 16px rgba(29, 48, 48, .22)
 
@@ -3980,9 +4141,9 @@ main.map-home
   z-index: 11
   left: 12px
   right: 12px
-  bottom: calc(var(--egm-nav-clearance) + 144px)
+  bottom: calc(var(--egm-nav-clearance) + var(--egm-map-inset, 0px) + 144px)
   box-sizing: border-box
-  max-height: min(65vh, 520px, calc(100% - var(--egm-nav-clearance) - 164px))
+  max-height: min(65vh, 520px, calc(100% - var(--egm-nav-clearance) - var(--egm-map-inset, 0px) - 164px))
   display: flex
   flex-direction: column
   padding: 14px 14px 8px
